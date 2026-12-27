@@ -69,6 +69,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/block/:id", get(api_block_by_id))
         .route("/api/address/:address/txs", get(api_address_txs))
         .route("/api/address/validate/:address", get(api_address_validate))
+        .route("/api/lab/validate-pdb", post(api_lab_validate_pdb))
         .route("/rpc", post(handle_rpc))
         .route("/api/account/:address", get(api_account))
         .route("/api/testnet/rewards", get(api_testnet_rewards))
@@ -597,7 +598,7 @@ async fn api_testnet_rewards_csv(State(state): State<Arc<AppState>>) -> impl Int
 
 
 
-const CERTIFIED_DIR: &str = "/tmp/curahash_test/certified";
+const CERTIFIED_DIR: &str = "/var/lib/curahash/certified";
 
 async fn api_certified() -> Json<serde_json::Value> {
     let path = format!("{CERTIFIED_DIR}/index.json");
@@ -770,6 +771,101 @@ async fn serve_sha256sums() -> impl IntoResponse {
 
 async fn science_page() -> impl IntoResponse {
     html_with_csp(SCIENCE_HTML)
+}
+
+async fn api_lab_validate_pdb(body: axum::body::Bytes) -> Json<serde_json::Value> {
+    const MAX_PDB_BYTES: usize = 2 * 1024 * 1024;
+    if body.is_empty() || body.len() > MAX_PDB_BYTES {
+        return Json(serde_json::json!({
+            "valid": false,
+            "error": "PDB file must be between 1 byte and 2 MiB"
+        }));
+    }
+    let text = match std::str::from_utf8(&body) {
+        Ok(s) => s,
+        Err(_) => {
+            return Json(serde_json::json!({
+                "valid": false,
+                "error": "PDB file must be valid UTF-8/ASCII text"
+            }));
+        }
+    };
+    let mut atom_count: usize = 0;
+    let mut hetatm_count: usize = 0;
+    let mut chains = std::collections::BTreeSet::<char>::new();
+    let mut title = String::new();
+    let mut pdb_id = String::new();
+    let (mut sx, mut sy, mut sz) = (0.0f64, 0.0f64, 0.0f64);
+    let (mut minx, mut maxx) = (f64::INFINITY, f64::NEG_INFINITY);
+    let (mut miny, mut maxy) = (f64::INFINITY, f64::NEG_INFINITY);
+    let (mut minz, mut maxz) = (f64::INFINITY, f64::NEG_INFINITY);
+
+    for line in text.lines() {
+        if line.starts_with("HEADER") && line.len() >= 66 && pdb_id.is_empty() {
+            pdb_id = line[62..66].trim().to_string();
+        } else if line.starts_with("TITLE") && line.len() > 10 && title.len() < 120 {
+            let chunk = line[10..].trim();
+            if !title.is_empty() {
+                title.push(' ');
+            }
+            title.push_str(chunk);
+        } else if (line.starts_with("ATOM  ") || line.starts_with("HETATM")) && line.len() >= 54 {
+            let is_atom = line.starts_with("ATOM  ");
+            if let (Ok(x), Ok(y), Ok(z)) = (
+                line[30..38].trim().parse::<f64>(),
+                line[38..46].trim().parse::<f64>(),
+                line[46..54].trim().parse::<f64>(),
+            ) {
+                if is_atom {
+                    atom_count += 1;
+                    sx += x;
+                    sy += y;
+                    sz += z;
+                    minx = minx.min(x);
+                    maxx = maxx.max(x);
+                    miny = miny.min(y);
+                    maxy = maxy.max(y);
+                    minz = minz.min(z);
+                    maxz = maxz.max(z);
+                    if let Some(ch) = line.as_bytes().get(21).map(|b| *b as char) {
+                        if ch.is_ascii_alphanumeric() {
+                            chains.insert(ch);
+                        }
+                    }
+                } else {
+                    hetatm_count += 1;
+                }
+            }
+        }
+    }
+    if atom_count < 20 {
+        return Json(serde_json::json!({
+            "valid": false,
+            "error": "Not a valid protein PDB structure (fewer than 20 valid ATOM records)"
+        }));
+    }
+    let blake3_hex = hex::encode(blake3::hash(&body).as_bytes());
+    let n = atom_count as f64;
+    Json(serde_json::json!({
+        "valid": true,
+        "pdb_id": if pdb_id.is_empty() { "CUSTOM-PDB".to_string() } else { pdb_id },
+        "title": title,
+        "bytes": body.len(),
+        "atom_count": atom_count,
+        "hetatm_count": hetatm_count,
+        "chains": chains.into_iter().map(|c| c.to_string()).collect::<Vec<_>>(),
+        "center": [
+            ((sx / n) * 100.0).round() / 100.0,
+            ((sy / n) * 100.0).round() / 100.0,
+            ((sz / n) * 100.0).round() / 100.0
+        ],
+        "box_size": [
+            ((maxx - minx) * 10.0).round() / 10.0,
+            ((maxy - miny) * 10.0).round() / 10.0,
+            ((maxz - minz) * 10.0).round() / 10.0
+        ],
+        "blake3_hash": blake3_hex
+    }))
 }
 
 async fn api_address_validate(
@@ -2139,7 +2235,7 @@ async function load(){
       return `<tr>
         <td>${badge}</td>
         <td><strong>${esc(m.pdb_id)}</strong><div class="small muted">${esc(m.target_id)}</div></td>
-        <td><strong style="color:#0d9488">${Number(m.vina_kcal).toFixed(2)} kcal/mol</strong><div class="small muted">QED ${Number(m.qed||0).toFixed(2)}</div></td>
+        <td><strong style="color:#0d9488">${Number(m.vina_kcal).toFixed(2)} kcal/mol</strong><div class="small muted">QED ${Number(m.qed||0).toFixed(2)}${m.sa_score?` · SA ${Number(m.sa_score).toFixed(1)}`:""}</div></td>
         <td><strong>${esc(m.scaffold)}</strong>${nov}<div style="margin-top:4px"><span class="smiles" title="Cliquer pour copier" onclick="copySmi(this,decodeURIComponent('${encodeURIComponent(m.smiles||"")}'))">${esc(m.smiles)}</span></div></td>
         <td class="small">${filt}<div class="muted mono" style="font-size:11px">${esc(m.inchikey||"")}</div></td>
         <td><div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn btn-primary btn-sm" href="${esc(m.sdf_url)}">.SDF 3D</a>${pc}${zn}</div></td>
@@ -2293,6 +2389,11 @@ footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--border);color
       <div><label>Référence RCSB PDB (ou ID interne)</label><input id="labPdb" placeholder="Ex: 6LU7"></div>
       <div><label>Dépôt Campagne (min 100 CURA)</label><input id="labDep" type="number" min="100" step="10" value="100"></div>
       <div><label>Clé publique / Hash PDB confidentiel (optionnel)</label><input id="labEmbargo" placeholder="Hash SHA256 PDB ou clé d'embargo labo"></div>
+    </div>
+    <div style="margin:10px 0;padding:10px 12px;border:1px dashed rgba(34,211,238,.45);border-radius:10px;background:rgba(15,23,42,.35)">
+      <label style="display:block;font-size:12px;margin-bottom:6px"><strong>Validation directe d'un fichier structure <code>.pdb</code> (optionnel, max 2 Mo) :</strong></label>
+      <input type="file" id="labPdbFile" accept=".pdb,.ent,.txt" onchange="validateUploadedPdb(this)">
+      <div id="labPdbInfo" style="font-size:12px;color:var(--muted);margin-top:6px"></div>
     </div>
     <div class="row"><button onclick="sendLabCampaign()">Signer &amp; Publier la Campagne Labo (CURA)</button></div>
     <div class="msg" id="labMsg"></div>
@@ -2569,6 +2670,22 @@ async function sendTransfer(){
   const amt=Math.round(Number(document.getElementById('sendAmt').value)*1e8);
   const fee=document.getElementById('sendFee').value;
   await signAndBroadcast({Transfer:{to,amount_mol:amt}},fee,document.getElementById('sendMsg'));
+}
+async function validateUploadedPdb(inp){
+  const f=inp.files&&inp.files[0];if(!f)return;
+  const info=document.getElementById('labPdbInfo');
+  info.textContent='Analyse du fichier PDB...';
+  try{
+    const buf=await f.arrayBuffer();
+    const r=await fetch('/api/lab/validate-pdb',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:buf});
+    const j=await r.json();
+    if(!j.valid){info.style.color='#f87171';info.textContent='Fichier PDB invalide : '+(j.error||'format non reconnu');return;}
+    info.style.color='#34d399';
+    info.textContent='PDB valide : '+j.pdb_id+' · '+j.atom_count+' atomes · chaînes ['+(j.chains||[]).join(',')+'] · centre ('+j.center.join(', ')+') · BLAKE3 '+j.blake3_hash.slice(0,16)+'…';
+    if(j.pdb_id)document.getElementById('labPdb').value=j.pdb_id;
+    if(j.title&&!document.getElementById('labName').value)document.getElementById('labName').value=j.title.slice(0,60);
+    document.getElementById('labEmbargo').value='blake3:'+j.blake3_hash;
+  }catch(e){info.style.color='#f87171';info.textContent='Erreur validation PDB : '+e.message;}
 }
 async function sendLabCampaign(){
   const target_id=document.getElementById('labTid').value.trim();

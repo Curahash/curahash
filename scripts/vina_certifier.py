@@ -19,7 +19,7 @@ RDLogger.DisableLog("rdApp.*")
 
 NODE_URL = os.environ.get("CURA_NODE_URL", "https://curahash.94.104.195.130.sslip.io")
 PDB_DIR = os.environ.get("CURA_PDB_DIR", "/tmp/vina_bench")
-OUT_DIR = os.environ.get("CURA_CERT_DIR", "/tmp/curahash_test/certified")
+OUT_DIR = os.environ.get("CURA_CERT_DIR", "/var/lib/curahash/certified")
 MAX_MOLS = int(os.environ.get("CURA_CERT_MAX", "9"))
 os.makedirs(OUT_DIR, exist_ok=True)
 

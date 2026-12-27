@@ -37,6 +37,9 @@ struct Cli {
     /// Peer addresses to connect to (can be specified multiple times)
     #[arg(long)]
     connect: Vec<String>,
+    /// Disable built-in default seed peers (for isolated local networks)
+    #[arg(long, default_value_t = false)]
+    no_seeds: bool,
     #[arg(long, default_value = "0.0.0.0")]
     rpc_listen: String,
     #[arg(long, default_value_t = 8352)]
@@ -73,9 +76,17 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
     let chain_obj = Chain::open(&cli.datadir, cli.testnet)?;
     let mut initial_peers = chain_obj.storage.load_peers();
-    for p in cli.connect {
-        if !initial_peers.contains(&p) {
-            initial_peers.push(p);
+    for p in &cli.connect {
+        if !initial_peers.contains(p) {
+            initial_peers.push(p.clone());
+        }
+    }
+    if cli.testnet && !cli.no_seeds && cli.connect.is_empty() {
+        for seed in ["curahash.be:8350", "94.104.195.130:8350"] {
+            let s = seed.to_string();
+            if !initial_peers.contains(&s) && cli.advertise.as_deref() != Some(seed) {
+                initial_peers.push(s);
+            }
         }
     }
 

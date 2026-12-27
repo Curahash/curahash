@@ -42,7 +42,7 @@ def lookup_pubchem(inchikey: str, smiles: str) -> dict:
         "zinc20_search_url": f"https://zinc20.docking.org/substances/home/?q={urllib.parse.quote(smiles, safe='')}",
     }
 
-idx_path = "/tmp/curahash_test/certified/index.json"
+idx_path = "/var/lib/curahash/certified/index.json"
 data = json.load(open(idx_path, "r", encoding="utf-8"))
 enriched = 0
 for m in data.get("molecules", []):
