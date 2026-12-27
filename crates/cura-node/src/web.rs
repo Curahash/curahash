@@ -859,13 +859,16 @@ footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--border);color
 function fmtRate(n){if(!n||n<=0)return '0 mol/s';if(n>=1e6)return (n/1e6).toFixed(2)+' M mol/s';if(n>=1e3)return (n/1e3).toFixed(1)+' k mol/s';return Math.round(n)+' mol/s';}
 async function load(){
   try{
-    const [info, pool, cert] = await Promise.all([
+    const [info, pool, wk, cert] = await Promise.all([
       fetch('/api/info').then(r=>{if(!r.ok)throw 0;return r.json();}),
       fetch('/api/pool/stats').then(r=>{if(!r.ok)throw 0;return r.json();}),
+      fetch('/api/pool/workers').then(r=>r.ok?r.json():{workers:[]}).catch(()=>({workers:[]})),
       fetch('/api/certified').then(r=>r.ok?r.json():{count:0}).catch(()=>({count:0}))
     ]);
     document.getElementById('errBox').style.display='none';
-    const rate = pool.reported_hashrate_lps || pool.estimated_hashrate_lps || 0;
+    const now=Date.now()/1000;
+    const repSum=(wk.workers||[]).filter(w=>(now-(w.last_seen||0))<180).reduce((s,w)=>s+(w.reported_hashrate_lps||0),0);
+    const rate = repSum || pool.est_pool_hashrate_lps || 0;
     document.getElementById('kHash').textContent = fmtRate(rate);
     document.getElementById('kCert').textContent = (cert.lab_certified ?? cert.count ?? 0) + ' / ' + (cert.count ?? 0);
   }catch(e){
@@ -1074,10 +1077,12 @@ async function lookupAddr(){
       fetch('/api/testnet/rewards').then(r=>r.ok?r.json():null).catch(()=>null)
     ]);
     if(!acc && !min){msg.innerHTML='<span style="color:#fca5a5">Adresse introuvable sur le réseau.</span>';cards.style.display='none';return;}
-    const bal = acc ? (acc.balance_mol/1e8).toFixed(4) : '0.0000';
-    const sh = min ? (min.shares_in_window||0) : 0;
-    const pct = min ? ((min.share_percent||0).toFixed(2)+'%') : '0.00%';
-    const blk = min ? (min.blocks_found||0) : 0;
+    const bal = acc ? (acc.balance_mol/1e8).toFixed(4) : (min ? (min.confirmed_balance_mol/1e8).toFixed(4) : '0.0000');
+    const mw = (min && min.workers) ? min.workers : [];
+    const sh = mw.reduce((s,w)=>s+(w.shares_accepted||0),0);
+    const mRate = mw.reduce((s,w)=>s+(w.reported_hashrate_lps||0),0);
+    const pct = fmtRate(mRate);
+    const blk = mw.length;
     let air = '0.00 CURA';
     if(rew && rew.entries){
       const e = rew.entries.find(x=>x.address===addr);
@@ -1085,8 +1090,8 @@ async function lookupAddr(){
     }
     document.getElementById('mBal').textContent = bal;
     document.getElementById('mShares').textContent = sh;
-    document.getElementById('mPct').textContent = 'Part de la pool : '+pct;
-    document.getElementById('mBlocks').textContent = blk;
+    document.getElementById('mPct').textContent = 'Vitesse GPU : '+pct;
+    document.getElementById('mBlocks').textContent = blk + ' worker(s)';
     document.getElementById('mAirdrop').textContent = air;
     msg.innerHTML='<span style="color:#6ee7b7">✓ Adresse trouvée</span>';
     cards.style.display='grid';
@@ -1108,12 +1113,14 @@ async function refresh(){
     ]);
     document.getElementById('errBox').style.display='none';
     document.getElementById('pMode').textContent=(stats.mode||'pplns').toUpperCase();
-    document.getElementById('pHash').textContent=fmtRate(stats.reported_hashrate_lps||stats.estimated_hashrate_lps||0);
-    document.getElementById('pHashSub').textContent='Vérifiée pool : '+fmtRate(stats.estimated_hashrate_lps||0);
-    const list=wk.workers||[];
-    const act=list.filter(w=>w.active).length;
+    const now=Date.now()/1000;
+    const list=(wk.workers||[]).map(w=>({...w, _active:(now-(w.last_seen||0))<180}));
+    const repSum=list.filter(w=>w._active).reduce((s,w)=>s+(w.reported_hashrate_lps||0),0);
+    document.getElementById('pHash').textContent=fmtRate(repSum||stats.est_pool_hashrate_lps||0);
+    document.getElementById('pHashSub').textContent='Vérifiée pool : '+fmtRate(stats.est_pool_hashrate_lps||0);
+    const act=list.filter(w=>w._active).length;
     document.getElementById('pWorkers').textContent=act+' / '+list.length;
-    document.getElementById('pShares').textContent='Parts fenêtre : '+(stats.shares_in_window||0)+' / '+(stats.pplns_window||500);
+    document.getElementById('pShares').textContent='Parts fenêtre : '+(stats.total_shares_window||0)+' / '+(stats.pplns_window||500);
     document.getElementById('pHeight').textContent='#'+(info.height??0);
     document.getElementById('pDiff').textContent='Difficulté : '+(info.difficulty??0).toLocaleString('fr-FR');
     document.getElementById('pFee').textContent='Frais pool : '+((stats.fee_bps||100)/100).toFixed(1)+' %';
@@ -1123,8 +1130,8 @@ async function refresh(){
     }else{
       document.getElementById('wBody').innerHTML=list.map(w=>`<tr>
         <td><strong>${esc(w.worker)}</strong><div class="small muted">${esc((w.address||'').slice(0,18))}…</div></td>
-        <td>${w.active?'<span class="pill pill-g"><span class="sdot sdot-g"></span>Actif</span>':'<span class="pill pill-r"><span class="sdot sdot-r"></span>Inactif</span>'}</td>
-        <td><strong>${fmtRate(w.reported_hashrate_lps||0)}</strong><div class="small muted">Vérifiée : ${fmtRate(w.estimated_hashrate_lps||0)}</div></td>
+        <td>${w._active?'<span class="pill pill-g"><span class="sdot sdot-g"></span>Actif</span>':'<span class="pill pill-r"><span class="sdot sdot-r"></span>Inactif</span>'}</td>
+        <td><strong>${fmtRate(w.reported_hashrate_lps||0)}</strong><div class="small muted">Vérifiée : ${fmtRate(w.est_hashrate_lps||0)}</div></td>
         <td><span style="color:#6ee7b7">${w.shares_accepted||0}</span> / <span style="color:${(w.shares_rejected||0)>0?'#fca5a5':'#94a3b8'}">${w.shares_rejected||0}</span></td>
         <td class="muted">il y a ${fmtAgo(w.last_seen)}</td>
       </tr>`).join('');
@@ -1137,8 +1144,8 @@ async function refresh(){
         <td><strong>#${b.height}</strong></td>
         <td class="muted">il y a ${fmtAgo(b.timestamp)}</td>
         <td class="small" style="font-family:monospace">${esc((b.miner||'').slice(0,22))}…</td>
-        <td><span class="pill pill-g">10 tCURA</span></td>
-        <td class="small">${esc(b.target_id||'--')} · <strong>${((b.affinity_mkcal||0)/1000).toFixed(2)} kcal/mol</strong></td>
+        <td><span class="pill pill-g">${Number(b.reward_cura??10).toFixed(1)} tCURA</span></td>
+        <td class="small">${esc(b.target_id||'--')} · <strong>${Number(b.affinity_kcal||0).toFixed(2)} kcal/mol</strong></td>
       </tr>`).join('');
     }
   }catch(e){
@@ -1372,7 +1379,7 @@ async function load(){
         <td><strong>#${b.height}</strong></td>
         <td class="muted">il y a ${fmtAgo(b.timestamp)}</td>
         <td>${esc(b.target_id||'--')}</td>
-        <td><strong>${((b.affinity_mkcal||0)/1000).toFixed(2)} kcal/mol</strong></td>
+        <td><strong>${Number(b.affinity_kcal||0).toFixed(2)} kcal/mol</strong></td>
         <td>${b.tx_count??0}</td>
         <td class="small muted" style="font-family:monospace">${esc((b.hash||'').slice(0,16))}…</td>
       </tr>`).join('');
