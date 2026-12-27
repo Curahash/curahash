@@ -7,7 +7,7 @@ use cura_pouw::{
     build_target, difficulty_to_target, evaluate_candidate, genesis_targets, hash_meets_target,
     MolecularCandidate, ProteinTarget,
 };
-use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -17,8 +17,12 @@ pub const MOL_PER_CURA: u64 = 100_000_000;
 pub const INITIAL_SUPPLY_CAP_CURA: u64 = 21_000_000;
 /// Target block time in seconds.
 pub const TARGET_BLOCK_TIME_SECS: u64 = 60;
-/// Initial block reward: 20 CURA.
-pub const INITIAL_BLOCK_REWARD_MOL: u64 = 20 * MOL_PER_CURA;
+/// Initial block reward: 10 CURA (geometric sum over halvings = ~21.024M CURA before 0.5 CURA tail).
+pub const INITIAL_BLOCK_REWARD_MOL: u64 = 10 * MOL_PER_CURA;
+pub const MAINNET_CHAIN_ID: u32 = 1;
+pub const TESTNET_CHAIN_ID: u32 = 2;
+pub const MAX_TXS_PER_BLOCK: usize = 2000;
+pub const MAX_FUTURE_BLOCK_TIME_SECS: u64 = 7200;
 /// Halving interval: every 1,051,200 blocks (~2 years at 60s/block).
 pub const HALVING_INTERVAL: u64 = 1_051_200;
 /// Tail emission floor: 0.5 CURA per block forever to keep miners incentivized.
@@ -125,6 +129,8 @@ pub enum TxPayload {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Transaction {
+    #[serde(default = "default_chain_id")]
+    pub chain_id: u32,
     pub from: String,
     pub pubkey_hex: String,
     pub nonce: u64,
@@ -133,11 +139,14 @@ pub struct Transaction {
     pub signature_hex: String,
 }
 
+fn default_chain_id() -> u32 { MAINNET_CHAIN_ID }
+
 impl Transaction {
     /// Canonical signing bytes (everything except `signature_hex`).
     pub fn signing_bytes(&self) -> Vec<u8> {
         let mut h = blake3::Hasher::new();
-        h.update(b"CURAHASH_TX_V1");
+        h.update(b"CURAHASH_TX_V2");
+        h.update(&self.chain_id.to_le_bytes());
         h.update(self.from.as_bytes());
         h.update(self.pubkey_hex.as_bytes());
         h.update(&self.nonce.to_le_bytes());
@@ -176,7 +185,7 @@ impl Transaction {
         }
         let vk = VerifyingKey::from_bytes(&pk_arr).map_err(|_| CoreError::InvalidSignature)?;
         let sig = Signature::from_slice(&sig_bytes).map_err(|_| CoreError::InvalidSignature)?;
-        vk.verify(&self.signing_bytes(), &sig)
+        vk.verify_strict(&self.signing_bytes(), &sig)
             .map_err(|_| CoreError::InvalidSignature)
     }
 }
@@ -285,7 +294,7 @@ pub fn genesis_block(testnet: bool) -> Block {
         height: 0,
         prev_hash,
         merkle_root: compute_merkle_root(&[], &[]),
-        timestamp: 1_766_836_800, // 2026-12-27 UTC
+        timestamp: 1_798_329_600, // 2026-12-27 00:00:00 UTC
         difficulty: initial_diff,
         target_id: "TARGET-001".to_string(),
         miner_address: String::new(),
@@ -359,6 +368,8 @@ pub struct CampaignState {
 /// Full deterministic ledger state rebuilt/maintained by every equal peer node.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChainState {
+    #[serde(default = "default_chain_id")]
+    pub chain_id: u32,
     pub accounts: BTreeMap<String, AccountState>,
     pub campaigns: BTreeMap<String, CampaignState>,
     pub total_minted_mol: u64,
@@ -385,6 +396,7 @@ impl ChainState {
             );
         }
         Self {
+            chain_id: MAINNET_CHAIN_ID,
             accounts: BTreeMap::new(),
             campaigns,
             total_minted_mol: 0,
@@ -418,6 +430,9 @@ impl ChainState {
 
     /// Validate and apply a single transaction to a mutable state clone.
     pub fn apply_tx(&mut self, tx: &Transaction) -> Result<u64, CoreError> {
+        if tx.chain_id != self.chain_id {
+            return Err(CoreError::InvalidBlock(format!("wrong chain_id: expected {}, got {}", self.chain_id, tx.chain_id)));
+        }
         tx.verify_signature()?;
         if tx.fee_mol < MIN_TX_FEE_MOL {
             return Err(CoreError::FeeTooLow(MIN_TX_FEE_MOL));
@@ -450,7 +465,7 @@ impl ChainState {
                 target_id,
                 name,
                 disease,
-                pdb_reference,
+                pdb_reference: _,
                 pocket_seed_hex,
                 min_affinity_mkcal,
                 deposit_mol,
@@ -484,11 +499,18 @@ impl ChainState {
                 let bonus = deposit_mol - burned;
                 self.total_burned_mol = self.total_burned_mol.saturating_add(burned);
 
+                if target_id.len() < 3 || target_id.len() > 32 || !target_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+                    return Err(CoreError::InvalidBlock("invalid target_id charset/length".into()));
+                }
+                if name.is_empty() || name.len() > 80 || disease.len() > 80 || name.contains('<') || disease.contains('<') {
+                    return Err(CoreError::InvalidBlock("invalid campaign metadata".into()));
+                }
+                let safe_ref = format!("USER-SEED:{}", &hex::encode(pocket_seed)[..12]);
                 let target = build_target(
                     target_id.clone(),
                     name.clone(),
                     disease.clone(),
-                    pdb_reference.clone(),
+                    safe_ref,
                     pocket_seed,
                     (*min_affinity_mkcal).clamp(-15_000, -1000),
                 );
@@ -507,20 +529,29 @@ impl ChainState {
                 );
             }
             TxPayload::VoteCampaign { target_id, weight_mol } => {
+                if *weight_mol == 0 {
+                    return Err(CoreError::InvalidBlock("vote weight must be > 0".into()));
+                }
                 if !self.campaigns.contains_key(target_id) {
                     return Err(CoreError::UnknownTarget(target_id.clone()));
                 }
-                let need = tx.fee_mol.max(*weight_mol);
+                // Real economic stake: debit weight_mol + fee (50% burned, 50% added to target's miner bonus pool)
+                let need = tx.fee_mol.checked_add(*weight_mol).ok_or(CoreError::Overflow)?;
                 if sender_acct.balance_mol < need {
                     return Err(CoreError::InsufficientBalance {
                         need,
                         have: sender_acct.balance_mol,
                     });
                 }
-                sender_acct.balance_mol -= tx.fee_mol;
+                sender_acct.balance_mol -= need;
                 sender_acct.nonce += 1;
+                let burned = *weight_mol / 2;
+                let bonus = *weight_mol - burned;
+                self.total_burned_mol = self.total_burned_mol.saturating_add(burned);
                 if let Some(c) = self.campaigns.get_mut(target_id) {
                     c.votes_mol = c.votes_mol.saturating_add(*weight_mol);
+                    c.bonus_pool_mol = c.bonus_pool_mol.saturating_add(bonus);
+                    c.burned_mol = c.burned_mol.saturating_add(burned);
                 }
             }
         }
@@ -551,8 +582,18 @@ impl ChainState {
                 h.difficulty
             )));
         }
+        if block.transactions.len() > MAX_TXS_PER_BLOCK {
+            return Err(CoreError::InvalidBlock("too many transactions in block".into()));
+        }
         if h.timestamp < prev_header.timestamp {
             return Err(CoreError::InvalidBlock("timestamp moves backwards".into()));
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        if now > 0 && h.timestamp > now.saturating_add(MAX_FUTURE_BLOCK_TIME_SECS) {
+            return Err(CoreError::InvalidBlock("block timestamp too far in the future".into()));
         }
         let expected_merkle = compute_merkle_root(&block.coinbase_payouts, &block.transactions);
         if h.merkle_root != expected_merkle {
@@ -567,6 +608,14 @@ impl ChainState {
         let candidate = evaluate_candidate(&h.pow_prefix(), &campaign.target, h.nonce);
         if candidate.affinity_mkcal != h.affinity_mkcal || candidate.ligand_hash != h.ligand_hash {
             return Err(CoreError::InvalidBlock("header molecular commitment mismatch".into()));
+        }
+        if let Some(ref claimed) = block.candidate {
+            if claimed.formula != candidate.formula
+                || claimed.affinity_mkcal != candidate.affinity_mkcal
+                || claimed.proof_hash != candidate.proof_hash
+            {
+                return Err(CoreError::InvalidBlock("block candidate payload does not match PoUW".into()));
+            }
         }
         if candidate.affinity_mkcal > campaign.target.min_affinity_mkcal {
             return Err(CoreError::InvalidBlock(format!(
@@ -645,10 +694,10 @@ mod tests {
     #[test]
     fn tokenomics_halving_and_tail_emission() {
         assert_eq!(block_reward_mol(0), 0); // 0% pre-mine
-        assert_eq!(block_reward_mol(1), 20 * MOL_PER_CURA);
-        assert_eq!(block_reward_mol(HALVING_INTERVAL), 20 * MOL_PER_CURA);
-        assert_eq!(block_reward_mol(HALVING_INTERVAL + 1), 10 * MOL_PER_CURA);
-        assert_eq!(block_reward_mol(HALVING_INTERVAL * 2 + 1), 5 * MOL_PER_CURA);
+        assert_eq!(block_reward_mol(1), 10 * MOL_PER_CURA);
+        assert_eq!(block_reward_mol(HALVING_INTERVAL), 10 * MOL_PER_CURA);
+        assert_eq!(block_reward_mol(HALVING_INTERVAL + 1), 5 * MOL_PER_CURA);
+        assert_eq!(block_reward_mol(HALVING_INTERVAL * 2 + 1), 250_000_000);
         assert_eq!(block_reward_mol(HALVING_INTERVAL * 10 + 1), TAIL_EMISSION_MOL);
     }
 
@@ -670,6 +719,7 @@ mod tests {
         );
 
         let mut tx = Transaction {
+            chain_id: MAINNET_CHAIN_ID,
             from: addr.clone(),
             pubkey_hex: hex::encode(pk),
             nonce: 0,

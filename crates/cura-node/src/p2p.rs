@@ -7,7 +7,12 @@ use std::time::Duration;
 
 use cura_core::{Block, Transaction};
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+
+const MAX_P2P_LINE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_CONNECTED_PEERS: usize = 64;
+const MAX_KNOWN_PEERS: usize = 256;
+const MAX_GETCHAIN_BLOCKS: usize = 500;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{broadcast, RwLock};
 
@@ -136,6 +141,34 @@ pub async fn start_p2p(
     Ok(())
 }
 
+
+async fn read_bounded_line<R: tokio::io::AsyncBufRead + Unpin>(reader: &mut R, max_bytes: usize) -> anyhow::Result<Option<String>> {
+    let mut buf = Vec::new();
+    let mut limited = reader.take((max_bytes + 1) as u64);
+    let n = limited.read_until(b'\n', &mut buf).await?;
+    if n == 0 {
+        return Ok(None);
+    }
+    if buf.len() > max_bytes {
+        anyhow::bail!("P2P message exceeded max size of {max_bytes} bytes");
+    }
+    while buf.last() == Some(&b'\n') || buf.last() == Some(&b'\r') {
+        buf.pop();
+    }
+    Ok(Some(String::from_utf8(buf)?))
+}
+
+fn is_valid_peer_addr(addr: &str, testnet: bool) -> bool {
+    let Ok(sa) = addr.parse::<std::net::SocketAddr>() else { return false; };
+    if testnet {
+        return sa.port() > 0;
+    }
+    match sa.ip() {
+        std::net::IpAddr::V4(ip) => !ip.is_loopback() && !ip.is_private() && !ip.is_unspecified() && !ip.is_link_local(),
+        std::net::IpAddr::V6(ip) => !ip.is_loopback() && !ip.is_unspecified(),
+    }
+}
+
 async fn send_msg(w: &mut tokio::net::tcp::OwnedWriteHalf, msg: &P2pMsg) -> anyhow::Result<()> {
     let mut line = serde_json::to_string(msg)?;
     line.push('\n');
@@ -149,9 +182,12 @@ async fn handle_peer(
     hub: Arc<P2pHub>,
     chain: Arc<RwLock<Chain>>,
 ) -> anyhow::Result<()> {
+    if hub.connected_peers.read().await.len() >= MAX_CONNECTED_PEERS {
+        return Ok(());
+    }
     hub.connected_peers.write().await.insert(peer_id.clone());
     let (read_half, mut write_half) = stream.into_split();
-    let mut lines = BufReader::new(read_half).lines();
+    let mut reader = BufReader::new(read_half);
     let mut rx = hub.gossip_tx.subscribe();
 
     // Send Hello + ask for peers
@@ -169,7 +205,7 @@ async fn handle_peer(
 
     loop {
         tokio::select! {
-            line_res = lines.next_line() => {
+            line_res = read_bounded_line(&mut reader, MAX_P2P_LINE_BYTES) => {
                 let Some(line) = line_res? else { break; };
                 let Ok(msg) = serde_json::from_str::<P2pMsg>(&line) else { continue; };
                 match msg {
@@ -194,9 +230,13 @@ async fn handle_peer(
                         let _ = send_msg(&mut write_half, &P2pMsg::Peers { addrs }).await;
                     }
                     P2pMsg::Peers { addrs } => {
+                        let testnet = chain.read().await.testnet;
                         let mut known = hub.known_peers.write().await;
-                        for a in addrs {
-                            if !a.is_empty() && a != hub.listen_addr {
+                        for a in addrs.into_iter().take(64) {
+                            if known.len() >= MAX_KNOWN_PEERS {
+                                break;
+                            }
+                            if a != hub.listen_addr && is_valid_peer_addr(&a, testnet) {
                                 known.insert(a);
                             }
                         }
@@ -207,6 +247,7 @@ async fn handle_peer(
                             c.blocks
                                 .iter()
                                 .filter(|b| b.header.height >= from_height)
+                                .take(MAX_GETCHAIN_BLOCKS)
                                 .cloned()
                                 .collect()
                         };
@@ -234,7 +275,7 @@ async fn handle_peer(
                     }
                     P2pMsg::NewTx { tx } => {
                         let mut c = chain.write().await;
-                        if c.add_tx(tx.clone()).is_ok() {
+                        if let Ok((_, true)) = c.add_tx(tx.clone()) {
                             hub.broadcast(P2pMsg::NewTx { tx });
                         }
                     }

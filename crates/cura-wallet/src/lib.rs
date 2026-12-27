@@ -124,6 +124,7 @@ pub fn unlock_keystore(ks: &EncryptedKeystore, password: &str) -> Result<Signing
 }
 
 pub fn generate_new_wallet(password: &str) -> Result<(String, EncryptedKeystore)> {
+    if password.len() < 8 { anyhow::bail!("password must be at least 8 characters"); }
     let mut entropy = Zeroizing::new([0u8; 32]);
     rand::thread_rng().fill_bytes(&mut *entropy);
     let mnemonic = Mnemonic::from_entropy_in(Language::English, &*entropy)?;
@@ -146,6 +147,7 @@ pub fn build_signed_tx(
 ) -> Transaction {
     let pk = sk.verifying_key().to_bytes();
     let mut tx = Transaction {
+        chain_id: cura_core::MAINNET_CHAIN_ID,
         from: pubkey_to_address(&pk),
         pubkey_hex: hex::encode(pk),
         nonce,
@@ -190,4 +192,18 @@ mod tests {
         );
         assert!(tx.verify_signature().is_ok());
     }
+}
+
+pub fn build_signed_tx_for_chain(
+    chain_id: u32,
+    sk: &SigningKey,
+    nonce: u64,
+    fee_mol: u64,
+    payload: TxPayload,
+) -> Transaction {
+    let mut tx = build_signed_tx(sk, nonce, fee_mol, payload);
+    tx.chain_id = chain_id;
+    let sig = sk.sign(&tx.signing_bytes());
+    tx.signature_hex = hex::encode(sig.to_bytes());
+    tx
 }

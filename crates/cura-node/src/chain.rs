@@ -6,7 +6,8 @@ use std::path::Path;
 use anyhow::{anyhow, Result};
 use cura_core::{
     block_reward_mol, compute_merkle_root, genesis_block, next_difficulty, Block, BlockHeader,
-    ChainState, PayoutOutput, Transaction, LWMA_WINDOW, MIN_TX_FEE_MOL,
+    ChainState, PayoutOutput, Transaction, LWMA_WINDOW, MAINNET_CHAIN_ID, MIN_TX_FEE_MOL,
+    TESTNET_CHAIN_ID,
 };
 use cura_pouw::MolecularCandidate;
 
@@ -14,6 +15,7 @@ use crate::storage::Storage;
 
 pub const MIN_DIFFICULTY_MAINNET: u64 = 2048;
 pub const MIN_DIFFICULTY_TESTNET: u64 = 64;
+pub const MAX_MEMPOOL_TXS: usize = 5000;
 
 pub struct Chain {
     pub blocks: Vec<Block>,
@@ -27,9 +29,13 @@ pub struct Chain {
 impl Chain {
     pub fn open(datadir: &Path, testnet: bool) -> Result<Self> {
         let storage = Storage::open(datadir)?;
+        let expected_genesis = genesis_block(testnet);
+        let chain_id = if testnet { TESTNET_CHAIN_ID } else { MAINNET_CHAIN_ID };
+        let mut init_state = ChainState::new_genesis();
+        init_state.chain_id = chain_id;
         let mut chain = Self {
-            blocks: vec![genesis_block(testnet)],
-            state: ChainState::new_genesis(),
+            blocks: vec![expected_genesis.clone()],
+            state: init_state,
             storage,
             testnet,
             mempool: Vec::new(),
@@ -39,9 +45,14 @@ impl Chain {
         if stored.is_empty() {
             chain.storage.append_block(&chain.blocks[0].clone())?;
         } else {
+            if stored[0].header.block_hash() != expected_genesis.header.block_hash() {
+                return Err(anyhow!("stored genesis hash does not match current network/version"));
+            }
             let mut rebuilt = vec![stored[0].clone()];
             let mut state = ChainState::new_genesis();
+            state.chain_id = chain_id;
             let mut discoveries = VecDeque::new();
+            let mut truncated = false;
             for b in stored.iter().skip(1) {
                 let prev = rebuilt.last().unwrap().header.clone();
                 let diff = Self::expected_difficulty_for(&rebuilt, chain.min_difficulty());
@@ -54,10 +65,14 @@ impl Chain {
                         }
                     }
                     Err(e) => {
-                        tracing::warn!("stopping chain rebuild at height {}: {e}", b.header.height);
+                        tracing::warn!("stopping chain rebuild at height {}: {e} — repairing on disk", b.header.height);
+                        truncated = true;
                         break;
                     }
                 }
+            }
+            if truncated {
+                chain.storage.rewrite_chain(&rebuilt)?;
             }
             chain.blocks = rebuilt;
             chain.state = state;
@@ -96,20 +111,26 @@ impl Chain {
         Self::expected_difficulty_for(&self.blocks, self.min_difficulty())
     }
 
-    pub fn add_tx(&mut self, tx: Transaction) -> Result<String> {
+    pub fn add_tx(&mut self, tx: Transaction) -> Result<(String, bool)> {
         tx.verify_signature()?;
         if tx.fee_mol < MIN_TX_FEE_MOL {
             return Err(anyhow!("fee below minimum {MIN_TX_FEE_MOL} mol"));
         }
         let txid = tx.txid_hex();
         if self.mempool.iter().any(|t| t.txid_hex() == txid) {
-            return Ok(txid);
+            return Ok((txid, false));
+        }
+        if self.mempool.len() >= MAX_MEMPOOL_TXS {
+            return Err(anyhow!("mempool full"));
+        }
+        if self.mempool.iter().any(|t| t.from == tx.from && t.nonce == tx.nonce) {
+            return Err(anyhow!("conflicting transaction with same sender and nonce already in mempool"));
         }
         // Dry-run against current state so we never gossip invalid transactions.
         let mut probe = self.state.clone();
         probe.apply_tx(&tx)?;
         self.mempool.push(tx);
-        Ok(txid)
+        Ok((txid, true))
     }
 
     /// Assemble a mining template at the current tip.
@@ -189,11 +210,21 @@ impl Chain {
     pub fn accept_block(&mut self, block: Block) -> Result<MolecularCandidate> {
         let prev = self.tip().clone();
         let diff = self.next_difficulty();
-        let cand = self.state.apply_block(&block, &prev, diff)?;
-        let txids: Vec<String> = block.transactions.iter().map(|t| t.txid_hex()).collect();
-        self.mempool.retain(|t| !txids.contains(&t.txid_hex()));
+        let mut next_state = self.state.clone();
+        let cand = next_state.apply_block(&block, &prev, diff)?;
+        // Persist BEFORE mutating in-memory state for crash atomicity.
         self.storage.append_block(&block)?;
+        self.state = next_state;
         self.blocks.push(block);
+        // Purge included or now-invalidated transactions from mempool.
+        let mut kept = Vec::with_capacity(self.mempool.len());
+        let mut probe = self.state.clone();
+        for tx in self.mempool.drain(..) {
+            if probe.apply_tx(&tx).is_ok() {
+                kept.push(tx);
+            }
+        }
+        self.mempool = kept;
         self.discoveries.push_back(cand.clone());
         while self.discoveries.len() > 500 {
             self.discoveries.pop_front();
@@ -210,6 +241,7 @@ impl Chain {
             return Err(anyhow!("genesis mismatch: different network"));
         }
         let mut state = ChainState::new_genesis();
+        state.chain_id = if self.testnet { TESTNET_CHAIN_ID } else { MAINNET_CHAIN_ID };
         let mut accepted = vec![candidate_blocks[0].clone()];
         let mut discoveries = VecDeque::new();
         for b in candidate_blocks.iter().skip(1) {

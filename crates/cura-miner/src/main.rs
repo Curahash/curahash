@@ -243,7 +243,7 @@ async fn main() -> Result<()> {
         .build()?;
 
     println!(
-        "CuraHash All-in-One Miner v0.2.0 | backend={} | node={} | worker={}.{}",
+        "CuraHash All-in-One Miner v0.4.0 | backend={} | node={} | worker={}.{}",
         if use_gpu {
             format!("OpenCL ({} GPU)", gpu_workers.len())
         } else {
@@ -262,7 +262,7 @@ async fn main() -> Result<()> {
             &client,
             &cli.node,
             "getwork",
-            serde_json::json!({ "address": cli.address }),
+            serde_json::json!({ "address": cli.address, "worker": cli.worker }),
         )
         .await
         {

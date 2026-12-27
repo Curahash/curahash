@@ -161,11 +161,13 @@ async fn dispatch_rpc(
         }
         "sendrawtransaction" => {
             let tx: Transaction = serde_json::from_value(params["tx"].clone())?;
-            let txid = {
+            let (txid, is_new) = {
                 let mut c = st.chain.write().await;
                 c.add_tx(tx.clone())?
             };
-            st.p2p.broadcast(P2pMsg::NewTx { tx });
+            if is_new {
+                st.p2p.broadcast(P2pMsg::NewTx { tx });
+            }
             Ok(serde_json::json!({ "txid": txid }))
         }
         "getcampaigns" => {
@@ -186,20 +188,30 @@ async fn dispatch_rpc(
             let miner_address = params["address"]
                 .as_str()
                 .ok_or_else(|| anyhow::anyhow!("missing miner address"))?;
+            let worker = params["worker"].as_str().unwrap_or("worker");
             validate_address(miner_address)?;
-            let payouts = st.pool.read().await.pplns_weights();
-            let share_diff = st.pool.read().await.share_difficulty;
-            let pool_mode = st.pool.read().await.mode;
-            let c = st.chain.read().await;
-            let (header, txs, final_payouts, target_id) =
-                c.build_template(miner_address, payouts, now_secs());
-            let target = c
-                .state
-                .campaigns
-                .get(&target_id)
-                .ok_or_else(|| anyhow::anyhow!("unknown target"))?
-                .target
-                .clone();
+            let (payouts, pool_mode) = {
+                let p = st.pool.read().await;
+                (p.pplns_weights(), p.mode)
+            };
+            let (header, txs, final_payouts, target) = {
+                let c = st.chain.read().await;
+                let (header, txs, final_payouts, target_id) =
+                    c.build_template(miner_address, payouts, now_secs());
+                let target = c
+                    .state
+                    .campaigns
+                    .get(&target_id)
+                    .ok_or_else(|| anyhow::anyhow!("unknown target"))?
+                    .target
+                    .clone();
+                (header, txs, final_payouts, target)
+            };
+            let share_diff = {
+                let mut p = st.pool.write().await;
+                p.register_template(header.merkle_root, final_payouts.clone());
+                p.worker_share_difficulty(miner_address, worker, header.difficulty)
+            };
             Ok(serde_json::json!({
                 "header": header,
                 "transactions": txs,
@@ -213,12 +225,26 @@ async fn dispatch_rpc(
             let address = params["address"]
                 .as_str()
                 .ok_or_else(|| anyhow::anyhow!("missing address"))?;
-            let worker = params["worker"].as_str().unwrap_or("default");
+            validate_address(address)?;
+            let worker = params["worker"].as_str().unwrap_or("worker");
             let reported_lps = params["hashrate_lps"].as_f64().unwrap_or(0.0);
             let mut block: Block = serde_json::from_value(params["block"].clone())?;
 
-            let share_diff = st.pool.read().await.share_difficulty;
-            let (is_valid_share, is_valid_block, cand) = {
+            if block.header.miner_address != address {
+                st.pool.write().await.record_reject(address, worker);
+                return Err(anyhow::anyhow!("address does not match block header miner_address"));
+            }
+            if !st.pool.read().await.is_valid_pool_template(&block.header.merkle_root, &block.coinbase_payouts) {
+                st.pool.write().await.record_reject(address, worker);
+                return Err(anyhow::anyhow!("invalid or tampered pool coinbase template"));
+            }
+
+            let share_diff = st
+                .pool
+                .read()
+                .await
+                .worker_share_difficulty(address, worker, block.header.difficulty);
+            let (is_valid_share, is_valid_block, cand, net_diff) = {
                 let c = st.chain.read().await;
                 if block.header.height != c.height() + 1 || block.header.prev_hash != c.tip().block_hash() {
                     st.pool.write().await.record_reject(address, worker);
@@ -233,7 +259,7 @@ async fn dispatch_rpc(
                 let ok_aff = cand.affinity_mkcal <= camp.target.min_affinity_mkcal;
                 let ok_share = ok_aff && hash_meets_target(&cand.proof_hash, &difficulty_to_target(share_diff.min(block.header.difficulty)));
                 let ok_block = ok_aff && hash_meets_target(&cand.proof_hash, &difficulty_to_target(block.header.difficulty));
-                (ok_share, ok_block, cand)
+                (ok_share, ok_block, cand, c.next_difficulty())
             };
 
             if !is_valid_share {
@@ -241,10 +267,19 @@ async fn dispatch_rpc(
                 return Err(anyhow::anyhow!("share below difficulty or affinity threshold"));
             }
 
-            st.pool
-                .write()
-                .await
-                .record_share(address, worker, share_diff, cand.affinity_mkcal, reported_lps);
+            if let Err(reason) = st.pool.write().await.record_share(
+                address,
+                worker,
+                block.header.prev_hash,
+                block.header.nonce,
+                &block.header.target_id,
+                share_diff,
+                cand.affinity_mkcal,
+                reported_lps,
+                net_diff,
+            ) {
+                return Err(anyhow::anyhow!(reason));
+            }
 
             let mut block_accepted = false;
             if is_valid_block {
@@ -277,12 +312,16 @@ async fn dispatch_rpc(
             {
                 let mut pool = st.pool.write().await;
                 pool.blocks_found += 1;
-                pool.record_share(
+                let _ = pool.record_share(
                     &block.header.miner_address,
                     worker,
+                    block.header.prev_hash,
+                    block.header.nonce,
+                    &block.header.target_id,
                     block.header.difficulty,
                     cand.affinity_mkcal,
                     reported_lps,
+                    block.header.difficulty,
                 );
             }
             let hash = block.header.block_hash_hex();
@@ -324,6 +363,7 @@ async fn api_blocks(State(st): State<Arc<AppState>>) -> impl IntoResponse {
                 "miner": b.header.miner_address,
                 "tx_count": b.transactions.len(),
                 "payouts": b.coinbase_payouts.len(),
+                "reward_cura": (block_reward_mol(b.header.height) as f64) / (MOL_PER_CURA as f64),
                 "affinity_kcal": (b.header.affinity_mkcal as f64) / 1000.0,
                 "formula": b.candidate.as_ref().map(|x| x.formula.clone()).unwrap_or_default(),
             })
@@ -344,6 +384,7 @@ async fn api_campaigns(State(st): State<Arc<AppState>>) -> impl IntoResponse {
                 "name": cs.target.name,
                 "disease": cs.target.disease,
                 "pdb": cs.target.pdb_reference,
+                "min_affinity_kcal": (cs.target.min_affinity_mkcal as f64) / 1000.0,
                 "sponsor": cs.sponsor,
                 "bonus_pool_cura": (cs.bonus_pool_mol as f64) / (MOL_PER_CURA as f64),
                 "burned_cura": (cs.burned_mol as f64) / (MOL_PER_CURA as f64),
@@ -424,16 +465,26 @@ async fn api_pool_miner(
     }))
 }
 
-async fn index_html() -> Html<&'static str> {
-    Html(SITE_HTML)
+fn html_with_csp(body: &'static str) -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::CONTENT_SECURITY_POLICY, "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'"),
+        ],
+        body,
+    )
 }
 
-async fn pool_page() -> Html<&'static str> {
-    Html(POOL_HTML)
+async fn index_html() -> impl IntoResponse {
+    html_with_csp(SITE_HTML)
 }
 
-async fn explorer_page() -> Html<&'static str> {
-    Html(EXPLORER_HTML)
+async fn pool_page() -> impl IntoResponse {
+    html_with_csp(POOL_HTML)
+}
+
+async fn explorer_page() -> impl IntoResponse {
+    html_with_csp(EXPLORER_HTML)
 }
 
 const SITE_HTML: &str = r#"<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -479,7 +530,7 @@ input[type=text] { background:#060a12; border:1px solid var(--border); color:#ff
 .footer { text-align:center; color:var(--muted); font-size:0.82rem; margin-top:40px; }
 </style></head><body>
 <nav><div class="nav-in">
-  <a class="brand" href="/">Cura<span>Hash</span> <small style="font-weight:500;color:var(--muted);font-size:0.8rem;">CURA · Testnet v0.3</small></a>
+  <a class="brand" href="/">Cura<span>Hash</span> <small style="font-weight:500;color:var(--muted);font-size:0.8rem;">CURA · Testnet v0.4</small></a>
   <div class="nav-links">
     <a href="/" class="active">Projet</a>
     <a href="/pool">Pool Minage</a>
@@ -517,7 +568,7 @@ input[type=text] { background:#060a12; border:1px solid var(--border); color:#ff
     <div class="card">
       <h2>Tokenomics &amp; Utilité réelle de CURA</h2>
       <ul style="color:var(--muted);padding-left:18px;margin:0;">
-        <li><strong>Fair Launch</strong> : 0 % pré-mine, 0 % ICO, 20 CURA / bloc, halving tous les 2 ans, tail emission 0,5 CURA.</li>
+        <li><strong>Fair Launch</strong> : 0 % pré-mine, 0 % ICO, 10 CURA / bloc (~21M phase 1), halving tous les 2 ans, tail emission 0,5 CURA.</li>
         <li><strong>Campagnes labos sur mesure</strong> : dépôt on-chain en <code>CURA</code> (<strong>50 % brûlés</strong> + <strong>50 % bonus mineurs</strong>).</li>
         <li><strong>Nœuds égalitaires = Pool intégrée</strong> : chaque <code>cura-node</code> fait nœud complet P2P + Pool Solo/PPLNS sans serveur central.</li>
         <li><strong>Sécurité &amp; Transparence</strong> : code MIT open-source, wallet chiffré local <code>Ed25519 + BIP39 + Argon2id + AES-256-GCM</code>.</li>
@@ -634,6 +685,7 @@ input[type=text] { background:#060a12; border:1px solid var(--border); color:#ff
   </div>
 </div>
 <script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtHr = v => v >= 1e6 ? (v/1e6).toFixed(2)+' M lig/s' : (v >= 1e3 ? (v/1e3).toFixed(1)+' k lig/s' : (v||0).toFixed(0)+' lig/s');
 const ago = ts => { const d = Math.max(0, Math.floor(Date.now()/1000) - ts); return d < 60 ? d+'s' : Math.floor(d/60)+'m'; };
 
@@ -645,7 +697,7 @@ async function loadPool(){
   ]);
   const pool = info.pool || {};
   document.getElementById('pHr').textContent = fmtHr(pool.est_pool_hashrate_lps || 0);
-  document.getElementById('pMode').textContent = 'Mode ' + String(pool.mode || 'pplns').toUpperCase() + ' · Fenêtre ' + (pool.window_size || 500);
+  document.getElementById('pMode').textContent = 'Mode ' + String(pool.mode || 'pplns').toUpperCase() + ' · Fenêtre ' + (pool.pplns_window || 500);
   document.getElementById('pWorkers').textContent = pool.active_workers ?? 0;
   document.getElementById('pShares').textContent = (pool.total_shares_accepted || 0) + ' shares acceptés';
   document.getElementById('pBlocks').textContent = (pool.blocks_found || 0) + ' / #' + info.height;
@@ -658,8 +710,8 @@ async function loadPool(){
     const online = (now - w.last_seen) <= 120;
     return `<tr>
       <td><span class="pill ${online ? 'pill-green' : 'pill-amber'}">${online ? 'ACTIF' : 'INACTIF'}</span></td>
-      <td><strong>${w.worker}</strong></td>
-      <td class="mono">${w.address.slice(0,22)}...</td>
+      <td><strong>${esc(w.worker)}</strong></td>
+      <td class="mono">${esc(w.address.slice(0,22))}...</td>
       <td style="color:${online ? 'var(--accent)' : 'var(--muted)'};font-weight:700;">${online ? fmtHr(w.est_hashrate_lps) : '0 lig/s'}</td>
       <td>${w.shares_accepted} / ${w.shares_rejected}</td>
       <td style="color:var(--green);font-weight:700;">${(w.best_affinity_mkcal/1000).toFixed(3)} kcal/mol</td>
@@ -671,11 +723,11 @@ async function loadPool(){
   document.getElementById('tbBlocks').innerHTML = blocks.map(b => `
     <tr>
       <td><strong>#${b.height}</strong></td>
-      <td class="mono">${b.hash.slice(0,20)}...</td>
+      <td class="mono">${esc(b.hash.slice(0,20))}...</td>
       <td>${b.difficulty}</td>
-      <td>${(b.reward_mol/1e8).toFixed(2)} CURA</td>
-      <td><span class="pill pill-blue">${b.target_id}</span></td>
-      <td style="color:var(--green);font-weight:700;">${(b.affinity_mkcal/1000).toFixed(3)} kcal/mol</td>
+      <td>${(b.reward_cura ?? 0).toFixed(2)} CURA</td>
+      <td><span class="pill pill-blue">${esc(b.target_id)}</span></td>
+      <td style="color:var(--green);font-weight:700;">${(b.affinity_kcal ?? 0).toFixed(3)} kcal/mol</td>
     </tr>`).join('');
 }
 
@@ -685,8 +737,8 @@ async function lookupMiner(){
   const r = await fetch('/api/pool/miner/' + encodeURIComponent(addr)).then(x=>x.json());
   document.getElementById('minerOut').innerHTML = `
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
-      <div class="stat"><div class="lbl">Shares Fenêtre PPLNS</div><div class="val" style="font-size:1.3rem">${r.window_shares ?? 0}</div></div>
-      <div class="stat"><div class="lbl">Part PPLNS Estimée</div><div class="val" style="font-size:1.3rem;color:var(--green)">${((r.est_pplns_share_pct || 0)).toFixed(2)}%</div></div>
+      <div class="stat"><div class="lbl">Shares Fenêtre PPLNS</div><div class="val" style="font-size:1.3rem">${r.shares_in_window ?? 0}</div></div>
+      <div class="stat"><div class="lbl">Part PPLNS Estimée</div><div class="val" style="font-size:1.3rem;color:var(--green)">${(r.pplns_share_pct ?? 0).toFixed(2)}%</div></div>
       <div class="stat"><div class="lbl">Workers</div><div class="val" style="font-size:1.3rem">${(r.workers || []).length}</div></div>
     </div>`;
 }
@@ -769,6 +821,7 @@ input[type=text] { background:#060a12; border:1px solid var(--border); color:#ff
   </div>
 </div>
 <script>
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function loadExp(){
   const [camps, disc, bl] = await Promise.all([
     fetch('/api/campaigns').then(r=>r.json()),
@@ -777,33 +830,33 @@ async function loadExp(){
   ]);
   document.getElementById('tbCamps').innerHTML = (camps.campaigns || []).map(c => `
     <tr>
-      <td><span class="pill pill-blue">${c.target_id}</span></td>
-      <td><strong>${c.name}</strong></td>
-      <td style="color:var(--muted)">${c.disease}</td>
-      <td class="mono">${c.pdb_reference}</td>
-      <td>${(c.min_affinity_mkcal/1000).toFixed(2)} kcal/mol</td>
-      <td style="color:var(--green);font-weight:700;">${c.best_affinity_mkcal < 0 ? (c.best_affinity_mkcal/1000).toFixed(3)+' kcal/mol' : '—'}</td>
-      <td>${c.discoveries_count}</td>
+      <td><span class="pill pill-blue">${esc(c.target_id)}</span></td>
+      <td><strong>${esc(c.name)}</strong></td>
+      <td style="color:var(--muted)">${esc(c.disease)}</td>
+      <td class="mono">${esc(c.pdb)}</td>
+      <td>${(c.min_affinity_kcal ?? -4.5).toFixed(2)} kcal/mol</td>
+      <td style="color:var(--green);font-weight:700;">${c.best_affinity_kcal < 0 ? Number(c.best_affinity_kcal).toFixed(3)+' kcal/mol' : '—'}</td>
+      <td>${c.candidates_found ?? 0}</td>
     </tr>`).join('');
 
   document.getElementById('tbDisc').innerHTML = (disc.discoveries || []).slice(0, 30).map(d => `
     <tr>
-      <td><span class="pill pill-blue">${d.target_id}</span></td>
+      <td><span class="pill pill-blue">${esc(d.target_id)}</span></td>
       <td style="color:var(--green);font-weight:700;">${(d.affinity_mkcal/1000).toFixed(3)} kcal/mol</td>
-      <td class="mono">${d.formula}</td>
+      <td class="mono">${esc(d.formula)}</td>
       <td>${d.molecular_weight_da} Da</td>
       <td><span class="pill ${d.lipinski_pass ? 'pill-green' : 'pill-amber'}">${d.lipinski_pass ? 'PASS' : 'WARN'}</span></td>
-      <td class="mono">${(d.proof_hash || '').slice(0,16)}...</td>
+      <td class="mono">${esc(Array.isArray(d.proof_hash) ? d.proof_hash.slice(0,8).map(x=>x.toString(16).padStart(2,'0')).join('') : String(d.proof_hash||'').slice(0,16))}...</td>
     </tr>`).join('');
 
   document.getElementById('tbBlocks').innerHTML = (bl.blocks || []).slice(0, 25).map(b => `
     <tr>
       <td><strong>#${b.height}</strong></td>
-      <td class="mono">${b.hash.slice(0,22)}...</td>
+      <td class="mono">${esc(b.hash.slice(0,22))}...</td>
       <td>${b.difficulty}</td>
       <td>${b.tx_count}</td>
-      <td>${(b.reward_mol/1e8).toFixed(2)} CURA</td>
-      <td><span class="pill pill-blue">${b.target_id}</span></td>
+      <td>${(b.reward_cura ?? 0).toFixed(2)} CURA</td>
+      <td><span class="pill pill-blue">${esc(b.target_id)}</span></td>
     </tr>`).join('');
 }
 loadExp(); setInterval(loadExp, 6000);
