@@ -8,8 +8,17 @@ pub mod smiles_lib;
 use serde::{Deserialize, Serialize};
 
 use crate::pdb_pockets::{
-    pdb_atoms, POCKET_1VQQ, POCKET_1VQQ_SHA256, POCKET_3QGT, POCKET_3QGT_SHA256, POCKET_4TZK,
-    POCKET_4TZK_SHA256,
+    pdb_atoms,
+    POCKET_1VQQ, POCKET_1VQQ_SHA256,
+    POCKET_4TZK, POCKET_4TZK_SHA256,
+    POCKET_3QGT, POCKET_3QGT_SHA256,
+    POCKET_3UE3, POCKET_3UE3_SHA256,
+    POCKET_3UHM, POCKET_3UHM_SHA256,
+    POCKET_5E1L, POCKET_5E1L_SHA256,
+    POCKET_4K4O, POCKET_4K4O_SHA256,
+    POCKET_6LU7, POCKET_6LU7_SHA256,
+    POCKET_2FOM, POCKET_2FOM_SHA256,
+    POCKET_3IUT, POCKET_3IUT_SHA256,
 };
 use crate::smiles_lib::{assemble_ligand_3d, build_smiles, RGROUPS, SCAFFOLDS};
 
@@ -155,35 +164,27 @@ pub fn expand_pocket_atoms(pocket_seed: &[u8; 32], count: usize) -> Vec<Atom3D> 
 
 /// Returns the 3 genesis scientific targets using REAL experimental RCSB PDB X-ray crystal pockets!
 pub fn genesis_targets() -> Vec<ProteinTarget> {
-    vec![
-        ProteinTarget {
-            target_id: "TARGET-001".into(),
-            name: "MRSA PBP2a Active Site (Ser403)".into(),
-            disease: "Methicillin-resistant Staphylococcus aureus".into(),
-            pdb_reference: format!("PDB:1VQQ ({})", &POCKET_1VQQ_SHA256[..8]),
-            pocket_seed: *blake3::hash(POCKET_1VQQ_SHA256.as_bytes()).as_bytes(),
-            min_affinity_mkcal: -4500,
-            pocket_atoms: pdb_atoms(&POCKET_1VQQ),
-        },
-        ProteinTarget {
-            target_id: "TARGET-002".into(),
-            name: "M. tuberculosis InhA Reductase".into(),
-            disease: "Multidrug-Resistant Tuberculosis (MDR-TB)".into(),
-            pdb_reference: format!("PDB:4TZK ({})", &POCKET_4TZK_SHA256[..8]),
-            pocket_seed: *blake3::hash(POCKET_4TZK_SHA256.as_bytes()).as_bytes(),
-            min_affinity_mkcal: -4500,
-            pocket_atoms: pdb_atoms(&POCKET_4TZK),
-        },
-        ProteinTarget {
-            target_id: "TARGET-003".into(),
-            name: "P. falciparum PfDHFR-TS".into(),
-            disease: "Drug-Resistant Malaria".into(),
-            pdb_reference: format!("PDB:3QGT ({})", &POCKET_3QGT_SHA256[..8]),
-            pocket_seed: *blake3::hash(POCKET_3QGT_SHA256.as_bytes()).as_bytes(),
-            min_affinity_mkcal: -4500,
-            pocket_atoms: pdb_atoms(&POCKET_3QGT),
-        },
-    ]
+    let defs: &[(&str, &str, &str, &str, &str, &[(i32, i32, i32, u8); 64])] = &[
+        ("TARGET-001", "MRSA PBP2a Active Site (Ser403)", "Methicillin-resistant Staphylococcus aureus", "1VQQ", POCKET_1VQQ_SHA256, &POCKET_1VQQ),
+        ("TARGET-002", "M. tuberculosis InhA Reductase", "Multidrug-Resistant Tuberculosis (MDR-TB)", "4TZK", POCKET_4TZK_SHA256, &POCKET_4TZK),
+        ("TARGET-003", "P. falciparum PfDHFR-TS", "Drug-Resistant Malaria", "3QGT", POCKET_3QGT_SHA256, &POCKET_3QGT),
+        ("TARGET-004", "A. baumannii PBP3 Transpeptidase", "Carbapenem-Resistant Acinetobacter baumannii", "3UE3", POCKET_3UE3_SHA256, &POCKET_3UE3),
+        ("TARGET-005", "P. aeruginosa LpxC Deacetylase", "Multidrug-Resistant Pseudomonas aeruginosa", "3UHM", POCKET_3UHM_SHA256, &POCKET_3UHM),
+        ("TARGET-006", "K. pneumoniae KPC-2 Carbapenemase", "Carbapenem-Resistant Klebsiella pneumoniae", "5E1L", POCKET_5E1L_SHA256, &POCKET_5E1L),
+        ("TARGET-007", "E. coli DNA Gyrase B ATPase", "ESBL / Carbapenem-Resistant E. coli", "4K4O", POCKET_4K4O_SHA256, &POCKET_4K4O),
+        ("TARGET-008", "SARS-CoV-2 Main Protease (Mpro)", "Coronavirus Pandemic Preparedness", "6LU7", POCKET_6LU7_SHA256, &POCKET_6LU7),
+        ("TARGET-009", "Dengue Virus NS2B-NS3 Protease", "Dengue Hemorrhagic Fever", "2FOM", POCKET_2FOM_SHA256, &POCKET_2FOM),
+        ("TARGET-010", "T. cruzi Cruzain Cysteine Protease", "Chagas Disease", "3IUT", POCKET_3IUT_SHA256, &POCKET_3IUT),
+    ];
+    defs.iter().map(|&(tid, name, disease, pdb, sha, raw)| ProteinTarget {
+        target_id: tid.into(),
+        name: name.into(),
+        disease: disease.into(),
+        pdb_reference: format!("PDB:{pdb} ({})", &sha[..8]),
+        pocket_seed: *blake3::hash(sha.as_bytes()).as_bytes(),
+        min_affinity_mkcal: -4500,
+        pocket_atoms: pdb_atoms(raw),
+    }).collect()
 }
 
 pub fn build_target(
@@ -299,11 +300,12 @@ pub fn evaluate_candidate(
     h.update(&nonce.to_le_bytes());
     let seed = *h.finalize().as_bytes();
 
-    // Select real medicinal scaffold (0..8) and 3 R-groups (0..16 each) = 32,768 valid SMILES molecules
-    let scaf_idx = (seed[0] & 31) as usize;
-    let r1 = (seed[1] & 31) as usize;
-    let r2 = (seed[2] & 31) as usize;
-    let r3 = (seed[3] & 31) as usize;
+    // MolHash-V2: 64 medicinal/natural scaffolds x 64^4 Enamine-style R-groups = 1,073,741,824 SMILES molecules
+    let scaf_idx = (seed[0] & 63) as usize;
+    let r1 = (seed[1] & 63) as usize;
+    let r2 = (seed[2] & 63) as usize;
+    let r3 = (seed[3] & 63) as usize;
+    let r4 = (seed[10] & 63) as usize;
 
     // Select rigid 3D pose (Euler rotation indices 0..16 + translation -2.5 A .. +2.5 A inside PDB cleft)
     let ax = (seed[4] & 15) as usize;
@@ -313,25 +315,25 @@ pub fn evaluate_candidate(
     let ty = ((seed[8] as i32) * 20) - 2550;
     let tz = ((seed[9] as i32) * 20) - 2550;
 
-    let raw_atoms = assemble_ligand_3d(scaf_idx, r1, r2, r3, ax, ay, az, tx, ty, tz);
+    let raw_atoms = assemble_ligand_3d(scaf_idx, r1, r2, r3, r4, ax, ay, az, tx, ty, tz);
     let atoms: Vec<Atom3D> = raw_atoms
         .iter()
         .map(|&(x, y, z, kind)| Atom3D { x, y, z, kind })
         .collect();
 
     let sc = &SCAFFOLDS[scaf_idx];
-    let rot_bonds = sc.base_rot + RGROUPS[r1].rot + RGROUPS[r2].rot + RGROUPS[r3].rot;
-    let mw = sc.base_mw_da + RGROUPS[r1].mw_da + RGROUPS[r2].mw_da + RGROUPS[r3].mw_da;
-    let hbd = sc.base_hbd + RGROUPS[r1].hbd + RGROUPS[r2].hbd + RGROUPS[r3].hbd;
-    let hba = sc.base_hba + RGROUPS[r1].hba + RGROUPS[r2].hba + RGROUPS[r3].hba;
+    let rot_bonds = sc.base_rot + RGROUPS[r1].rot + RGROUPS[r2].rot + RGROUPS[r3].rot + RGROUPS[r4].rot;
+    let mw = sc.base_mw_da + RGROUPS[r1].mw_da + RGROUPS[r2].mw_da + RGROUPS[r3].mw_da + RGROUPS[r4].mw_da;
+    let hbd = sc.base_hbd + RGROUPS[r1].hbd + RGROUPS[r2].hbd + RGROUPS[r3].hbd + RGROUPS[r4].hbd;
+    let hba = sc.base_hba + RGROUPS[r1].hba + RGROUPS[r2].hba + RGROUPS[r3].hba + RGROUPS[r4].hba;
     let lipinski_pass = mw <= 500 && hbd <= 5 && hba <= 10;
 
     let affinity_mkcal = score_ligand_affinity(&target.pocket_atoms, &atoms, rot_bonds);
 
-    // Compact deterministic ligand commitment (scaffold + R-groups + 3D pose)
+    // Compact deterministic ligand commitment (scaffold + 4 R-groups + 3D pose)
     let mut lh = blake3::Hasher::new();
-    lh.update(b"CURAHASH_SMILES_POSE_V2");
-    lh.update(&[scaf_idx as u8, r1 as u8, r2 as u8, r3 as u8, ax as u8, ay as u8, az as u8]);
+    lh.update(b"CURAHASH_SMILES_POSE_V3");
+    lh.update(&[scaf_idx as u8, r1 as u8, r2 as u8, r3 as u8, r4 as u8, ax as u8, ay as u8, az as u8]);
     lh.update(&tx.to_le_bytes());
     lh.update(&ty.to_le_bytes());
     lh.update(&tz.to_le_bytes());
@@ -346,13 +348,13 @@ pub fn evaluate_candidate(
     ph.update(&affinity_mkcal.to_le_bytes());
     let proof_hash = *ph.finalize().as_bytes();
 
-    let smiles = build_smiles(scaf_idx, r1, r2, r3);
+    let smiles = build_smiles(scaf_idx, r1, r2, r3, r4);
     let formula = format!("{} | {}", sc.name, smiles);
 
     MolecularCandidate {
         target_id: target.target_id.clone(),
         nonce,
-        heavy_atoms: 18,
+        heavy_atoms: 20,
         molecular_weight_da: mw,
         hbond_donors: hbd,
         hbond_acceptors: hba,

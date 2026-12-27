@@ -63,6 +63,9 @@ struct Cli {
     /// Run a bit-exact GPU-vs-CPU consensus self-test on all selected GPUs and exit
     #[arg(long, default_value_t = false)]
     self_test: bool,
+    /// Mine in SOLO mode directly on any CuraHash pool node (100% block reward to your address)
+    #[arg(long, default_value_t = false)]
+    solo: bool,
     /// Stop after finding N blocks (0 = run forever)
     #[arg(long, default_value_t = 0)]
     max_blocks: u64,

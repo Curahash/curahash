@@ -725,7 +725,7 @@ mod tests {
             nonce: 0,
             fee_mol: MIN_TX_FEE_MOL,
             payload: TxPayload::SubmitCampaign {
-                target_id: "TARGET-004".into(),
+                target_id: "TARGET-LAB-99".into(),
                 name: "Klebsiella NDM-1".into(),
                 disease: "Carbapenem-Resistant Enterobacteriaceae".into(),
                 pdb_reference: "PDB:4EYL".into(),
@@ -740,6 +740,6 @@ mod tests {
 
         st.apply_tx(&tx).expect("campaign tx should succeed");
         assert_eq!(st.total_burned_mol, 100 * MOL_PER_CURA); // 50% burned!
-        assert_eq!(st.campaigns["TARGET-004"].bonus_pool_mol, 100 * MOL_PER_CURA); // 50% miner bonus!
+        assert_eq!(st.campaigns["TARGET-LAB-99"].bonus_pool_mol, 100 * MOL_PER_CURA); // 50% miner bonus!
     }
 }
