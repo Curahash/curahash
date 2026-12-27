@@ -327,14 +327,28 @@ async fn main() -> Result<()> {
         let refresh_notify = Arc::new(tokio::sync::Notify::new());
         let poll_notify = Arc::clone(&refresh_notify);
         tokio::spawn(async move {
-            let mut last_cnt = poll_total.load(Ordering::Relaxed);
-            let mut last_t = Instant::now();
+            let mut samples: std::collections::VecDeque<(Instant, u64)> = std::collections::VecDeque::new();
+            samples.push_back((Instant::now(), poll_total.load(Ordering::Relaxed)));
+            let mut cur_lps: f64 = 0.0;
             loop {
+                let now_i = Instant::now();
                 let cur_cnt = poll_total.load(Ordering::Relaxed);
-                let dt = last_t.elapsed().as_secs_f64().max(0.05);
-                let cur_lps = if cur_cnt >= last_cnt { ((cur_cnt - last_cnt) as f64) / dt } else { 0.0 };
-                last_cnt = cur_cnt;
-                last_t = Instant::now();
+                samples.push_back((now_i, cur_cnt));
+                while samples.len() > 2 {
+                    if let Some((t0, _)) = samples.front() {
+                        if now_i.duration_since(*t0).as_secs_f64() > 5.0 {
+                            samples.pop_front();
+                            continue;
+                        }
+                    }
+                    break;
+                }
+                if let Some(&(t0, c0)) = samples.front() {
+                    let dt = now_i.duration_since(t0).as_secs_f64();
+                    if dt >= 0.5 && cur_cnt >= c0 {
+                        cur_lps = ((cur_cnt - c0) as f64) / dt;
+                    }
+                }
                 match rpc_call(
                     &poll_client,
                     &poll_node,
