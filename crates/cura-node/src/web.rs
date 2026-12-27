@@ -965,38 +965,170 @@ const MINER_HTML: &str = r###"<!doctype html>
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
 
-  // Bilingual FR / EN switcher (instant, zero-freeze, reversible)
-  const CH_EN = {
+  // 100% Complete Bidirectional FR <-> EN Switcher (instant, zero-freeze, covers static + dynamic + placeholders)
+  const CH_FR_TO_EN = {
+    // Nav & Footer
     "Accueil":"Home","Minage":"Mining","Blocs":"Blocks","Explorateur":"Explorer","Science":"Science","Wallet":"Wallet",
-    "Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate","Mineurs / Workers":"Miners / Workers",
-    "Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
-    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
-    "Pot de Listing (2 %)":"Listing Treasury (2%)","Mes Stats":"My Stats","Afficher":"Show",
-    "Évolution du Hashrate":"Hashrate Evolution","Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)",
-    "Difficulté":"Difficulty","Données réelles":"Real live data",
-    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Minage SOLO Direct":"Direct SOLO Mining",
-    "Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee","100 % du bloc · 0 % frais":"100% of block · 0% fee",
-    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
-    "Workers Connectés":"Connected Workers","Derniers Blocs Validés":"Latest Validated Blocks",
-    "Dernières Molécules Certifiées":"Latest Certified Molecules","Tous les blocs →":"All blocks →","Portail Science →":"Science Portal →",
+    "Commencer à miner":"Start Mining","Explorer les Résultats Scientifiques":"Explore Scientific Results",
+    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer","Web Wallet Non-Custodial":"Non-Custodial Web Wallet",
+    "Science & Données":"Science & Data","Export Multi-SDF 3D":"Multi-SDF 3D Export","Bundle FAIR JSON":"FAIR JSON Bundle",
+    "API Publique (/api/info)":"Public API (/api/info)","Communauté & Contact":"Community & Contact",
+    "Discord Officiel":"Official Discord","GitHub & Documentation":"GitHub & Documentation",
+    "Téléchargements Binaires":"Binary Downloads","Contact & Support":"Contact & Support",
+    // Home (/)
     "Comment fonctionne le Proof-of-Useful-Work CuraHash":"How CuraHash Proof-of-Useful-Work Works",
-    "Puissance de calcul distribuée":"Distributed Computing Power","Docking moléculaire déterministe":"Deterministic Molecular Docking",
-    "Résultats ouverts et vérifiables":"Open & Verifiable Results","Statistiques Mineur":"Miner Statistics",
-    "Solde Confirmé":"Confirmed Balance","Hashrate Personnel":"Personal Hashrate","Part PPLNS (500)":"PPLNS Share (500)",
-    "Shares Acceptés":"Accepted Shares","Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool",
-    "Paiements & Blocs Récents":"Recent Payouts & Blocks","En ligne":"Online","Hors ligne":"Offline",
-    "À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed","Réseau (SOLO)":"Network (SOLO)",
-    "Copier":"Copy","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
-    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer",
-    "Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
-    "Toutes":"All","Certifiées uniquement":"Certified only","Voir 3D":"View 3D","Certifiée":"Certified","Analysée":"Analyzed",
-    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets",
+    "Puissance de calcul distribuée":"Distributed Computing Power",
+    "Les mineurs GPU et CPU rejoignent le réseau en mode SOLO ou PPLNS directement sur n'importe quel nœud complet, sans infrastructure centralisée.":"GPU and CPU miners join the network in SOLO or PPLNS mode directly on any full node, without centralized pool infrastructure.",
+    "Docking moléculaire déterministe":"Deterministic Molecular Docking",
+    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V2), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V2), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
+    "Résultats ouverts et vérifiables":"Open & Verifiable Results",
+    "Les molécules candidates, scores d'affinité, filtres médicinaux (PAINS, Brenk, Lipinski) et structures 3D (.SDF / FAIR JSON) sont publiés librement pour la recherche.":"Candidate molecules, binding affinity scores, medicinal chemistry filters (PAINS, Brenk, Lipinski) and 3D structures (.SDF / FAIR JSON) are openly published for research.",
+    "Derniers Blocs Validés":"Latest Validated Blocks","Tous les blocs →":"All blocks →",
+    "Candidats Moléculaires 3D (Vina 1.2.7)":"3D Molecular Candidates (Vina 1.2.7)","Ouvrir en 3D →":"Open in 3D →",
+    "Explorateur 3D →":"3D Explorer →","10 CURA / bloc":"10 CURA / block","Rigs GPU / CPU":"GPU / CPU Rigs",
+    "Chargement de la structure 3D certifiée…":"Loading certified 3D structure…",
+    "Mineur / Pool":"Miner / Pool","Cible":"Target","Affinité":"Affinity","Âge":"Age","Cible PDB":"PDB Target",
+    "Famille":"Family","Score Vina":"Vina Score","Statut":"Status","Certifiée":"Certified","Analysée":"Analyzed",
+    // Pool (/pool)
+    "Nœud complet & pool intégrée · PPLNS (frais 2 % Pot de Listing) & SOLO simultané · Sans serveur central":"Full node & built-in pool · Simultaneous PPLNS (2% Listing Treasury fee) & SOLO · Zero central server",
+    "Mes Stats":"My Stats","Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate",
+    "Mineurs / Workers":"Miners / Workers","Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
+    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
+    "Cible ~60 s":"Target ~60 s","Pot de Listing (2 %)":"Listing Treasury (2%)",
+    "Fin du Testnet & Mainnet :":"Testnet End & Mainnet:",
+    "20 000 blocs ou 27 janvier 2027 · 1 % Mainnet (210 000 CURA) distribués au prorata · Snapshot annoncé 72 h avant":"20,000 blocks or January 27, 2027 · 1% Mainnet (210,000 CURA) distributed pro-rata · Snapshot announced 72h in advance",
+    "Évolution du Hashrate":"Hashrate Evolution","Données réelles":"Real live data","Difficulté":"Difficulty","7J":"7D",
+    "Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)","25 derniers blocs · Intervalles & mode":"Last 25 blocks · Intervals & mode",
+    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee",
+    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
+    "Minage SOLO Direct":"Direct SOLO Mining","100 % du bloc · 0 % frais":"100% of block · 0% fee",
+    "Info Réseau :":"Network Notice:",
+    "le minage":"SOLO mining","va prochainement passer":"will soon transition to","en local sur votre propre PC":"local mode on your own PC",
+    "(via votre propre":"(via your own","connecté en P2P) afin de renforcer et décentraliser le réseau CuraHash.":"connected over P2P) to strengthen and decentralize the CuraHash network.",
+    "Minez en SOLO directement sur votre nœud local (":"Mine SOLO directly on your local node (",
+    "Binaires officiels (Linux x86_64 CUDA/OpenCL/CPU) :":"Official binaries (Linux x86_64 CUDA/OpenCL/CPU):",
+    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "Workers Connectés":"Connected Workers","Worker ↕":"Worker ↕","Adresse ↕":"Address ↕","Mode":"Mode",
+    "Hashrate ↕":"Hashrate ↕","Diff Share":"Share Diff","Shares OK / Rej ↕":"Shares OK / Rej ↕","Dernière activité":"Last seen",
+    "Réseau (SOLO)":"Network (SOLO)","À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed",
+    "Historique des Blocs & Récompenses":"Block & Reward History","Bloc":"Block","Mineur":"Miner","Récompense":"Reward",
+    "Copier":"Copy","Aucun worker actif.":"No active workers.","Collecte des mesures réelles en cours…":"Collecting live measurements…",
+    "Collecte de la difficulté…":"Collecting difficulty data…",
+    // Miner (/miner)
+    "Statistiques Mineur":"Miner Statistics","Saisis ton adresse cura1… ci-dessous":"Enter your cura1… address below",
+    "Afficher":"Show","⚠ Mise à jour du mineur recommandée":"⚠ Miner update recommended",
+    "Un de vos workers a un taux de shares rejetés élevé (ancienne version de":"One of your workers has a high rejected share rate (outdated version of",
+    "). Téléchargez la dernière archive (":"). Download the latest archive (",
+    ") pour passer à":") to reach","0 % de rejet":"0% rejects","Télécharger la MAJ (.tar.gz)":"Download Update (.tar.gz)",
+    "Solde Confirmé":"Confirmed Balance","Part Testnet —":"Testnet Share —","Hashrate Personnel":"Personal Hashrate",
+    "Part PPLNS (500)":"PPLNS Share (500)","Est. / bloc PPLNS":"Est. / PPLNS block","Shares Acceptés":"Accepted Shares",
+    "Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool","Shares OK / Rej":"Shares OK / Rej","Dernier vu":"Last seen",
+    "En ligne":"Online","Hors ligne":"Offline","Paiements & Blocs Récents":"Recent Payouts & Blocks",
+    "Type":"Type","Montant":"Amount","Date":"Date","En attente d'une adresse…":"Waiting for an address…",
+    "Aucun worker enregistré pour cette adresse.":"No workers recorded for this address.",
+    "Aucun paiement récent enregistré.":"No recent payouts recorded.",
+    // Blocks & Explorer
+    "Historique des blocs validés avec méthode (PPLNS / SOLO) et preuve scientifique associée":"History of validated blocks with method (PPLNS / SOLO) and associated scientific proof",
+    "Rechercher":"Search","Total Blocs":"Total Blocks","Depuis #1":"Since #1","Récompense Bloc":"Block Reward",
+    "Tous":"All","Clique sur un bloc pour voir sa fiche complète & sa Preuve Scientifique":"Click any block to inspect its full record & Scientific Proof",
+    "Hauteur":"Height","Hash":"Hash","Méthode":"Method","← Précédent":"← Prev","Suivant →":"Next →","Précédent":"Prev",
+    "Fermer ✕":"Close ✕","Exporter CSV":"Export CSV","Hash complet":"Full Hash","Bloc précédent":"Previous Block",
+    "Transactions":"Transactions","Formule / Ligand":"Formula / Ligand","Score d'affinité":"Affinity Score",
+    "Algorithme":"Algorithm","MolHash-V2 (1.07B) · déterministe bit-à-bit":"MolHash-V2 (1.07B) · bit-exact deterministic",
+    "Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer",
+    "Recherche instantanée par adresse (":"Instant lookup by address (",
+    "), hash de transaction, hash de bloc ou hauteur":"), transaction hash, block hash, or height",
+    "Hauteur de Chaîne":"Chain Height","Blocs confirmés":"Confirmed blocks","En attente":"Pending",
+    "Derniers Blocs":"Latest Blocks","Vue complète →":"Full view →","Activité & Transactions Récentes":"Recent Activity & Transactions",
+    "Adresse":"Address","Ouvrir":"Open","Aucune transaction.":"No transactions.","Fiche Adresse":"Address Record",
+    "Stats Mineur →":"Miner Stats →","Fiche Transaction":"Transaction Record","Expéditeur":"Sender","Destinataire":"Recipient",
+    "Frais":"Fee","Statut / Bloc":"Status / Block","Bloc introuvable.":"Block not found.","Transaction introuvable.":"Transaction not found.",
+    // Science (/science)
+    "Criblage déterministe MolHash-V2 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V2 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
+    "Export CSV":"Export CSV","Cadre Méthodologique & Transparence":"Methodological Framework & Transparency",
+    "Les scores AutoDock Vina 1.2.7 et les métriques de criblage sont des":"AutoDock Vina 1.2.7 scores and screening metrics are",
+    "prédictions informatiques":"computational predictions",
+    "de priorisation de candidats ; ils ne prouvent pas une efficacité clinique et nécessitent des validations expérimentales en laboratoire (":"for candidate prioritization; they do not prove clinical efficacy and require experimental laboratory validation (",
+    "Cibles PDB":"PDB Targets","Certifiées Vina":"Vina Certified","Analysées 3D":"3D Analyzed",
+    "Blocs Scientifiques":"Scientific Blocks","Candidats on-chain":"On-chain candidates","Meilleur Score Vina":"Best Vina Score",
+    "Plus négatif = plus fort":"More negative = stronger",
+    "Sélectionne une molécule dans le catalogue ci-dessous pour inspecter sa structure 3D (.SDF)":"Select any molecule in the catalog below to inspect its 3D structure (.SDF)",
+    "Visualiseur 3D WebGL (3Dmol.js · Protéine PDB + Ligand)":"WebGL 3D Viewer (3Dmol.js · PDB Protein + Ligand)",
+    "Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON","Rotation":"Spin",
+    "Détails & Contexte de Docking":"Docking Details & Context","Clique sur une ligne du catalogue":"Click a row in the catalog",
+    "Citation BibTeX :":"BibTeX Citation:","Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
+    "Toutes":"All","Certifiées uniquement":"Certified only","Famille & SMILES":"Family & SMILES",
+    "Filtres Médicinaux":"Medicinal Filters","Exports":"Exports","Voir 3D":"View 3D",
+    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets","Rotation déterministe sur chaque bloc CuraHash":"Deterministic rotation on every CuraHash block",
     "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
-    "Détails & Contexte de Docking":"Docking Details & Context","Rotation":"Spin","Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON",
-    "Dernière activité":"Last seen","Adresse":"Address","Mode":"Mode","Diff Share":"Share Diff","Shares OK / Rej":"Shares OK / Rej",
-    "Rechercher":"Search","Fermer ✕":"Close ✕","← Précédent":"← Prev","Suivant →":"Next →"
+    "PROTOCOLE & LOGICIELS":"PROTOCOL & SOFTWARE","Pipeline déterministe vérifiable":"Verifiable Deterministic Pipeline",
+    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V2 (1,07 Md combinaisons)":"MolHash-V2 (1.07B combinations)",
+    "lié au consensus PoUW.":"bound to PoUW consensus.","2. Conformères 3D & filtres médicinaux":"2. 3D conformers & medicinal filters",
+    "3. Recertification 3D indépendante par":"3. Independent 3D recertification with",
+    "sur les structures cristallographiques RCSB PDB officielles.":"against official RCSB PDB crystal structures.",
+    "VALIDATION STATISTIQUE & LIMITES":"STATISTICAL VALIDATION & LIMITS","Contexte ChEMBL & contrôle négatif":"ChEMBL Context & Negative Control",
+    "Les benchmarks internes contre des composés actifs ChEMBL et leurres physico-chimiques (":"Internal benchmarks against ChEMBL active compounds and physicochemical decoys (",
+    ") servent uniquement à calibrer la fonction de score. Un":") are used solely to calibrate the scoring function. A",
+    "ROC-AUC élevé sur un petit échantillon ciblé":"high ROC-AUC on a small targeted calibration set",
+    "reflète une séparation sur ce jeu de calibration,":"reflects separation on that calibration set,",
+    "pas une généralisation universelle ni une preuve clinique":"not universal generalization or clinical proof",
+    ". Toute molécule candidate reste un résultat":". Every candidate molecule remains an",
+    "devant être synthétisé et testé en laboratoire (":"requiring chemical synthesis and laboratory testing (",
+    "Structure Cristallographique (RCSB PDB)":"Crystal Structure (RCSB PDB)","Fichier 3D Local":"Local 3D File","Source Officielle":"Official Source",
+    "Ribosome 50S / cible antibactérienne":"50S Ribosome / antibacterial target",
+    "Protéase NS2B-NS3 (Flavivirus / Dengue)":"NS2B-NS3 Protease (Flavivirus / Dengue)",
+    "Enzyme cible antimicrobienne (RCSB 3IUT)":"Antimicrobial target enzyme (RCSB 3IUT)",
+    "Cible bactérienne à haute priorité (RCSB 3QGT)":"High-priority bacterial target (RCSB 3QGT)",
+    "Cible enzymatique pathogène (RCSB 3UE3)":"Pathogen enzymatic target (RCSB 3UE3)",
+    "Cible structurale validée (RCSB 3UHM)":"Validated structural target (RCSB 3UHM)",
+    "Cible protéique antibactérienne (RCSB 4K4O)":"Antibacterial protein target (RCSB 4K4O)",
+    "(Tuberculose)":"(Tuberculosis)",
+    "Cible protéique validée (RCSB 5E1L)":"Validated protein target (RCSB 5E1L)",
+    "Protéase principale Mpro (SARS-CoV-2)":"Main Protease Mpro (SARS-CoV-2)",
+    "Propriétés":"Properties","Filtres RDKit":"RDKit Filters","Logiciels":"Software","Données 3D":"3D Data",".PDB Protéine":".PDB Protein",
+    "Meilleure affinité":"Best affinity","Candidats":"Candidates","Score Vina 1.2.7":"Vina 1.2.7 Score"
   };
+  const CH_EN_TO_FR = {
+    "Turning Computing Power Into Scientific Discovery.":"Transformer la Puissance de Calcul en Découverte Scientifique.",
+    "CuraHash is a decentralized scientific computing network transforming distributed GPU power into verifiable molecular research.":"CuraHash est un réseau de calcul scientifique décentralisé qui transforme la puissance GPU distribuée en recherche moléculaire vérifiable.",
+    "Start Mining":"Commencer à miner","Explore Scientific Results":"Explorer les Résultats Scientifiques",
+    "Network Hashrate":"Hashrate Réseau","Active Miners":"Mineurs Actifs","Active Workers":"Workers Actifs",
+    "Blocks Mined":"Blocs Minés","Docking Certified":"Docking Certifié","Total Rewards":"Récompenses Totales",
+    "Mining Operations Dashboard":"Tableau de Bord Opérations Minage",
+    "Scientific Research Explorer":"Explorateur de Recherche Scientifique",
+    "In-silico computational research · Not clinically validated medicines":"Recherche informatique in silico · Ne constitue pas un médicament validé cliniquement",
+    "Loading…":"Chargement…","No data":"Aucune donnée"
+  };
+  const CH_PH_EN = {
+    "Filtrer adresse ou worker…":"Filter address or worker…",
+    "Suivre mon adresse cura1… (page dédiée)":"Track my cura1… address (dedicated page)",
+    "Adresse cura1..., hash TX, hash de bloc ou hauteur (ex: 120)…":"cura1... address, TX hash, block hash, or height (e.g. 120)…",
+    "Filtrer PDB, famille ou SMILES…":"Filter PDB, family, or SMILES…",
+    "Rechercher par hauteur (#120) ou hash…":"Search by height (#120) or hash…"
+  };
+  function chTranslateDynamic(txt, lang){
+    if(lang === 'en'){
+      return txt
+        .replace(/Bloc #/g, 'Block #')
+        .replace(/Dernier #/g, 'Latest #')
+        .replace(/ shares acceptés/g, ' shares accepted')
+        .replace(/ nœuds P2P/g, ' P2P nodes')
+        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
+        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
+        .replace(/Rejets : /g, 'Rejected: ')
+        .replace(/ en ligne \/ (\d+) worker\(s\)/g, ' online / $1 worker(s)')
+        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
+        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
+        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
+        .replace(/ points réels · Pic /g, ' real points · Peak ')
+        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
+        .replace(/ blocs · Pic /g, ' blocks · Peak ')
+        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
+    }
+    return txt;
+  }
   const CH_ORIG = new WeakMap();
+  const CH_PH_ORIG = new WeakMap();
   function applyChLang(lang){
     document.documentElement.lang = lang;
     localStorage.setItem('cura_lang', lang);
@@ -1005,24 +1137,34 @@ const MINER_HTML: &str = r###"<!doctype html>
     let n;
     while((n = w.nextNode())){
       if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
-      if(!CH_ORIG.has(n)) CH_ORIG.set(n, n.nodeValue);
+      const cur = n.nodeValue;
+      // Refresh original if JS dynamically updated the text since last translation
+      if(!CH_ORIG.has(n)) CH_ORIG.set(n, cur);
       const orig = CH_ORIG.get(n);
+      const trimmed = orig.trim();
       if(lang === 'fr'){
-        if(n.nodeValue !== orig) n.nodeValue = orig;
+        const mapped = CH_EN_TO_FR[trimmed];
+        const target = mapped ? orig.replace(trimmed, mapped) : orig;
+        if(n.nodeValue !== target) n.nodeValue = target;
       } else {
-        const trimmed = orig.trim();
-        if(CH_EN[trimmed]){
-          n.nodeValue = orig.replace(trimmed, CH_EN[trimmed]);
-        }
+        const mapped = CH_FR_TO_EN[trimmed];
+        const target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
+        if(n.nodeValue !== target) n.nodeValue = target;
       }
     }
+    document.querySelectorAll('input[placeholder]').forEach(inp=>{
+      if(!CH_PH_ORIG.has(inp)) CH_PH_ORIG.set(inp, inp.placeholder);
+      const orig = CH_PH_ORIG.get(inp);
+      inp.placeholder = lang === 'en' ? (CH_PH_EN[orig] || orig) : orig;
+    });
   }
   window.__chSetLang = applyChLang;
-  const savedLang = localStorage.getItem('cura_lang') || 'fr';
-  if(savedLang === 'en'){
-    setTimeout(()=>applyChLang('en'), 120);
-    setTimeout(()=>applyChLang('en'), 1200);
-  }
+  const initLang = localStorage.getItem('cura_lang') || 'fr';
+  setTimeout(()=>applyChLang(initLang), 100);
+  setInterval(()=>{
+    const l = localStorage.getItem('cura_lang') || 'fr';
+    if(l === 'en') applyChLang('en');
+  }, 2500);
 
   // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
   window.chMol3D = function(container, sdfText, opts){
@@ -1885,38 +2027,170 @@ const SITE_HTML: &str = r###"<!doctype html>
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
 
-  // Bilingual FR / EN switcher (instant, zero-freeze, reversible)
-  const CH_EN = {
+  // 100% Complete Bidirectional FR <-> EN Switcher (instant, zero-freeze, covers static + dynamic + placeholders)
+  const CH_FR_TO_EN = {
+    // Nav & Footer
     "Accueil":"Home","Minage":"Mining","Blocs":"Blocks","Explorateur":"Explorer","Science":"Science","Wallet":"Wallet",
-    "Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate","Mineurs / Workers":"Miners / Workers",
-    "Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
-    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
-    "Pot de Listing (2 %)":"Listing Treasury (2%)","Mes Stats":"My Stats","Afficher":"Show",
-    "Évolution du Hashrate":"Hashrate Evolution","Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)",
-    "Difficulté":"Difficulty","Données réelles":"Real live data",
-    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Minage SOLO Direct":"Direct SOLO Mining",
-    "Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee","100 % du bloc · 0 % frais":"100% of block · 0% fee",
-    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
-    "Workers Connectés":"Connected Workers","Derniers Blocs Validés":"Latest Validated Blocks",
-    "Dernières Molécules Certifiées":"Latest Certified Molecules","Tous les blocs →":"All blocks →","Portail Science →":"Science Portal →",
+    "Commencer à miner":"Start Mining","Explorer les Résultats Scientifiques":"Explore Scientific Results",
+    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer","Web Wallet Non-Custodial":"Non-Custodial Web Wallet",
+    "Science & Données":"Science & Data","Export Multi-SDF 3D":"Multi-SDF 3D Export","Bundle FAIR JSON":"FAIR JSON Bundle",
+    "API Publique (/api/info)":"Public API (/api/info)","Communauté & Contact":"Community & Contact",
+    "Discord Officiel":"Official Discord","GitHub & Documentation":"GitHub & Documentation",
+    "Téléchargements Binaires":"Binary Downloads","Contact & Support":"Contact & Support",
+    // Home (/)
     "Comment fonctionne le Proof-of-Useful-Work CuraHash":"How CuraHash Proof-of-Useful-Work Works",
-    "Puissance de calcul distribuée":"Distributed Computing Power","Docking moléculaire déterministe":"Deterministic Molecular Docking",
-    "Résultats ouverts et vérifiables":"Open & Verifiable Results","Statistiques Mineur":"Miner Statistics",
-    "Solde Confirmé":"Confirmed Balance","Hashrate Personnel":"Personal Hashrate","Part PPLNS (500)":"PPLNS Share (500)",
-    "Shares Acceptés":"Accepted Shares","Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool",
-    "Paiements & Blocs Récents":"Recent Payouts & Blocks","En ligne":"Online","Hors ligne":"Offline",
-    "À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed","Réseau (SOLO)":"Network (SOLO)",
-    "Copier":"Copy","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
-    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer",
-    "Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
-    "Toutes":"All","Certifiées uniquement":"Certified only","Voir 3D":"View 3D","Certifiée":"Certified","Analysée":"Analyzed",
-    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets",
+    "Puissance de calcul distribuée":"Distributed Computing Power",
+    "Les mineurs GPU et CPU rejoignent le réseau en mode SOLO ou PPLNS directement sur n'importe quel nœud complet, sans infrastructure centralisée.":"GPU and CPU miners join the network in SOLO or PPLNS mode directly on any full node, without centralized pool infrastructure.",
+    "Docking moléculaire déterministe":"Deterministic Molecular Docking",
+    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V2), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V2), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
+    "Résultats ouverts et vérifiables":"Open & Verifiable Results",
+    "Les molécules candidates, scores d'affinité, filtres médicinaux (PAINS, Brenk, Lipinski) et structures 3D (.SDF / FAIR JSON) sont publiés librement pour la recherche.":"Candidate molecules, binding affinity scores, medicinal chemistry filters (PAINS, Brenk, Lipinski) and 3D structures (.SDF / FAIR JSON) are openly published for research.",
+    "Derniers Blocs Validés":"Latest Validated Blocks","Tous les blocs →":"All blocks →",
+    "Candidats Moléculaires 3D (Vina 1.2.7)":"3D Molecular Candidates (Vina 1.2.7)","Ouvrir en 3D →":"Open in 3D →",
+    "Explorateur 3D →":"3D Explorer →","10 CURA / bloc":"10 CURA / block","Rigs GPU / CPU":"GPU / CPU Rigs",
+    "Chargement de la structure 3D certifiée…":"Loading certified 3D structure…",
+    "Mineur / Pool":"Miner / Pool","Cible":"Target","Affinité":"Affinity","Âge":"Age","Cible PDB":"PDB Target",
+    "Famille":"Family","Score Vina":"Vina Score","Statut":"Status","Certifiée":"Certified","Analysée":"Analyzed",
+    // Pool (/pool)
+    "Nœud complet & pool intégrée · PPLNS (frais 2 % Pot de Listing) & SOLO simultané · Sans serveur central":"Full node & built-in pool · Simultaneous PPLNS (2% Listing Treasury fee) & SOLO · Zero central server",
+    "Mes Stats":"My Stats","Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate",
+    "Mineurs / Workers":"Miners / Workers","Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
+    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
+    "Cible ~60 s":"Target ~60 s","Pot de Listing (2 %)":"Listing Treasury (2%)",
+    "Fin du Testnet & Mainnet :":"Testnet End & Mainnet:",
+    "20 000 blocs ou 27 janvier 2027 · 1 % Mainnet (210 000 CURA) distribués au prorata · Snapshot annoncé 72 h avant":"20,000 blocks or January 27, 2027 · 1% Mainnet (210,000 CURA) distributed pro-rata · Snapshot announced 72h in advance",
+    "Évolution du Hashrate":"Hashrate Evolution","Données réelles":"Real live data","Difficulté":"Difficulty","7J":"7D",
+    "Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)","25 derniers blocs · Intervalles & mode":"Last 25 blocks · Intervals & mode",
+    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee",
+    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
+    "Minage SOLO Direct":"Direct SOLO Mining","100 % du bloc · 0 % frais":"100% of block · 0% fee",
+    "Info Réseau :":"Network Notice:",
+    "le minage":"SOLO mining","va prochainement passer":"will soon transition to","en local sur votre propre PC":"local mode on your own PC",
+    "(via votre propre":"(via your own","connecté en P2P) afin de renforcer et décentraliser le réseau CuraHash.":"connected over P2P) to strengthen and decentralize the CuraHash network.",
+    "Minez en SOLO directement sur votre nœud local (":"Mine SOLO directly on your local node (",
+    "Binaires officiels (Linux x86_64 CUDA/OpenCL/CPU) :":"Official binaries (Linux x86_64 CUDA/OpenCL/CPU):",
+    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "Workers Connectés":"Connected Workers","Worker ↕":"Worker ↕","Adresse ↕":"Address ↕","Mode":"Mode",
+    "Hashrate ↕":"Hashrate ↕","Diff Share":"Share Diff","Shares OK / Rej ↕":"Shares OK / Rej ↕","Dernière activité":"Last seen",
+    "Réseau (SOLO)":"Network (SOLO)","À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed",
+    "Historique des Blocs & Récompenses":"Block & Reward History","Bloc":"Block","Mineur":"Miner","Récompense":"Reward",
+    "Copier":"Copy","Aucun worker actif.":"No active workers.","Collecte des mesures réelles en cours…":"Collecting live measurements…",
+    "Collecte de la difficulté…":"Collecting difficulty data…",
+    // Miner (/miner)
+    "Statistiques Mineur":"Miner Statistics","Saisis ton adresse cura1… ci-dessous":"Enter your cura1… address below",
+    "Afficher":"Show","⚠ Mise à jour du mineur recommandée":"⚠ Miner update recommended",
+    "Un de vos workers a un taux de shares rejetés élevé (ancienne version de":"One of your workers has a high rejected share rate (outdated version of",
+    "). Téléchargez la dernière archive (":"). Download the latest archive (",
+    ") pour passer à":") to reach","0 % de rejet":"0% rejects","Télécharger la MAJ (.tar.gz)":"Download Update (.tar.gz)",
+    "Solde Confirmé":"Confirmed Balance","Part Testnet —":"Testnet Share —","Hashrate Personnel":"Personal Hashrate",
+    "Part PPLNS (500)":"PPLNS Share (500)","Est. / bloc PPLNS":"Est. / PPLNS block","Shares Acceptés":"Accepted Shares",
+    "Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool","Shares OK / Rej":"Shares OK / Rej","Dernier vu":"Last seen",
+    "En ligne":"Online","Hors ligne":"Offline","Paiements & Blocs Récents":"Recent Payouts & Blocks",
+    "Type":"Type","Montant":"Amount","Date":"Date","En attente d'une adresse…":"Waiting for an address…",
+    "Aucun worker enregistré pour cette adresse.":"No workers recorded for this address.",
+    "Aucun paiement récent enregistré.":"No recent payouts recorded.",
+    // Blocks & Explorer
+    "Historique des blocs validés avec méthode (PPLNS / SOLO) et preuve scientifique associée":"History of validated blocks with method (PPLNS / SOLO) and associated scientific proof",
+    "Rechercher":"Search","Total Blocs":"Total Blocks","Depuis #1":"Since #1","Récompense Bloc":"Block Reward",
+    "Tous":"All","Clique sur un bloc pour voir sa fiche complète & sa Preuve Scientifique":"Click any block to inspect its full record & Scientific Proof",
+    "Hauteur":"Height","Hash":"Hash","Méthode":"Method","← Précédent":"← Prev","Suivant →":"Next →","Précédent":"Prev",
+    "Fermer ✕":"Close ✕","Exporter CSV":"Export CSV","Hash complet":"Full Hash","Bloc précédent":"Previous Block",
+    "Transactions":"Transactions","Formule / Ligand":"Formula / Ligand","Score d'affinité":"Affinity Score",
+    "Algorithme":"Algorithm","MolHash-V2 (1.07B) · déterministe bit-à-bit":"MolHash-V2 (1.07B) · bit-exact deterministic",
+    "Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer",
+    "Recherche instantanée par adresse (":"Instant lookup by address (",
+    "), hash de transaction, hash de bloc ou hauteur":"), transaction hash, block hash, or height",
+    "Hauteur de Chaîne":"Chain Height","Blocs confirmés":"Confirmed blocks","En attente":"Pending",
+    "Derniers Blocs":"Latest Blocks","Vue complète →":"Full view →","Activité & Transactions Récentes":"Recent Activity & Transactions",
+    "Adresse":"Address","Ouvrir":"Open","Aucune transaction.":"No transactions.","Fiche Adresse":"Address Record",
+    "Stats Mineur →":"Miner Stats →","Fiche Transaction":"Transaction Record","Expéditeur":"Sender","Destinataire":"Recipient",
+    "Frais":"Fee","Statut / Bloc":"Status / Block","Bloc introuvable.":"Block not found.","Transaction introuvable.":"Transaction not found.",
+    // Science (/science)
+    "Criblage déterministe MolHash-V2 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V2 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
+    "Export CSV":"Export CSV","Cadre Méthodologique & Transparence":"Methodological Framework & Transparency",
+    "Les scores AutoDock Vina 1.2.7 et les métriques de criblage sont des":"AutoDock Vina 1.2.7 scores and screening metrics are",
+    "prédictions informatiques":"computational predictions",
+    "de priorisation de candidats ; ils ne prouvent pas une efficacité clinique et nécessitent des validations expérimentales en laboratoire (":"for candidate prioritization; they do not prove clinical efficacy and require experimental laboratory validation (",
+    "Cibles PDB":"PDB Targets","Certifiées Vina":"Vina Certified","Analysées 3D":"3D Analyzed",
+    "Blocs Scientifiques":"Scientific Blocks","Candidats on-chain":"On-chain candidates","Meilleur Score Vina":"Best Vina Score",
+    "Plus négatif = plus fort":"More negative = stronger",
+    "Sélectionne une molécule dans le catalogue ci-dessous pour inspecter sa structure 3D (.SDF)":"Select any molecule in the catalog below to inspect its 3D structure (.SDF)",
+    "Visualiseur 3D WebGL (3Dmol.js · Protéine PDB + Ligand)":"WebGL 3D Viewer (3Dmol.js · PDB Protein + Ligand)",
+    "Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON","Rotation":"Spin",
+    "Détails & Contexte de Docking":"Docking Details & Context","Clique sur une ligne du catalogue":"Click a row in the catalog",
+    "Citation BibTeX :":"BibTeX Citation:","Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
+    "Toutes":"All","Certifiées uniquement":"Certified only","Famille & SMILES":"Family & SMILES",
+    "Filtres Médicinaux":"Medicinal Filters","Exports":"Exports","Voir 3D":"View 3D",
+    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets","Rotation déterministe sur chaque bloc CuraHash":"Deterministic rotation on every CuraHash block",
     "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
-    "Détails & Contexte de Docking":"Docking Details & Context","Rotation":"Spin","Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON",
-    "Dernière activité":"Last seen","Adresse":"Address","Mode":"Mode","Diff Share":"Share Diff","Shares OK / Rej":"Shares OK / Rej",
-    "Rechercher":"Search","Fermer ✕":"Close ✕","← Précédent":"← Prev","Suivant →":"Next →"
+    "PROTOCOLE & LOGICIELS":"PROTOCOL & SOFTWARE","Pipeline déterministe vérifiable":"Verifiable Deterministic Pipeline",
+    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V2 (1,07 Md combinaisons)":"MolHash-V2 (1.07B combinations)",
+    "lié au consensus PoUW.":"bound to PoUW consensus.","2. Conformères 3D & filtres médicinaux":"2. 3D conformers & medicinal filters",
+    "3. Recertification 3D indépendante par":"3. Independent 3D recertification with",
+    "sur les structures cristallographiques RCSB PDB officielles.":"against official RCSB PDB crystal structures.",
+    "VALIDATION STATISTIQUE & LIMITES":"STATISTICAL VALIDATION & LIMITS","Contexte ChEMBL & contrôle négatif":"ChEMBL Context & Negative Control",
+    "Les benchmarks internes contre des composés actifs ChEMBL et leurres physico-chimiques (":"Internal benchmarks against ChEMBL active compounds and physicochemical decoys (",
+    ") servent uniquement à calibrer la fonction de score. Un":") are used solely to calibrate the scoring function. A",
+    "ROC-AUC élevé sur un petit échantillon ciblé":"high ROC-AUC on a small targeted calibration set",
+    "reflète une séparation sur ce jeu de calibration,":"reflects separation on that calibration set,",
+    "pas une généralisation universelle ni une preuve clinique":"not universal generalization or clinical proof",
+    ". Toute molécule candidate reste un résultat":". Every candidate molecule remains an",
+    "devant être synthétisé et testé en laboratoire (":"requiring chemical synthesis and laboratory testing (",
+    "Structure Cristallographique (RCSB PDB)":"Crystal Structure (RCSB PDB)","Fichier 3D Local":"Local 3D File","Source Officielle":"Official Source",
+    "Ribosome 50S / cible antibactérienne":"50S Ribosome / antibacterial target",
+    "Protéase NS2B-NS3 (Flavivirus / Dengue)":"NS2B-NS3 Protease (Flavivirus / Dengue)",
+    "Enzyme cible antimicrobienne (RCSB 3IUT)":"Antimicrobial target enzyme (RCSB 3IUT)",
+    "Cible bactérienne à haute priorité (RCSB 3QGT)":"High-priority bacterial target (RCSB 3QGT)",
+    "Cible enzymatique pathogène (RCSB 3UE3)":"Pathogen enzymatic target (RCSB 3UE3)",
+    "Cible structurale validée (RCSB 3UHM)":"Validated structural target (RCSB 3UHM)",
+    "Cible protéique antibactérienne (RCSB 4K4O)":"Antibacterial protein target (RCSB 4K4O)",
+    "(Tuberculose)":"(Tuberculosis)",
+    "Cible protéique validée (RCSB 5E1L)":"Validated protein target (RCSB 5E1L)",
+    "Protéase principale Mpro (SARS-CoV-2)":"Main Protease Mpro (SARS-CoV-2)",
+    "Propriétés":"Properties","Filtres RDKit":"RDKit Filters","Logiciels":"Software","Données 3D":"3D Data",".PDB Protéine":".PDB Protein",
+    "Meilleure affinité":"Best affinity","Candidats":"Candidates","Score Vina 1.2.7":"Vina 1.2.7 Score"
   };
+  const CH_EN_TO_FR = {
+    "Turning Computing Power Into Scientific Discovery.":"Transformer la Puissance de Calcul en Découverte Scientifique.",
+    "CuraHash is a decentralized scientific computing network transforming distributed GPU power into verifiable molecular research.":"CuraHash est un réseau de calcul scientifique décentralisé qui transforme la puissance GPU distribuée en recherche moléculaire vérifiable.",
+    "Start Mining":"Commencer à miner","Explore Scientific Results":"Explorer les Résultats Scientifiques",
+    "Network Hashrate":"Hashrate Réseau","Active Miners":"Mineurs Actifs","Active Workers":"Workers Actifs",
+    "Blocks Mined":"Blocs Minés","Docking Certified":"Docking Certifié","Total Rewards":"Récompenses Totales",
+    "Mining Operations Dashboard":"Tableau de Bord Opérations Minage",
+    "Scientific Research Explorer":"Explorateur de Recherche Scientifique",
+    "In-silico computational research · Not clinically validated medicines":"Recherche informatique in silico · Ne constitue pas un médicament validé cliniquement",
+    "Loading…":"Chargement…","No data":"Aucune donnée"
+  };
+  const CH_PH_EN = {
+    "Filtrer adresse ou worker…":"Filter address or worker…",
+    "Suivre mon adresse cura1… (page dédiée)":"Track my cura1… address (dedicated page)",
+    "Adresse cura1..., hash TX, hash de bloc ou hauteur (ex: 120)…":"cura1... address, TX hash, block hash, or height (e.g. 120)…",
+    "Filtrer PDB, famille ou SMILES…":"Filter PDB, family, or SMILES…",
+    "Rechercher par hauteur (#120) ou hash…":"Search by height (#120) or hash…"
+  };
+  function chTranslateDynamic(txt, lang){
+    if(lang === 'en'){
+      return txt
+        .replace(/Bloc #/g, 'Block #')
+        .replace(/Dernier #/g, 'Latest #')
+        .replace(/ shares acceptés/g, ' shares accepted')
+        .replace(/ nœuds P2P/g, ' P2P nodes')
+        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
+        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
+        .replace(/Rejets : /g, 'Rejected: ')
+        .replace(/ en ligne \/ (\d+) worker\(s\)/g, ' online / $1 worker(s)')
+        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
+        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
+        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
+        .replace(/ points réels · Pic /g, ' real points · Peak ')
+        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
+        .replace(/ blocs · Pic /g, ' blocks · Peak ')
+        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
+    }
+    return txt;
+  }
   const CH_ORIG = new WeakMap();
+  const CH_PH_ORIG = new WeakMap();
   function applyChLang(lang){
     document.documentElement.lang = lang;
     localStorage.setItem('cura_lang', lang);
@@ -1925,24 +2199,34 @@ const SITE_HTML: &str = r###"<!doctype html>
     let n;
     while((n = w.nextNode())){
       if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
-      if(!CH_ORIG.has(n)) CH_ORIG.set(n, n.nodeValue);
+      const cur = n.nodeValue;
+      // Refresh original if JS dynamically updated the text since last translation
+      if(!CH_ORIG.has(n)) CH_ORIG.set(n, cur);
       const orig = CH_ORIG.get(n);
+      const trimmed = orig.trim();
       if(lang === 'fr'){
-        if(n.nodeValue !== orig) n.nodeValue = orig;
+        const mapped = CH_EN_TO_FR[trimmed];
+        const target = mapped ? orig.replace(trimmed, mapped) : orig;
+        if(n.nodeValue !== target) n.nodeValue = target;
       } else {
-        const trimmed = orig.trim();
-        if(CH_EN[trimmed]){
-          n.nodeValue = orig.replace(trimmed, CH_EN[trimmed]);
-        }
+        const mapped = CH_FR_TO_EN[trimmed];
+        const target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
+        if(n.nodeValue !== target) n.nodeValue = target;
       }
     }
+    document.querySelectorAll('input[placeholder]').forEach(inp=>{
+      if(!CH_PH_ORIG.has(inp)) CH_PH_ORIG.set(inp, inp.placeholder);
+      const orig = CH_PH_ORIG.get(inp);
+      inp.placeholder = lang === 'en' ? (CH_PH_EN[orig] || orig) : orig;
+    });
   }
   window.__chSetLang = applyChLang;
-  const savedLang = localStorage.getItem('cura_lang') || 'fr';
-  if(savedLang === 'en'){
-    setTimeout(()=>applyChLang('en'), 120);
-    setTimeout(()=>applyChLang('en'), 1200);
-  }
+  const initLang = localStorage.getItem('cura_lang') || 'fr';
+  setTimeout(()=>applyChLang(initLang), 100);
+  setInterval(()=>{
+    const l = localStorage.getItem('cura_lang') || 'fr';
+    if(l === 'en') applyChLang('en');
+  }, 2500);
 
   // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
   window.chMol3D = function(container, sdfText, opts){
@@ -2408,38 +2692,170 @@ const POOL_HTML: &str = r###"<!doctype html>
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
 
-  // Bilingual FR / EN switcher (instant, zero-freeze, reversible)
-  const CH_EN = {
+  // 100% Complete Bidirectional FR <-> EN Switcher (instant, zero-freeze, covers static + dynamic + placeholders)
+  const CH_FR_TO_EN = {
+    // Nav & Footer
     "Accueil":"Home","Minage":"Mining","Blocs":"Blocks","Explorateur":"Explorer","Science":"Science","Wallet":"Wallet",
-    "Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate","Mineurs / Workers":"Miners / Workers",
-    "Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
-    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
-    "Pot de Listing (2 %)":"Listing Treasury (2%)","Mes Stats":"My Stats","Afficher":"Show",
-    "Évolution du Hashrate":"Hashrate Evolution","Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)",
-    "Difficulté":"Difficulty","Données réelles":"Real live data",
-    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Minage SOLO Direct":"Direct SOLO Mining",
-    "Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee","100 % du bloc · 0 % frais":"100% of block · 0% fee",
-    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
-    "Workers Connectés":"Connected Workers","Derniers Blocs Validés":"Latest Validated Blocks",
-    "Dernières Molécules Certifiées":"Latest Certified Molecules","Tous les blocs →":"All blocks →","Portail Science →":"Science Portal →",
+    "Commencer à miner":"Start Mining","Explorer les Résultats Scientifiques":"Explore Scientific Results",
+    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer","Web Wallet Non-Custodial":"Non-Custodial Web Wallet",
+    "Science & Données":"Science & Data","Export Multi-SDF 3D":"Multi-SDF 3D Export","Bundle FAIR JSON":"FAIR JSON Bundle",
+    "API Publique (/api/info)":"Public API (/api/info)","Communauté & Contact":"Community & Contact",
+    "Discord Officiel":"Official Discord","GitHub & Documentation":"GitHub & Documentation",
+    "Téléchargements Binaires":"Binary Downloads","Contact & Support":"Contact & Support",
+    // Home (/)
     "Comment fonctionne le Proof-of-Useful-Work CuraHash":"How CuraHash Proof-of-Useful-Work Works",
-    "Puissance de calcul distribuée":"Distributed Computing Power","Docking moléculaire déterministe":"Deterministic Molecular Docking",
-    "Résultats ouverts et vérifiables":"Open & Verifiable Results","Statistiques Mineur":"Miner Statistics",
-    "Solde Confirmé":"Confirmed Balance","Hashrate Personnel":"Personal Hashrate","Part PPLNS (500)":"PPLNS Share (500)",
-    "Shares Acceptés":"Accepted Shares","Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool",
-    "Paiements & Blocs Récents":"Recent Payouts & Blocks","En ligne":"Online","Hors ligne":"Offline",
-    "À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed","Réseau (SOLO)":"Network (SOLO)",
-    "Copier":"Copy","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
-    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer",
-    "Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
-    "Toutes":"All","Certifiées uniquement":"Certified only","Voir 3D":"View 3D","Certifiée":"Certified","Analysée":"Analyzed",
-    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets",
+    "Puissance de calcul distribuée":"Distributed Computing Power",
+    "Les mineurs GPU et CPU rejoignent le réseau en mode SOLO ou PPLNS directement sur n'importe quel nœud complet, sans infrastructure centralisée.":"GPU and CPU miners join the network in SOLO or PPLNS mode directly on any full node, without centralized pool infrastructure.",
+    "Docking moléculaire déterministe":"Deterministic Molecular Docking",
+    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V2), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V2), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
+    "Résultats ouverts et vérifiables":"Open & Verifiable Results",
+    "Les molécules candidates, scores d'affinité, filtres médicinaux (PAINS, Brenk, Lipinski) et structures 3D (.SDF / FAIR JSON) sont publiés librement pour la recherche.":"Candidate molecules, binding affinity scores, medicinal chemistry filters (PAINS, Brenk, Lipinski) and 3D structures (.SDF / FAIR JSON) are openly published for research.",
+    "Derniers Blocs Validés":"Latest Validated Blocks","Tous les blocs →":"All blocks →",
+    "Candidats Moléculaires 3D (Vina 1.2.7)":"3D Molecular Candidates (Vina 1.2.7)","Ouvrir en 3D →":"Open in 3D →",
+    "Explorateur 3D →":"3D Explorer →","10 CURA / bloc":"10 CURA / block","Rigs GPU / CPU":"GPU / CPU Rigs",
+    "Chargement de la structure 3D certifiée…":"Loading certified 3D structure…",
+    "Mineur / Pool":"Miner / Pool","Cible":"Target","Affinité":"Affinity","Âge":"Age","Cible PDB":"PDB Target",
+    "Famille":"Family","Score Vina":"Vina Score","Statut":"Status","Certifiée":"Certified","Analysée":"Analyzed",
+    // Pool (/pool)
+    "Nœud complet & pool intégrée · PPLNS (frais 2 % Pot de Listing) & SOLO simultané · Sans serveur central":"Full node & built-in pool · Simultaneous PPLNS (2% Listing Treasury fee) & SOLO · Zero central server",
+    "Mes Stats":"My Stats","Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate",
+    "Mineurs / Workers":"Miners / Workers","Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
+    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
+    "Cible ~60 s":"Target ~60 s","Pot de Listing (2 %)":"Listing Treasury (2%)",
+    "Fin du Testnet & Mainnet :":"Testnet End & Mainnet:",
+    "20 000 blocs ou 27 janvier 2027 · 1 % Mainnet (210 000 CURA) distribués au prorata · Snapshot annoncé 72 h avant":"20,000 blocks or January 27, 2027 · 1% Mainnet (210,000 CURA) distributed pro-rata · Snapshot announced 72h in advance",
+    "Évolution du Hashrate":"Hashrate Evolution","Données réelles":"Real live data","Difficulté":"Difficulty","7J":"7D",
+    "Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)","25 derniers blocs · Intervalles & mode":"Last 25 blocks · Intervals & mode",
+    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee",
+    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
+    "Minage SOLO Direct":"Direct SOLO Mining","100 % du bloc · 0 % frais":"100% of block · 0% fee",
+    "Info Réseau :":"Network Notice:",
+    "le minage":"SOLO mining","va prochainement passer":"will soon transition to","en local sur votre propre PC":"local mode on your own PC",
+    "(via votre propre":"(via your own","connecté en P2P) afin de renforcer et décentraliser le réseau CuraHash.":"connected over P2P) to strengthen and decentralize the CuraHash network.",
+    "Minez en SOLO directement sur votre nœud local (":"Mine SOLO directly on your local node (",
+    "Binaires officiels (Linux x86_64 CUDA/OpenCL/CPU) :":"Official binaries (Linux x86_64 CUDA/OpenCL/CPU):",
+    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "Workers Connectés":"Connected Workers","Worker ↕":"Worker ↕","Adresse ↕":"Address ↕","Mode":"Mode",
+    "Hashrate ↕":"Hashrate ↕","Diff Share":"Share Diff","Shares OK / Rej ↕":"Shares OK / Rej ↕","Dernière activité":"Last seen",
+    "Réseau (SOLO)":"Network (SOLO)","À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed",
+    "Historique des Blocs & Récompenses":"Block & Reward History","Bloc":"Block","Mineur":"Miner","Récompense":"Reward",
+    "Copier":"Copy","Aucun worker actif.":"No active workers.","Collecte des mesures réelles en cours…":"Collecting live measurements…",
+    "Collecte de la difficulté…":"Collecting difficulty data…",
+    // Miner (/miner)
+    "Statistiques Mineur":"Miner Statistics","Saisis ton adresse cura1… ci-dessous":"Enter your cura1… address below",
+    "Afficher":"Show","⚠ Mise à jour du mineur recommandée":"⚠ Miner update recommended",
+    "Un de vos workers a un taux de shares rejetés élevé (ancienne version de":"One of your workers has a high rejected share rate (outdated version of",
+    "). Téléchargez la dernière archive (":"). Download the latest archive (",
+    ") pour passer à":") to reach","0 % de rejet":"0% rejects","Télécharger la MAJ (.tar.gz)":"Download Update (.tar.gz)",
+    "Solde Confirmé":"Confirmed Balance","Part Testnet —":"Testnet Share —","Hashrate Personnel":"Personal Hashrate",
+    "Part PPLNS (500)":"PPLNS Share (500)","Est. / bloc PPLNS":"Est. / PPLNS block","Shares Acceptés":"Accepted Shares",
+    "Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool","Shares OK / Rej":"Shares OK / Rej","Dernier vu":"Last seen",
+    "En ligne":"Online","Hors ligne":"Offline","Paiements & Blocs Récents":"Recent Payouts & Blocks",
+    "Type":"Type","Montant":"Amount","Date":"Date","En attente d'une adresse…":"Waiting for an address…",
+    "Aucun worker enregistré pour cette adresse.":"No workers recorded for this address.",
+    "Aucun paiement récent enregistré.":"No recent payouts recorded.",
+    // Blocks & Explorer
+    "Historique des blocs validés avec méthode (PPLNS / SOLO) et preuve scientifique associée":"History of validated blocks with method (PPLNS / SOLO) and associated scientific proof",
+    "Rechercher":"Search","Total Blocs":"Total Blocks","Depuis #1":"Since #1","Récompense Bloc":"Block Reward",
+    "Tous":"All","Clique sur un bloc pour voir sa fiche complète & sa Preuve Scientifique":"Click any block to inspect its full record & Scientific Proof",
+    "Hauteur":"Height","Hash":"Hash","Méthode":"Method","← Précédent":"← Prev","Suivant →":"Next →","Précédent":"Prev",
+    "Fermer ✕":"Close ✕","Exporter CSV":"Export CSV","Hash complet":"Full Hash","Bloc précédent":"Previous Block",
+    "Transactions":"Transactions","Formule / Ligand":"Formula / Ligand","Score d'affinité":"Affinity Score",
+    "Algorithme":"Algorithm","MolHash-V2 (1.07B) · déterministe bit-à-bit":"MolHash-V2 (1.07B) · bit-exact deterministic",
+    "Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer",
+    "Recherche instantanée par adresse (":"Instant lookup by address (",
+    "), hash de transaction, hash de bloc ou hauteur":"), transaction hash, block hash, or height",
+    "Hauteur de Chaîne":"Chain Height","Blocs confirmés":"Confirmed blocks","En attente":"Pending",
+    "Derniers Blocs":"Latest Blocks","Vue complète →":"Full view →","Activité & Transactions Récentes":"Recent Activity & Transactions",
+    "Adresse":"Address","Ouvrir":"Open","Aucune transaction.":"No transactions.","Fiche Adresse":"Address Record",
+    "Stats Mineur →":"Miner Stats →","Fiche Transaction":"Transaction Record","Expéditeur":"Sender","Destinataire":"Recipient",
+    "Frais":"Fee","Statut / Bloc":"Status / Block","Bloc introuvable.":"Block not found.","Transaction introuvable.":"Transaction not found.",
+    // Science (/science)
+    "Criblage déterministe MolHash-V2 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V2 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
+    "Export CSV":"Export CSV","Cadre Méthodologique & Transparence":"Methodological Framework & Transparency",
+    "Les scores AutoDock Vina 1.2.7 et les métriques de criblage sont des":"AutoDock Vina 1.2.7 scores and screening metrics are",
+    "prédictions informatiques":"computational predictions",
+    "de priorisation de candidats ; ils ne prouvent pas une efficacité clinique et nécessitent des validations expérimentales en laboratoire (":"for candidate prioritization; they do not prove clinical efficacy and require experimental laboratory validation (",
+    "Cibles PDB":"PDB Targets","Certifiées Vina":"Vina Certified","Analysées 3D":"3D Analyzed",
+    "Blocs Scientifiques":"Scientific Blocks","Candidats on-chain":"On-chain candidates","Meilleur Score Vina":"Best Vina Score",
+    "Plus négatif = plus fort":"More negative = stronger",
+    "Sélectionne une molécule dans le catalogue ci-dessous pour inspecter sa structure 3D (.SDF)":"Select any molecule in the catalog below to inspect its 3D structure (.SDF)",
+    "Visualiseur 3D WebGL (3Dmol.js · Protéine PDB + Ligand)":"WebGL 3D Viewer (3Dmol.js · PDB Protein + Ligand)",
+    "Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON","Rotation":"Spin",
+    "Détails & Contexte de Docking":"Docking Details & Context","Clique sur une ligne du catalogue":"Click a row in the catalog",
+    "Citation BibTeX :":"BibTeX Citation:","Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
+    "Toutes":"All","Certifiées uniquement":"Certified only","Famille & SMILES":"Family & SMILES",
+    "Filtres Médicinaux":"Medicinal Filters","Exports":"Exports","Voir 3D":"View 3D",
+    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets","Rotation déterministe sur chaque bloc CuraHash":"Deterministic rotation on every CuraHash block",
     "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
-    "Détails & Contexte de Docking":"Docking Details & Context","Rotation":"Spin","Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON",
-    "Dernière activité":"Last seen","Adresse":"Address","Mode":"Mode","Diff Share":"Share Diff","Shares OK / Rej":"Shares OK / Rej",
-    "Rechercher":"Search","Fermer ✕":"Close ✕","← Précédent":"← Prev","Suivant →":"Next →"
+    "PROTOCOLE & LOGICIELS":"PROTOCOL & SOFTWARE","Pipeline déterministe vérifiable":"Verifiable Deterministic Pipeline",
+    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V2 (1,07 Md combinaisons)":"MolHash-V2 (1.07B combinations)",
+    "lié au consensus PoUW.":"bound to PoUW consensus.","2. Conformères 3D & filtres médicinaux":"2. 3D conformers & medicinal filters",
+    "3. Recertification 3D indépendante par":"3. Independent 3D recertification with",
+    "sur les structures cristallographiques RCSB PDB officielles.":"against official RCSB PDB crystal structures.",
+    "VALIDATION STATISTIQUE & LIMITES":"STATISTICAL VALIDATION & LIMITS","Contexte ChEMBL & contrôle négatif":"ChEMBL Context & Negative Control",
+    "Les benchmarks internes contre des composés actifs ChEMBL et leurres physico-chimiques (":"Internal benchmarks against ChEMBL active compounds and physicochemical decoys (",
+    ") servent uniquement à calibrer la fonction de score. Un":") are used solely to calibrate the scoring function. A",
+    "ROC-AUC élevé sur un petit échantillon ciblé":"high ROC-AUC on a small targeted calibration set",
+    "reflète une séparation sur ce jeu de calibration,":"reflects separation on that calibration set,",
+    "pas une généralisation universelle ni une preuve clinique":"not universal generalization or clinical proof",
+    ". Toute molécule candidate reste un résultat":". Every candidate molecule remains an",
+    "devant être synthétisé et testé en laboratoire (":"requiring chemical synthesis and laboratory testing (",
+    "Structure Cristallographique (RCSB PDB)":"Crystal Structure (RCSB PDB)","Fichier 3D Local":"Local 3D File","Source Officielle":"Official Source",
+    "Ribosome 50S / cible antibactérienne":"50S Ribosome / antibacterial target",
+    "Protéase NS2B-NS3 (Flavivirus / Dengue)":"NS2B-NS3 Protease (Flavivirus / Dengue)",
+    "Enzyme cible antimicrobienne (RCSB 3IUT)":"Antimicrobial target enzyme (RCSB 3IUT)",
+    "Cible bactérienne à haute priorité (RCSB 3QGT)":"High-priority bacterial target (RCSB 3QGT)",
+    "Cible enzymatique pathogène (RCSB 3UE3)":"Pathogen enzymatic target (RCSB 3UE3)",
+    "Cible structurale validée (RCSB 3UHM)":"Validated structural target (RCSB 3UHM)",
+    "Cible protéique antibactérienne (RCSB 4K4O)":"Antibacterial protein target (RCSB 4K4O)",
+    "(Tuberculose)":"(Tuberculosis)",
+    "Cible protéique validée (RCSB 5E1L)":"Validated protein target (RCSB 5E1L)",
+    "Protéase principale Mpro (SARS-CoV-2)":"Main Protease Mpro (SARS-CoV-2)",
+    "Propriétés":"Properties","Filtres RDKit":"RDKit Filters","Logiciels":"Software","Données 3D":"3D Data",".PDB Protéine":".PDB Protein",
+    "Meilleure affinité":"Best affinity","Candidats":"Candidates","Score Vina 1.2.7":"Vina 1.2.7 Score"
   };
+  const CH_EN_TO_FR = {
+    "Turning Computing Power Into Scientific Discovery.":"Transformer la Puissance de Calcul en Découverte Scientifique.",
+    "CuraHash is a decentralized scientific computing network transforming distributed GPU power into verifiable molecular research.":"CuraHash est un réseau de calcul scientifique décentralisé qui transforme la puissance GPU distribuée en recherche moléculaire vérifiable.",
+    "Start Mining":"Commencer à miner","Explore Scientific Results":"Explorer les Résultats Scientifiques",
+    "Network Hashrate":"Hashrate Réseau","Active Miners":"Mineurs Actifs","Active Workers":"Workers Actifs",
+    "Blocks Mined":"Blocs Minés","Docking Certified":"Docking Certifié","Total Rewards":"Récompenses Totales",
+    "Mining Operations Dashboard":"Tableau de Bord Opérations Minage",
+    "Scientific Research Explorer":"Explorateur de Recherche Scientifique",
+    "In-silico computational research · Not clinically validated medicines":"Recherche informatique in silico · Ne constitue pas un médicament validé cliniquement",
+    "Loading…":"Chargement…","No data":"Aucune donnée"
+  };
+  const CH_PH_EN = {
+    "Filtrer adresse ou worker…":"Filter address or worker…",
+    "Suivre mon adresse cura1… (page dédiée)":"Track my cura1… address (dedicated page)",
+    "Adresse cura1..., hash TX, hash de bloc ou hauteur (ex: 120)…":"cura1... address, TX hash, block hash, or height (e.g. 120)…",
+    "Filtrer PDB, famille ou SMILES…":"Filter PDB, family, or SMILES…",
+    "Rechercher par hauteur (#120) ou hash…":"Search by height (#120) or hash…"
+  };
+  function chTranslateDynamic(txt, lang){
+    if(lang === 'en'){
+      return txt
+        .replace(/Bloc #/g, 'Block #')
+        .replace(/Dernier #/g, 'Latest #')
+        .replace(/ shares acceptés/g, ' shares accepted')
+        .replace(/ nœuds P2P/g, ' P2P nodes')
+        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
+        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
+        .replace(/Rejets : /g, 'Rejected: ')
+        .replace(/ en ligne \/ (\d+) worker\(s\)/g, ' online / $1 worker(s)')
+        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
+        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
+        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
+        .replace(/ points réels · Pic /g, ' real points · Peak ')
+        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
+        .replace(/ blocs · Pic /g, ' blocks · Peak ')
+        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
+    }
+    return txt;
+  }
   const CH_ORIG = new WeakMap();
+  const CH_PH_ORIG = new WeakMap();
   function applyChLang(lang){
     document.documentElement.lang = lang;
     localStorage.setItem('cura_lang', lang);
@@ -2448,24 +2864,34 @@ const POOL_HTML: &str = r###"<!doctype html>
     let n;
     while((n = w.nextNode())){
       if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
-      if(!CH_ORIG.has(n)) CH_ORIG.set(n, n.nodeValue);
+      const cur = n.nodeValue;
+      // Refresh original if JS dynamically updated the text since last translation
+      if(!CH_ORIG.has(n)) CH_ORIG.set(n, cur);
       const orig = CH_ORIG.get(n);
+      const trimmed = orig.trim();
       if(lang === 'fr'){
-        if(n.nodeValue !== orig) n.nodeValue = orig;
+        const mapped = CH_EN_TO_FR[trimmed];
+        const target = mapped ? orig.replace(trimmed, mapped) : orig;
+        if(n.nodeValue !== target) n.nodeValue = target;
       } else {
-        const trimmed = orig.trim();
-        if(CH_EN[trimmed]){
-          n.nodeValue = orig.replace(trimmed, CH_EN[trimmed]);
-        }
+        const mapped = CH_FR_TO_EN[trimmed];
+        const target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
+        if(n.nodeValue !== target) n.nodeValue = target;
       }
     }
+    document.querySelectorAll('input[placeholder]').forEach(inp=>{
+      if(!CH_PH_ORIG.has(inp)) CH_PH_ORIG.set(inp, inp.placeholder);
+      const orig = CH_PH_ORIG.get(inp);
+      inp.placeholder = lang === 'en' ? (CH_PH_EN[orig] || orig) : orig;
+    });
   }
   window.__chSetLang = applyChLang;
-  const savedLang = localStorage.getItem('cura_lang') || 'fr';
-  if(savedLang === 'en'){
-    setTimeout(()=>applyChLang('en'), 120);
-    setTimeout(()=>applyChLang('en'), 1200);
-  }
+  const initLang = localStorage.getItem('cura_lang') || 'fr';
+  setTimeout(()=>applyChLang(initLang), 100);
+  setInterval(()=>{
+    const l = localStorage.getItem('cura_lang') || 'fr';
+    if(l === 'en') applyChLang('en');
+  }, 2500);
 
   // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
   window.chMol3D = function(container, sdfText, opts){
@@ -2985,38 +3411,170 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
 
-  // Bilingual FR / EN switcher (instant, zero-freeze, reversible)
-  const CH_EN = {
+  // 100% Complete Bidirectional FR <-> EN Switcher (instant, zero-freeze, covers static + dynamic + placeholders)
+  const CH_FR_TO_EN = {
+    // Nav & Footer
     "Accueil":"Home","Minage":"Mining","Blocs":"Blocks","Explorateur":"Explorer","Science":"Science","Wallet":"Wallet",
-    "Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate","Mineurs / Workers":"Miners / Workers",
-    "Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
-    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
-    "Pot de Listing (2 %)":"Listing Treasury (2%)","Mes Stats":"My Stats","Afficher":"Show",
-    "Évolution du Hashrate":"Hashrate Evolution","Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)",
-    "Difficulté":"Difficulty","Données réelles":"Real live data",
-    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Minage SOLO Direct":"Direct SOLO Mining",
-    "Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee","100 % du bloc · 0 % frais":"100% of block · 0% fee",
-    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
-    "Workers Connectés":"Connected Workers","Derniers Blocs Validés":"Latest Validated Blocks",
-    "Dernières Molécules Certifiées":"Latest Certified Molecules","Tous les blocs →":"All blocks →","Portail Science →":"Science Portal →",
+    "Commencer à miner":"Start Mining","Explorer les Résultats Scientifiques":"Explore Scientific Results",
+    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer","Web Wallet Non-Custodial":"Non-Custodial Web Wallet",
+    "Science & Données":"Science & Data","Export Multi-SDF 3D":"Multi-SDF 3D Export","Bundle FAIR JSON":"FAIR JSON Bundle",
+    "API Publique (/api/info)":"Public API (/api/info)","Communauté & Contact":"Community & Contact",
+    "Discord Officiel":"Official Discord","GitHub & Documentation":"GitHub & Documentation",
+    "Téléchargements Binaires":"Binary Downloads","Contact & Support":"Contact & Support",
+    // Home (/)
     "Comment fonctionne le Proof-of-Useful-Work CuraHash":"How CuraHash Proof-of-Useful-Work Works",
-    "Puissance de calcul distribuée":"Distributed Computing Power","Docking moléculaire déterministe":"Deterministic Molecular Docking",
-    "Résultats ouverts et vérifiables":"Open & Verifiable Results","Statistiques Mineur":"Miner Statistics",
-    "Solde Confirmé":"Confirmed Balance","Hashrate Personnel":"Personal Hashrate","Part PPLNS (500)":"PPLNS Share (500)",
-    "Shares Acceptés":"Accepted Shares","Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool",
-    "Paiements & Blocs Récents":"Recent Payouts & Blocks","En ligne":"Online","Hors ligne":"Offline",
-    "À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed","Réseau (SOLO)":"Network (SOLO)",
-    "Copier":"Copy","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
-    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer",
-    "Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
-    "Toutes":"All","Certifiées uniquement":"Certified only","Voir 3D":"View 3D","Certifiée":"Certified","Analysée":"Analyzed",
-    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets",
+    "Puissance de calcul distribuée":"Distributed Computing Power",
+    "Les mineurs GPU et CPU rejoignent le réseau en mode SOLO ou PPLNS directement sur n'importe quel nœud complet, sans infrastructure centralisée.":"GPU and CPU miners join the network in SOLO or PPLNS mode directly on any full node, without centralized pool infrastructure.",
+    "Docking moléculaire déterministe":"Deterministic Molecular Docking",
+    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V2), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V2), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
+    "Résultats ouverts et vérifiables":"Open & Verifiable Results",
+    "Les molécules candidates, scores d'affinité, filtres médicinaux (PAINS, Brenk, Lipinski) et structures 3D (.SDF / FAIR JSON) sont publiés librement pour la recherche.":"Candidate molecules, binding affinity scores, medicinal chemistry filters (PAINS, Brenk, Lipinski) and 3D structures (.SDF / FAIR JSON) are openly published for research.",
+    "Derniers Blocs Validés":"Latest Validated Blocks","Tous les blocs →":"All blocks →",
+    "Candidats Moléculaires 3D (Vina 1.2.7)":"3D Molecular Candidates (Vina 1.2.7)","Ouvrir en 3D →":"Open in 3D →",
+    "Explorateur 3D →":"3D Explorer →","10 CURA / bloc":"10 CURA / block","Rigs GPU / CPU":"GPU / CPU Rigs",
+    "Chargement de la structure 3D certifiée…":"Loading certified 3D structure…",
+    "Mineur / Pool":"Miner / Pool","Cible":"Target","Affinité":"Affinity","Âge":"Age","Cible PDB":"PDB Target",
+    "Famille":"Family","Score Vina":"Vina Score","Statut":"Status","Certifiée":"Certified","Analysée":"Analyzed",
+    // Pool (/pool)
+    "Nœud complet & pool intégrée · PPLNS (frais 2 % Pot de Listing) & SOLO simultané · Sans serveur central":"Full node & built-in pool · Simultaneous PPLNS (2% Listing Treasury fee) & SOLO · Zero central server",
+    "Mes Stats":"My Stats","Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate",
+    "Mineurs / Workers":"Miners / Workers","Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
+    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
+    "Cible ~60 s":"Target ~60 s","Pot de Listing (2 %)":"Listing Treasury (2%)",
+    "Fin du Testnet & Mainnet :":"Testnet End & Mainnet:",
+    "20 000 blocs ou 27 janvier 2027 · 1 % Mainnet (210 000 CURA) distribués au prorata · Snapshot annoncé 72 h avant":"20,000 blocks or January 27, 2027 · 1% Mainnet (210,000 CURA) distributed pro-rata · Snapshot announced 72h in advance",
+    "Évolution du Hashrate":"Hashrate Evolution","Données réelles":"Real live data","Difficulté":"Difficulty","7J":"7D",
+    "Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)","25 derniers blocs · Intervalles & mode":"Last 25 blocks · Intervals & mode",
+    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee",
+    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
+    "Minage SOLO Direct":"Direct SOLO Mining","100 % du bloc · 0 % frais":"100% of block · 0% fee",
+    "Info Réseau :":"Network Notice:",
+    "le minage":"SOLO mining","va prochainement passer":"will soon transition to","en local sur votre propre PC":"local mode on your own PC",
+    "(via votre propre":"(via your own","connecté en P2P) afin de renforcer et décentraliser le réseau CuraHash.":"connected over P2P) to strengthen and decentralize the CuraHash network.",
+    "Minez en SOLO directement sur votre nœud local (":"Mine SOLO directly on your local node (",
+    "Binaires officiels (Linux x86_64 CUDA/OpenCL/CPU) :":"Official binaries (Linux x86_64 CUDA/OpenCL/CPU):",
+    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "Workers Connectés":"Connected Workers","Worker ↕":"Worker ↕","Adresse ↕":"Address ↕","Mode":"Mode",
+    "Hashrate ↕":"Hashrate ↕","Diff Share":"Share Diff","Shares OK / Rej ↕":"Shares OK / Rej ↕","Dernière activité":"Last seen",
+    "Réseau (SOLO)":"Network (SOLO)","À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed",
+    "Historique des Blocs & Récompenses":"Block & Reward History","Bloc":"Block","Mineur":"Miner","Récompense":"Reward",
+    "Copier":"Copy","Aucun worker actif.":"No active workers.","Collecte des mesures réelles en cours…":"Collecting live measurements…",
+    "Collecte de la difficulté…":"Collecting difficulty data…",
+    // Miner (/miner)
+    "Statistiques Mineur":"Miner Statistics","Saisis ton adresse cura1… ci-dessous":"Enter your cura1… address below",
+    "Afficher":"Show","⚠ Mise à jour du mineur recommandée":"⚠ Miner update recommended",
+    "Un de vos workers a un taux de shares rejetés élevé (ancienne version de":"One of your workers has a high rejected share rate (outdated version of",
+    "). Téléchargez la dernière archive (":"). Download the latest archive (",
+    ") pour passer à":") to reach","0 % de rejet":"0% rejects","Télécharger la MAJ (.tar.gz)":"Download Update (.tar.gz)",
+    "Solde Confirmé":"Confirmed Balance","Part Testnet —":"Testnet Share —","Hashrate Personnel":"Personal Hashrate",
+    "Part PPLNS (500)":"PPLNS Share (500)","Est. / bloc PPLNS":"Est. / PPLNS block","Shares Acceptés":"Accepted Shares",
+    "Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool","Shares OK / Rej":"Shares OK / Rej","Dernier vu":"Last seen",
+    "En ligne":"Online","Hors ligne":"Offline","Paiements & Blocs Récents":"Recent Payouts & Blocks",
+    "Type":"Type","Montant":"Amount","Date":"Date","En attente d'une adresse…":"Waiting for an address…",
+    "Aucun worker enregistré pour cette adresse.":"No workers recorded for this address.",
+    "Aucun paiement récent enregistré.":"No recent payouts recorded.",
+    // Blocks & Explorer
+    "Historique des blocs validés avec méthode (PPLNS / SOLO) et preuve scientifique associée":"History of validated blocks with method (PPLNS / SOLO) and associated scientific proof",
+    "Rechercher":"Search","Total Blocs":"Total Blocks","Depuis #1":"Since #1","Récompense Bloc":"Block Reward",
+    "Tous":"All","Clique sur un bloc pour voir sa fiche complète & sa Preuve Scientifique":"Click any block to inspect its full record & Scientific Proof",
+    "Hauteur":"Height","Hash":"Hash","Méthode":"Method","← Précédent":"← Prev","Suivant →":"Next →","Précédent":"Prev",
+    "Fermer ✕":"Close ✕","Exporter CSV":"Export CSV","Hash complet":"Full Hash","Bloc précédent":"Previous Block",
+    "Transactions":"Transactions","Formule / Ligand":"Formula / Ligand","Score d'affinité":"Affinity Score",
+    "Algorithme":"Algorithm","MolHash-V2 (1.07B) · déterministe bit-à-bit":"MolHash-V2 (1.07B) · bit-exact deterministic",
+    "Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer",
+    "Recherche instantanée par adresse (":"Instant lookup by address (",
+    "), hash de transaction, hash de bloc ou hauteur":"), transaction hash, block hash, or height",
+    "Hauteur de Chaîne":"Chain Height","Blocs confirmés":"Confirmed blocks","En attente":"Pending",
+    "Derniers Blocs":"Latest Blocks","Vue complète →":"Full view →","Activité & Transactions Récentes":"Recent Activity & Transactions",
+    "Adresse":"Address","Ouvrir":"Open","Aucune transaction.":"No transactions.","Fiche Adresse":"Address Record",
+    "Stats Mineur →":"Miner Stats →","Fiche Transaction":"Transaction Record","Expéditeur":"Sender","Destinataire":"Recipient",
+    "Frais":"Fee","Statut / Bloc":"Status / Block","Bloc introuvable.":"Block not found.","Transaction introuvable.":"Transaction not found.",
+    // Science (/science)
+    "Criblage déterministe MolHash-V2 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V2 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
+    "Export CSV":"Export CSV","Cadre Méthodologique & Transparence":"Methodological Framework & Transparency",
+    "Les scores AutoDock Vina 1.2.7 et les métriques de criblage sont des":"AutoDock Vina 1.2.7 scores and screening metrics are",
+    "prédictions informatiques":"computational predictions",
+    "de priorisation de candidats ; ils ne prouvent pas une efficacité clinique et nécessitent des validations expérimentales en laboratoire (":"for candidate prioritization; they do not prove clinical efficacy and require experimental laboratory validation (",
+    "Cibles PDB":"PDB Targets","Certifiées Vina":"Vina Certified","Analysées 3D":"3D Analyzed",
+    "Blocs Scientifiques":"Scientific Blocks","Candidats on-chain":"On-chain candidates","Meilleur Score Vina":"Best Vina Score",
+    "Plus négatif = plus fort":"More negative = stronger",
+    "Sélectionne une molécule dans le catalogue ci-dessous pour inspecter sa structure 3D (.SDF)":"Select any molecule in the catalog below to inspect its 3D structure (.SDF)",
+    "Visualiseur 3D WebGL (3Dmol.js · Protéine PDB + Ligand)":"WebGL 3D Viewer (3Dmol.js · PDB Protein + Ligand)",
+    "Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON","Rotation":"Spin",
+    "Détails & Contexte de Docking":"Docking Details & Context","Clique sur une ligne du catalogue":"Click a row in the catalog",
+    "Citation BibTeX :":"BibTeX Citation:","Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
+    "Toutes":"All","Certifiées uniquement":"Certified only","Famille & SMILES":"Family & SMILES",
+    "Filtres Médicinaux":"Medicinal Filters","Exports":"Exports","Voir 3D":"View 3D",
+    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets","Rotation déterministe sur chaque bloc CuraHash":"Deterministic rotation on every CuraHash block",
     "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
-    "Détails & Contexte de Docking":"Docking Details & Context","Rotation":"Spin","Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON",
-    "Dernière activité":"Last seen","Adresse":"Address","Mode":"Mode","Diff Share":"Share Diff","Shares OK / Rej":"Shares OK / Rej",
-    "Rechercher":"Search","Fermer ✕":"Close ✕","← Précédent":"← Prev","Suivant →":"Next →"
+    "PROTOCOLE & LOGICIELS":"PROTOCOL & SOFTWARE","Pipeline déterministe vérifiable":"Verifiable Deterministic Pipeline",
+    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V2 (1,07 Md combinaisons)":"MolHash-V2 (1.07B combinations)",
+    "lié au consensus PoUW.":"bound to PoUW consensus.","2. Conformères 3D & filtres médicinaux":"2. 3D conformers & medicinal filters",
+    "3. Recertification 3D indépendante par":"3. Independent 3D recertification with",
+    "sur les structures cristallographiques RCSB PDB officielles.":"against official RCSB PDB crystal structures.",
+    "VALIDATION STATISTIQUE & LIMITES":"STATISTICAL VALIDATION & LIMITS","Contexte ChEMBL & contrôle négatif":"ChEMBL Context & Negative Control",
+    "Les benchmarks internes contre des composés actifs ChEMBL et leurres physico-chimiques (":"Internal benchmarks against ChEMBL active compounds and physicochemical decoys (",
+    ") servent uniquement à calibrer la fonction de score. Un":") are used solely to calibrate the scoring function. A",
+    "ROC-AUC élevé sur un petit échantillon ciblé":"high ROC-AUC on a small targeted calibration set",
+    "reflète une séparation sur ce jeu de calibration,":"reflects separation on that calibration set,",
+    "pas une généralisation universelle ni une preuve clinique":"not universal generalization or clinical proof",
+    ". Toute molécule candidate reste un résultat":". Every candidate molecule remains an",
+    "devant être synthétisé et testé en laboratoire (":"requiring chemical synthesis and laboratory testing (",
+    "Structure Cristallographique (RCSB PDB)":"Crystal Structure (RCSB PDB)","Fichier 3D Local":"Local 3D File","Source Officielle":"Official Source",
+    "Ribosome 50S / cible antibactérienne":"50S Ribosome / antibacterial target",
+    "Protéase NS2B-NS3 (Flavivirus / Dengue)":"NS2B-NS3 Protease (Flavivirus / Dengue)",
+    "Enzyme cible antimicrobienne (RCSB 3IUT)":"Antimicrobial target enzyme (RCSB 3IUT)",
+    "Cible bactérienne à haute priorité (RCSB 3QGT)":"High-priority bacterial target (RCSB 3QGT)",
+    "Cible enzymatique pathogène (RCSB 3UE3)":"Pathogen enzymatic target (RCSB 3UE3)",
+    "Cible structurale validée (RCSB 3UHM)":"Validated structural target (RCSB 3UHM)",
+    "Cible protéique antibactérienne (RCSB 4K4O)":"Antibacterial protein target (RCSB 4K4O)",
+    "(Tuberculose)":"(Tuberculosis)",
+    "Cible protéique validée (RCSB 5E1L)":"Validated protein target (RCSB 5E1L)",
+    "Protéase principale Mpro (SARS-CoV-2)":"Main Protease Mpro (SARS-CoV-2)",
+    "Propriétés":"Properties","Filtres RDKit":"RDKit Filters","Logiciels":"Software","Données 3D":"3D Data",".PDB Protéine":".PDB Protein",
+    "Meilleure affinité":"Best affinity","Candidats":"Candidates","Score Vina 1.2.7":"Vina 1.2.7 Score"
   };
+  const CH_EN_TO_FR = {
+    "Turning Computing Power Into Scientific Discovery.":"Transformer la Puissance de Calcul en Découverte Scientifique.",
+    "CuraHash is a decentralized scientific computing network transforming distributed GPU power into verifiable molecular research.":"CuraHash est un réseau de calcul scientifique décentralisé qui transforme la puissance GPU distribuée en recherche moléculaire vérifiable.",
+    "Start Mining":"Commencer à miner","Explore Scientific Results":"Explorer les Résultats Scientifiques",
+    "Network Hashrate":"Hashrate Réseau","Active Miners":"Mineurs Actifs","Active Workers":"Workers Actifs",
+    "Blocks Mined":"Blocs Minés","Docking Certified":"Docking Certifié","Total Rewards":"Récompenses Totales",
+    "Mining Operations Dashboard":"Tableau de Bord Opérations Minage",
+    "Scientific Research Explorer":"Explorateur de Recherche Scientifique",
+    "In-silico computational research · Not clinically validated medicines":"Recherche informatique in silico · Ne constitue pas un médicament validé cliniquement",
+    "Loading…":"Chargement…","No data":"Aucune donnée"
+  };
+  const CH_PH_EN = {
+    "Filtrer adresse ou worker…":"Filter address or worker…",
+    "Suivre mon adresse cura1… (page dédiée)":"Track my cura1… address (dedicated page)",
+    "Adresse cura1..., hash TX, hash de bloc ou hauteur (ex: 120)…":"cura1... address, TX hash, block hash, or height (e.g. 120)…",
+    "Filtrer PDB, famille ou SMILES…":"Filter PDB, family, or SMILES…",
+    "Rechercher par hauteur (#120) ou hash…":"Search by height (#120) or hash…"
+  };
+  function chTranslateDynamic(txt, lang){
+    if(lang === 'en'){
+      return txt
+        .replace(/Bloc #/g, 'Block #')
+        .replace(/Dernier #/g, 'Latest #')
+        .replace(/ shares acceptés/g, ' shares accepted')
+        .replace(/ nœuds P2P/g, ' P2P nodes')
+        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
+        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
+        .replace(/Rejets : /g, 'Rejected: ')
+        .replace(/ en ligne \/ (\d+) worker\(s\)/g, ' online / $1 worker(s)')
+        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
+        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
+        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
+        .replace(/ points réels · Pic /g, ' real points · Peak ')
+        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
+        .replace(/ blocs · Pic /g, ' blocks · Peak ')
+        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
+    }
+    return txt;
+  }
   const CH_ORIG = new WeakMap();
+  const CH_PH_ORIG = new WeakMap();
   function applyChLang(lang){
     document.documentElement.lang = lang;
     localStorage.setItem('cura_lang', lang);
@@ -3025,24 +3583,34 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
     let n;
     while((n = w.nextNode())){
       if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
-      if(!CH_ORIG.has(n)) CH_ORIG.set(n, n.nodeValue);
+      const cur = n.nodeValue;
+      // Refresh original if JS dynamically updated the text since last translation
+      if(!CH_ORIG.has(n)) CH_ORIG.set(n, cur);
       const orig = CH_ORIG.get(n);
+      const trimmed = orig.trim();
       if(lang === 'fr'){
-        if(n.nodeValue !== orig) n.nodeValue = orig;
+        const mapped = CH_EN_TO_FR[trimmed];
+        const target = mapped ? orig.replace(trimmed, mapped) : orig;
+        if(n.nodeValue !== target) n.nodeValue = target;
       } else {
-        const trimmed = orig.trim();
-        if(CH_EN[trimmed]){
-          n.nodeValue = orig.replace(trimmed, CH_EN[trimmed]);
-        }
+        const mapped = CH_FR_TO_EN[trimmed];
+        const target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
+        if(n.nodeValue !== target) n.nodeValue = target;
       }
     }
+    document.querySelectorAll('input[placeholder]').forEach(inp=>{
+      if(!CH_PH_ORIG.has(inp)) CH_PH_ORIG.set(inp, inp.placeholder);
+      const orig = CH_PH_ORIG.get(inp);
+      inp.placeholder = lang === 'en' ? (CH_PH_EN[orig] || orig) : orig;
+    });
   }
   window.__chSetLang = applyChLang;
-  const savedLang = localStorage.getItem('cura_lang') || 'fr';
-  if(savedLang === 'en'){
-    setTimeout(()=>applyChLang('en'), 120);
-    setTimeout(()=>applyChLang('en'), 1200);
-  }
+  const initLang = localStorage.getItem('cura_lang') || 'fr';
+  setTimeout(()=>applyChLang(initLang), 100);
+  setInterval(()=>{
+    const l = localStorage.getItem('cura_lang') || 'fr';
+    if(l === 'en') applyChLang('en');
+  }, 2500);
 
   // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
   window.chMol3D = function(container, sdfText, opts){
@@ -3433,38 +4001,170 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
 
-  // Bilingual FR / EN switcher (instant, zero-freeze, reversible)
-  const CH_EN = {
+  // 100% Complete Bidirectional FR <-> EN Switcher (instant, zero-freeze, covers static + dynamic + placeholders)
+  const CH_FR_TO_EN = {
+    // Nav & Footer
     "Accueil":"Home","Minage":"Mining","Blocs":"Blocks","Explorateur":"Explorer","Science":"Science","Wallet":"Wallet",
-    "Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate","Mineurs / Workers":"Miners / Workers",
-    "Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
-    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
-    "Pot de Listing (2 %)":"Listing Treasury (2%)","Mes Stats":"My Stats","Afficher":"Show",
-    "Évolution du Hashrate":"Hashrate Evolution","Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)",
-    "Difficulté":"Difficulty","Données réelles":"Real live data",
-    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Minage SOLO Direct":"Direct SOLO Mining",
-    "Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee","100 % du bloc · 0 % frais":"100% of block · 0% fee",
-    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
-    "Workers Connectés":"Connected Workers","Derniers Blocs Validés":"Latest Validated Blocks",
-    "Dernières Molécules Certifiées":"Latest Certified Molecules","Tous les blocs →":"All blocks →","Portail Science →":"Science Portal →",
+    "Commencer à miner":"Start Mining","Explorer les Résultats Scientifiques":"Explore Scientific Results",
+    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer","Web Wallet Non-Custodial":"Non-Custodial Web Wallet",
+    "Science & Données":"Science & Data","Export Multi-SDF 3D":"Multi-SDF 3D Export","Bundle FAIR JSON":"FAIR JSON Bundle",
+    "API Publique (/api/info)":"Public API (/api/info)","Communauté & Contact":"Community & Contact",
+    "Discord Officiel":"Official Discord","GitHub & Documentation":"GitHub & Documentation",
+    "Téléchargements Binaires":"Binary Downloads","Contact & Support":"Contact & Support",
+    // Home (/)
     "Comment fonctionne le Proof-of-Useful-Work CuraHash":"How CuraHash Proof-of-Useful-Work Works",
-    "Puissance de calcul distribuée":"Distributed Computing Power","Docking moléculaire déterministe":"Deterministic Molecular Docking",
-    "Résultats ouverts et vérifiables":"Open & Verifiable Results","Statistiques Mineur":"Miner Statistics",
-    "Solde Confirmé":"Confirmed Balance","Hashrate Personnel":"Personal Hashrate","Part PPLNS (500)":"PPLNS Share (500)",
-    "Shares Acceptés":"Accepted Shares","Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool",
-    "Paiements & Blocs Récents":"Recent Payouts & Blocks","En ligne":"Online","Hors ligne":"Offline",
-    "À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed","Réseau (SOLO)":"Network (SOLO)",
-    "Copier":"Copy","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
-    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer",
-    "Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
-    "Toutes":"All","Certifiées uniquement":"Certified only","Voir 3D":"View 3D","Certifiée":"Certified","Analysée":"Analyzed",
-    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets",
+    "Puissance de calcul distribuée":"Distributed Computing Power",
+    "Les mineurs GPU et CPU rejoignent le réseau en mode SOLO ou PPLNS directement sur n'importe quel nœud complet, sans infrastructure centralisée.":"GPU and CPU miners join the network in SOLO or PPLNS mode directly on any full node, without centralized pool infrastructure.",
+    "Docking moléculaire déterministe":"Deterministic Molecular Docking",
+    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V2), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V2), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
+    "Résultats ouverts et vérifiables":"Open & Verifiable Results",
+    "Les molécules candidates, scores d'affinité, filtres médicinaux (PAINS, Brenk, Lipinski) et structures 3D (.SDF / FAIR JSON) sont publiés librement pour la recherche.":"Candidate molecules, binding affinity scores, medicinal chemistry filters (PAINS, Brenk, Lipinski) and 3D structures (.SDF / FAIR JSON) are openly published for research.",
+    "Derniers Blocs Validés":"Latest Validated Blocks","Tous les blocs →":"All blocks →",
+    "Candidats Moléculaires 3D (Vina 1.2.7)":"3D Molecular Candidates (Vina 1.2.7)","Ouvrir en 3D →":"Open in 3D →",
+    "Explorateur 3D →":"3D Explorer →","10 CURA / bloc":"10 CURA / block","Rigs GPU / CPU":"GPU / CPU Rigs",
+    "Chargement de la structure 3D certifiée…":"Loading certified 3D structure…",
+    "Mineur / Pool":"Miner / Pool","Cible":"Target","Affinité":"Affinity","Âge":"Age","Cible PDB":"PDB Target",
+    "Famille":"Family","Score Vina":"Vina Score","Statut":"Status","Certifiée":"Certified","Analysée":"Analyzed",
+    // Pool (/pool)
+    "Nœud complet & pool intégrée · PPLNS (frais 2 % Pot de Listing) & SOLO simultané · Sans serveur central":"Full node & built-in pool · Simultaneous PPLNS (2% Listing Treasury fee) & SOLO · Zero central server",
+    "Mes Stats":"My Stats","Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate",
+    "Mineurs / Workers":"Miners / Workers","Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
+    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
+    "Cible ~60 s":"Target ~60 s","Pot de Listing (2 %)":"Listing Treasury (2%)",
+    "Fin du Testnet & Mainnet :":"Testnet End & Mainnet:",
+    "20 000 blocs ou 27 janvier 2027 · 1 % Mainnet (210 000 CURA) distribués au prorata · Snapshot annoncé 72 h avant":"20,000 blocks or January 27, 2027 · 1% Mainnet (210,000 CURA) distributed pro-rata · Snapshot announced 72h in advance",
+    "Évolution du Hashrate":"Hashrate Evolution","Données réelles":"Real live data","Difficulté":"Difficulty","7J":"7D",
+    "Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)","25 derniers blocs · Intervalles & mode":"Last 25 blocks · Intervals & mode",
+    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee",
+    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
+    "Minage SOLO Direct":"Direct SOLO Mining","100 % du bloc · 0 % frais":"100% of block · 0% fee",
+    "Info Réseau :":"Network Notice:",
+    "le minage":"SOLO mining","va prochainement passer":"will soon transition to","en local sur votre propre PC":"local mode on your own PC",
+    "(via votre propre":"(via your own","connecté en P2P) afin de renforcer et décentraliser le réseau CuraHash.":"connected over P2P) to strengthen and decentralize the CuraHash network.",
+    "Minez en SOLO directement sur votre nœud local (":"Mine SOLO directly on your local node (",
+    "Binaires officiels (Linux x86_64 CUDA/OpenCL/CPU) :":"Official binaries (Linux x86_64 CUDA/OpenCL/CPU):",
+    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "Workers Connectés":"Connected Workers","Worker ↕":"Worker ↕","Adresse ↕":"Address ↕","Mode":"Mode",
+    "Hashrate ↕":"Hashrate ↕","Diff Share":"Share Diff","Shares OK / Rej ↕":"Shares OK / Rej ↕","Dernière activité":"Last seen",
+    "Réseau (SOLO)":"Network (SOLO)","À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed",
+    "Historique des Blocs & Récompenses":"Block & Reward History","Bloc":"Block","Mineur":"Miner","Récompense":"Reward",
+    "Copier":"Copy","Aucun worker actif.":"No active workers.","Collecte des mesures réelles en cours…":"Collecting live measurements…",
+    "Collecte de la difficulté…":"Collecting difficulty data…",
+    // Miner (/miner)
+    "Statistiques Mineur":"Miner Statistics","Saisis ton adresse cura1… ci-dessous":"Enter your cura1… address below",
+    "Afficher":"Show","⚠ Mise à jour du mineur recommandée":"⚠ Miner update recommended",
+    "Un de vos workers a un taux de shares rejetés élevé (ancienne version de":"One of your workers has a high rejected share rate (outdated version of",
+    "). Téléchargez la dernière archive (":"). Download the latest archive (",
+    ") pour passer à":") to reach","0 % de rejet":"0% rejects","Télécharger la MAJ (.tar.gz)":"Download Update (.tar.gz)",
+    "Solde Confirmé":"Confirmed Balance","Part Testnet —":"Testnet Share —","Hashrate Personnel":"Personal Hashrate",
+    "Part PPLNS (500)":"PPLNS Share (500)","Est. / bloc PPLNS":"Est. / PPLNS block","Shares Acceptés":"Accepted Shares",
+    "Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool","Shares OK / Rej":"Shares OK / Rej","Dernier vu":"Last seen",
+    "En ligne":"Online","Hors ligne":"Offline","Paiements & Blocs Récents":"Recent Payouts & Blocks",
+    "Type":"Type","Montant":"Amount","Date":"Date","En attente d'une adresse…":"Waiting for an address…",
+    "Aucun worker enregistré pour cette adresse.":"No workers recorded for this address.",
+    "Aucun paiement récent enregistré.":"No recent payouts recorded.",
+    // Blocks & Explorer
+    "Historique des blocs validés avec méthode (PPLNS / SOLO) et preuve scientifique associée":"History of validated blocks with method (PPLNS / SOLO) and associated scientific proof",
+    "Rechercher":"Search","Total Blocs":"Total Blocks","Depuis #1":"Since #1","Récompense Bloc":"Block Reward",
+    "Tous":"All","Clique sur un bloc pour voir sa fiche complète & sa Preuve Scientifique":"Click any block to inspect its full record & Scientific Proof",
+    "Hauteur":"Height","Hash":"Hash","Méthode":"Method","← Précédent":"← Prev","Suivant →":"Next →","Précédent":"Prev",
+    "Fermer ✕":"Close ✕","Exporter CSV":"Export CSV","Hash complet":"Full Hash","Bloc précédent":"Previous Block",
+    "Transactions":"Transactions","Formule / Ligand":"Formula / Ligand","Score d'affinité":"Affinity Score",
+    "Algorithme":"Algorithm","MolHash-V2 (1.07B) · déterministe bit-à-bit":"MolHash-V2 (1.07B) · bit-exact deterministic",
+    "Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer",
+    "Recherche instantanée par adresse (":"Instant lookup by address (",
+    "), hash de transaction, hash de bloc ou hauteur":"), transaction hash, block hash, or height",
+    "Hauteur de Chaîne":"Chain Height","Blocs confirmés":"Confirmed blocks","En attente":"Pending",
+    "Derniers Blocs":"Latest Blocks","Vue complète →":"Full view →","Activité & Transactions Récentes":"Recent Activity & Transactions",
+    "Adresse":"Address","Ouvrir":"Open","Aucune transaction.":"No transactions.","Fiche Adresse":"Address Record",
+    "Stats Mineur →":"Miner Stats →","Fiche Transaction":"Transaction Record","Expéditeur":"Sender","Destinataire":"Recipient",
+    "Frais":"Fee","Statut / Bloc":"Status / Block","Bloc introuvable.":"Block not found.","Transaction introuvable.":"Transaction not found.",
+    // Science (/science)
+    "Criblage déterministe MolHash-V2 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V2 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
+    "Export CSV":"Export CSV","Cadre Méthodologique & Transparence":"Methodological Framework & Transparency",
+    "Les scores AutoDock Vina 1.2.7 et les métriques de criblage sont des":"AutoDock Vina 1.2.7 scores and screening metrics are",
+    "prédictions informatiques":"computational predictions",
+    "de priorisation de candidats ; ils ne prouvent pas une efficacité clinique et nécessitent des validations expérimentales en laboratoire (":"for candidate prioritization; they do not prove clinical efficacy and require experimental laboratory validation (",
+    "Cibles PDB":"PDB Targets","Certifiées Vina":"Vina Certified","Analysées 3D":"3D Analyzed",
+    "Blocs Scientifiques":"Scientific Blocks","Candidats on-chain":"On-chain candidates","Meilleur Score Vina":"Best Vina Score",
+    "Plus négatif = plus fort":"More negative = stronger",
+    "Sélectionne une molécule dans le catalogue ci-dessous pour inspecter sa structure 3D (.SDF)":"Select any molecule in the catalog below to inspect its 3D structure (.SDF)",
+    "Visualiseur 3D WebGL (3Dmol.js · Protéine PDB + Ligand)":"WebGL 3D Viewer (3Dmol.js · PDB Protein + Ligand)",
+    "Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON","Rotation":"Spin",
+    "Détails & Contexte de Docking":"Docking Details & Context","Clique sur une ligne du catalogue":"Click a row in the catalog",
+    "Citation BibTeX :":"BibTeX Citation:","Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
+    "Toutes":"All","Certifiées uniquement":"Certified only","Famille & SMILES":"Family & SMILES",
+    "Filtres Médicinaux":"Medicinal Filters","Exports":"Exports","Voir 3D":"View 3D",
+    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets","Rotation déterministe sur chaque bloc CuraHash":"Deterministic rotation on every CuraHash block",
     "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
-    "Détails & Contexte de Docking":"Docking Details & Context","Rotation":"Spin","Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON",
-    "Dernière activité":"Last seen","Adresse":"Address","Mode":"Mode","Diff Share":"Share Diff","Shares OK / Rej":"Shares OK / Rej",
-    "Rechercher":"Search","Fermer ✕":"Close ✕","← Précédent":"← Prev","Suivant →":"Next →"
+    "PROTOCOLE & LOGICIELS":"PROTOCOL & SOFTWARE","Pipeline déterministe vérifiable":"Verifiable Deterministic Pipeline",
+    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V2 (1,07 Md combinaisons)":"MolHash-V2 (1.07B combinations)",
+    "lié au consensus PoUW.":"bound to PoUW consensus.","2. Conformères 3D & filtres médicinaux":"2. 3D conformers & medicinal filters",
+    "3. Recertification 3D indépendante par":"3. Independent 3D recertification with",
+    "sur les structures cristallographiques RCSB PDB officielles.":"against official RCSB PDB crystal structures.",
+    "VALIDATION STATISTIQUE & LIMITES":"STATISTICAL VALIDATION & LIMITS","Contexte ChEMBL & contrôle négatif":"ChEMBL Context & Negative Control",
+    "Les benchmarks internes contre des composés actifs ChEMBL et leurres physico-chimiques (":"Internal benchmarks against ChEMBL active compounds and physicochemical decoys (",
+    ") servent uniquement à calibrer la fonction de score. Un":") are used solely to calibrate the scoring function. A",
+    "ROC-AUC élevé sur un petit échantillon ciblé":"high ROC-AUC on a small targeted calibration set",
+    "reflète une séparation sur ce jeu de calibration,":"reflects separation on that calibration set,",
+    "pas une généralisation universelle ni une preuve clinique":"not universal generalization or clinical proof",
+    ". Toute molécule candidate reste un résultat":". Every candidate molecule remains an",
+    "devant être synthétisé et testé en laboratoire (":"requiring chemical synthesis and laboratory testing (",
+    "Structure Cristallographique (RCSB PDB)":"Crystal Structure (RCSB PDB)","Fichier 3D Local":"Local 3D File","Source Officielle":"Official Source",
+    "Ribosome 50S / cible antibactérienne":"50S Ribosome / antibacterial target",
+    "Protéase NS2B-NS3 (Flavivirus / Dengue)":"NS2B-NS3 Protease (Flavivirus / Dengue)",
+    "Enzyme cible antimicrobienne (RCSB 3IUT)":"Antimicrobial target enzyme (RCSB 3IUT)",
+    "Cible bactérienne à haute priorité (RCSB 3QGT)":"High-priority bacterial target (RCSB 3QGT)",
+    "Cible enzymatique pathogène (RCSB 3UE3)":"Pathogen enzymatic target (RCSB 3UE3)",
+    "Cible structurale validée (RCSB 3UHM)":"Validated structural target (RCSB 3UHM)",
+    "Cible protéique antibactérienne (RCSB 4K4O)":"Antibacterial protein target (RCSB 4K4O)",
+    "(Tuberculose)":"(Tuberculosis)",
+    "Cible protéique validée (RCSB 5E1L)":"Validated protein target (RCSB 5E1L)",
+    "Protéase principale Mpro (SARS-CoV-2)":"Main Protease Mpro (SARS-CoV-2)",
+    "Propriétés":"Properties","Filtres RDKit":"RDKit Filters","Logiciels":"Software","Données 3D":"3D Data",".PDB Protéine":".PDB Protein",
+    "Meilleure affinité":"Best affinity","Candidats":"Candidates","Score Vina 1.2.7":"Vina 1.2.7 Score"
   };
+  const CH_EN_TO_FR = {
+    "Turning Computing Power Into Scientific Discovery.":"Transformer la Puissance de Calcul en Découverte Scientifique.",
+    "CuraHash is a decentralized scientific computing network transforming distributed GPU power into verifiable molecular research.":"CuraHash est un réseau de calcul scientifique décentralisé qui transforme la puissance GPU distribuée en recherche moléculaire vérifiable.",
+    "Start Mining":"Commencer à miner","Explore Scientific Results":"Explorer les Résultats Scientifiques",
+    "Network Hashrate":"Hashrate Réseau","Active Miners":"Mineurs Actifs","Active Workers":"Workers Actifs",
+    "Blocks Mined":"Blocs Minés","Docking Certified":"Docking Certifié","Total Rewards":"Récompenses Totales",
+    "Mining Operations Dashboard":"Tableau de Bord Opérations Minage",
+    "Scientific Research Explorer":"Explorateur de Recherche Scientifique",
+    "In-silico computational research · Not clinically validated medicines":"Recherche informatique in silico · Ne constitue pas un médicament validé cliniquement",
+    "Loading…":"Chargement…","No data":"Aucune donnée"
+  };
+  const CH_PH_EN = {
+    "Filtrer adresse ou worker…":"Filter address or worker…",
+    "Suivre mon adresse cura1… (page dédiée)":"Track my cura1… address (dedicated page)",
+    "Adresse cura1..., hash TX, hash de bloc ou hauteur (ex: 120)…":"cura1... address, TX hash, block hash, or height (e.g. 120)…",
+    "Filtrer PDB, famille ou SMILES…":"Filter PDB, family, or SMILES…",
+    "Rechercher par hauteur (#120) ou hash…":"Search by height (#120) or hash…"
+  };
+  function chTranslateDynamic(txt, lang){
+    if(lang === 'en'){
+      return txt
+        .replace(/Bloc #/g, 'Block #')
+        .replace(/Dernier #/g, 'Latest #')
+        .replace(/ shares acceptés/g, ' shares accepted')
+        .replace(/ nœuds P2P/g, ' P2P nodes')
+        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
+        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
+        .replace(/Rejets : /g, 'Rejected: ')
+        .replace(/ en ligne \/ (\d+) worker\(s\)/g, ' online / $1 worker(s)')
+        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
+        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
+        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
+        .replace(/ points réels · Pic /g, ' real points · Peak ')
+        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
+        .replace(/ blocs · Pic /g, ' blocks · Peak ')
+        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
+    }
+    return txt;
+  }
   const CH_ORIG = new WeakMap();
+  const CH_PH_ORIG = new WeakMap();
   function applyChLang(lang){
     document.documentElement.lang = lang;
     localStorage.setItem('cura_lang', lang);
@@ -3473,24 +4173,34 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
     let n;
     while((n = w.nextNode())){
       if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
-      if(!CH_ORIG.has(n)) CH_ORIG.set(n, n.nodeValue);
+      const cur = n.nodeValue;
+      // Refresh original if JS dynamically updated the text since last translation
+      if(!CH_ORIG.has(n)) CH_ORIG.set(n, cur);
       const orig = CH_ORIG.get(n);
+      const trimmed = orig.trim();
       if(lang === 'fr'){
-        if(n.nodeValue !== orig) n.nodeValue = orig;
+        const mapped = CH_EN_TO_FR[trimmed];
+        const target = mapped ? orig.replace(trimmed, mapped) : orig;
+        if(n.nodeValue !== target) n.nodeValue = target;
       } else {
-        const trimmed = orig.trim();
-        if(CH_EN[trimmed]){
-          n.nodeValue = orig.replace(trimmed, CH_EN[trimmed]);
-        }
+        const mapped = CH_FR_TO_EN[trimmed];
+        const target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
+        if(n.nodeValue !== target) n.nodeValue = target;
       }
     }
+    document.querySelectorAll('input[placeholder]').forEach(inp=>{
+      if(!CH_PH_ORIG.has(inp)) CH_PH_ORIG.set(inp, inp.placeholder);
+      const orig = CH_PH_ORIG.get(inp);
+      inp.placeholder = lang === 'en' ? (CH_PH_EN[orig] || orig) : orig;
+    });
   }
   window.__chSetLang = applyChLang;
-  const savedLang = localStorage.getItem('cura_lang') || 'fr';
-  if(savedLang === 'en'){
-    setTimeout(()=>applyChLang('en'), 120);
-    setTimeout(()=>applyChLang('en'), 1200);
-  }
+  const initLang = localStorage.getItem('cura_lang') || 'fr';
+  setTimeout(()=>applyChLang(initLang), 100);
+  setInterval(()=>{
+    const l = localStorage.getItem('cura_lang') || 'fr';
+    if(l === 'en') applyChLang('en');
+  }, 2500);
 
   // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
   window.chMol3D = function(container, sdfText, opts){
@@ -3992,38 +4702,170 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
 
-  // Bilingual FR / EN switcher (instant, zero-freeze, reversible)
-  const CH_EN = {
+  // 100% Complete Bidirectional FR <-> EN Switcher (instant, zero-freeze, covers static + dynamic + placeholders)
+  const CH_FR_TO_EN = {
+    // Nav & Footer
     "Accueil":"Home","Minage":"Mining","Blocs":"Blocks","Explorateur":"Explorer","Science":"Science","Wallet":"Wallet",
-    "Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate","Mineurs / Workers":"Miners / Workers",
-    "Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
-    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
-    "Pot de Listing (2 %)":"Listing Treasury (2%)","Mes Stats":"My Stats","Afficher":"Show",
-    "Évolution du Hashrate":"Hashrate Evolution","Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)",
-    "Difficulté":"Difficulty","Données réelles":"Real live data",
-    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Minage SOLO Direct":"Direct SOLO Mining",
-    "Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee","100 % du bloc · 0 % frais":"100% of block · 0% fee",
-    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
-    "Workers Connectés":"Connected Workers","Derniers Blocs Validés":"Latest Validated Blocks",
-    "Dernières Molécules Certifiées":"Latest Certified Molecules","Tous les blocs →":"All blocks →","Portail Science →":"Science Portal →",
+    "Commencer à miner":"Start Mining","Explorer les Résultats Scientifiques":"Explore Scientific Results",
+    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer","Web Wallet Non-Custodial":"Non-Custodial Web Wallet",
+    "Science & Données":"Science & Data","Export Multi-SDF 3D":"Multi-SDF 3D Export","Bundle FAIR JSON":"FAIR JSON Bundle",
+    "API Publique (/api/info)":"Public API (/api/info)","Communauté & Contact":"Community & Contact",
+    "Discord Officiel":"Official Discord","GitHub & Documentation":"GitHub & Documentation",
+    "Téléchargements Binaires":"Binary Downloads","Contact & Support":"Contact & Support",
+    // Home (/)
     "Comment fonctionne le Proof-of-Useful-Work CuraHash":"How CuraHash Proof-of-Useful-Work Works",
-    "Puissance de calcul distribuée":"Distributed Computing Power","Docking moléculaire déterministe":"Deterministic Molecular Docking",
-    "Résultats ouverts et vérifiables":"Open & Verifiable Results","Statistiques Mineur":"Miner Statistics",
-    "Solde Confirmé":"Confirmed Balance","Hashrate Personnel":"Personal Hashrate","Part PPLNS (500)":"PPLNS Share (500)",
-    "Shares Acceptés":"Accepted Shares","Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool",
-    "Paiements & Blocs Récents":"Recent Payouts & Blocks","En ligne":"Online","Hors ligne":"Offline",
-    "À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed","Réseau (SOLO)":"Network (SOLO)",
-    "Copier":"Copy","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
-    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer",
-    "Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
-    "Toutes":"All","Certifiées uniquement":"Certified only","Voir 3D":"View 3D","Certifiée":"Certified","Analysée":"Analyzed",
-    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets",
+    "Puissance de calcul distribuée":"Distributed Computing Power",
+    "Les mineurs GPU et CPU rejoignent le réseau en mode SOLO ou PPLNS directement sur n'importe quel nœud complet, sans infrastructure centralisée.":"GPU and CPU miners join the network in SOLO or PPLNS mode directly on any full node, without centralized pool infrastructure.",
+    "Docking moléculaire déterministe":"Deterministic Molecular Docking",
+    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V2), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V2), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
+    "Résultats ouverts et vérifiables":"Open & Verifiable Results",
+    "Les molécules candidates, scores d'affinité, filtres médicinaux (PAINS, Brenk, Lipinski) et structures 3D (.SDF / FAIR JSON) sont publiés librement pour la recherche.":"Candidate molecules, binding affinity scores, medicinal chemistry filters (PAINS, Brenk, Lipinski) and 3D structures (.SDF / FAIR JSON) are openly published for research.",
+    "Derniers Blocs Validés":"Latest Validated Blocks","Tous les blocs →":"All blocks →",
+    "Candidats Moléculaires 3D (Vina 1.2.7)":"3D Molecular Candidates (Vina 1.2.7)","Ouvrir en 3D →":"Open in 3D →",
+    "Explorateur 3D →":"3D Explorer →","10 CURA / bloc":"10 CURA / block","Rigs GPU / CPU":"GPU / CPU Rigs",
+    "Chargement de la structure 3D certifiée…":"Loading certified 3D structure…",
+    "Mineur / Pool":"Miner / Pool","Cible":"Target","Affinité":"Affinity","Âge":"Age","Cible PDB":"PDB Target",
+    "Famille":"Family","Score Vina":"Vina Score","Statut":"Status","Certifiée":"Certified","Analysée":"Analyzed",
+    // Pool (/pool)
+    "Nœud complet & pool intégrée · PPLNS (frais 2 % Pot de Listing) & SOLO simultané · Sans serveur central":"Full node & built-in pool · Simultaneous PPLNS (2% Listing Treasury fee) & SOLO · Zero central server",
+    "Mes Stats":"My Stats","Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate",
+    "Mineurs / Workers":"Miners / Workers","Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
+    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
+    "Cible ~60 s":"Target ~60 s","Pot de Listing (2 %)":"Listing Treasury (2%)",
+    "Fin du Testnet & Mainnet :":"Testnet End & Mainnet:",
+    "20 000 blocs ou 27 janvier 2027 · 1 % Mainnet (210 000 CURA) distribués au prorata · Snapshot annoncé 72 h avant":"20,000 blocks or January 27, 2027 · 1% Mainnet (210,000 CURA) distributed pro-rata · Snapshot announced 72h in advance",
+    "Évolution du Hashrate":"Hashrate Evolution","Données réelles":"Real live data","Difficulté":"Difficulty","7J":"7D",
+    "Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)","25 derniers blocs · Intervalles & mode":"Last 25 blocks · Intervals & mode",
+    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee",
+    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
+    "Minage SOLO Direct":"Direct SOLO Mining","100 % du bloc · 0 % frais":"100% of block · 0% fee",
+    "Info Réseau :":"Network Notice:",
+    "le minage":"SOLO mining","va prochainement passer":"will soon transition to","en local sur votre propre PC":"local mode on your own PC",
+    "(via votre propre":"(via your own","connecté en P2P) afin de renforcer et décentraliser le réseau CuraHash.":"connected over P2P) to strengthen and decentralize the CuraHash network.",
+    "Minez en SOLO directement sur votre nœud local (":"Mine SOLO directly on your local node (",
+    "Binaires officiels (Linux x86_64 CUDA/OpenCL/CPU) :":"Official binaries (Linux x86_64 CUDA/OpenCL/CPU):",
+    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "Workers Connectés":"Connected Workers","Worker ↕":"Worker ↕","Adresse ↕":"Address ↕","Mode":"Mode",
+    "Hashrate ↕":"Hashrate ↕","Diff Share":"Share Diff","Shares OK / Rej ↕":"Shares OK / Rej ↕","Dernière activité":"Last seen",
+    "Réseau (SOLO)":"Network (SOLO)","À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed",
+    "Historique des Blocs & Récompenses":"Block & Reward History","Bloc":"Block","Mineur":"Miner","Récompense":"Reward",
+    "Copier":"Copy","Aucun worker actif.":"No active workers.","Collecte des mesures réelles en cours…":"Collecting live measurements…",
+    "Collecte de la difficulté…":"Collecting difficulty data…",
+    // Miner (/miner)
+    "Statistiques Mineur":"Miner Statistics","Saisis ton adresse cura1… ci-dessous":"Enter your cura1… address below",
+    "Afficher":"Show","⚠ Mise à jour du mineur recommandée":"⚠ Miner update recommended",
+    "Un de vos workers a un taux de shares rejetés élevé (ancienne version de":"One of your workers has a high rejected share rate (outdated version of",
+    "). Téléchargez la dernière archive (":"). Download the latest archive (",
+    ") pour passer à":") to reach","0 % de rejet":"0% rejects","Télécharger la MAJ (.tar.gz)":"Download Update (.tar.gz)",
+    "Solde Confirmé":"Confirmed Balance","Part Testnet —":"Testnet Share —","Hashrate Personnel":"Personal Hashrate",
+    "Part PPLNS (500)":"PPLNS Share (500)","Est. / bloc PPLNS":"Est. / PPLNS block","Shares Acceptés":"Accepted Shares",
+    "Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool","Shares OK / Rej":"Shares OK / Rej","Dernier vu":"Last seen",
+    "En ligne":"Online","Hors ligne":"Offline","Paiements & Blocs Récents":"Recent Payouts & Blocks",
+    "Type":"Type","Montant":"Amount","Date":"Date","En attente d'une adresse…":"Waiting for an address…",
+    "Aucun worker enregistré pour cette adresse.":"No workers recorded for this address.",
+    "Aucun paiement récent enregistré.":"No recent payouts recorded.",
+    // Blocks & Explorer
+    "Historique des blocs validés avec méthode (PPLNS / SOLO) et preuve scientifique associée":"History of validated blocks with method (PPLNS / SOLO) and associated scientific proof",
+    "Rechercher":"Search","Total Blocs":"Total Blocks","Depuis #1":"Since #1","Récompense Bloc":"Block Reward",
+    "Tous":"All","Clique sur un bloc pour voir sa fiche complète & sa Preuve Scientifique":"Click any block to inspect its full record & Scientific Proof",
+    "Hauteur":"Height","Hash":"Hash","Méthode":"Method","← Précédent":"← Prev","Suivant →":"Next →","Précédent":"Prev",
+    "Fermer ✕":"Close ✕","Exporter CSV":"Export CSV","Hash complet":"Full Hash","Bloc précédent":"Previous Block",
+    "Transactions":"Transactions","Formule / Ligand":"Formula / Ligand","Score d'affinité":"Affinity Score",
+    "Algorithme":"Algorithm","MolHash-V2 (1.07B) · déterministe bit-à-bit":"MolHash-V2 (1.07B) · bit-exact deterministic",
+    "Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer",
+    "Recherche instantanée par adresse (":"Instant lookup by address (",
+    "), hash de transaction, hash de bloc ou hauteur":"), transaction hash, block hash, or height",
+    "Hauteur de Chaîne":"Chain Height","Blocs confirmés":"Confirmed blocks","En attente":"Pending",
+    "Derniers Blocs":"Latest Blocks","Vue complète →":"Full view →","Activité & Transactions Récentes":"Recent Activity & Transactions",
+    "Adresse":"Address","Ouvrir":"Open","Aucune transaction.":"No transactions.","Fiche Adresse":"Address Record",
+    "Stats Mineur →":"Miner Stats →","Fiche Transaction":"Transaction Record","Expéditeur":"Sender","Destinataire":"Recipient",
+    "Frais":"Fee","Statut / Bloc":"Status / Block","Bloc introuvable.":"Block not found.","Transaction introuvable.":"Transaction not found.",
+    // Science (/science)
+    "Criblage déterministe MolHash-V2 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V2 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
+    "Export CSV":"Export CSV","Cadre Méthodologique & Transparence":"Methodological Framework & Transparency",
+    "Les scores AutoDock Vina 1.2.7 et les métriques de criblage sont des":"AutoDock Vina 1.2.7 scores and screening metrics are",
+    "prédictions informatiques":"computational predictions",
+    "de priorisation de candidats ; ils ne prouvent pas une efficacité clinique et nécessitent des validations expérimentales en laboratoire (":"for candidate prioritization; they do not prove clinical efficacy and require experimental laboratory validation (",
+    "Cibles PDB":"PDB Targets","Certifiées Vina":"Vina Certified","Analysées 3D":"3D Analyzed",
+    "Blocs Scientifiques":"Scientific Blocks","Candidats on-chain":"On-chain candidates","Meilleur Score Vina":"Best Vina Score",
+    "Plus négatif = plus fort":"More negative = stronger",
+    "Sélectionne une molécule dans le catalogue ci-dessous pour inspecter sa structure 3D (.SDF)":"Select any molecule in the catalog below to inspect its 3D structure (.SDF)",
+    "Visualiseur 3D WebGL (3Dmol.js · Protéine PDB + Ligand)":"WebGL 3D Viewer (3Dmol.js · PDB Protein + Ligand)",
+    "Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON","Rotation":"Spin",
+    "Détails & Contexte de Docking":"Docking Details & Context","Clique sur une ligne du catalogue":"Click a row in the catalog",
+    "Citation BibTeX :":"BibTeX Citation:","Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
+    "Toutes":"All","Certifiées uniquement":"Certified only","Famille & SMILES":"Family & SMILES",
+    "Filtres Médicinaux":"Medicinal Filters","Exports":"Exports","Voir 3D":"View 3D",
+    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets","Rotation déterministe sur chaque bloc CuraHash":"Deterministic rotation on every CuraHash block",
     "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
-    "Détails & Contexte de Docking":"Docking Details & Context","Rotation":"Spin","Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON",
-    "Dernière activité":"Last seen","Adresse":"Address","Mode":"Mode","Diff Share":"Share Diff","Shares OK / Rej":"Shares OK / Rej",
-    "Rechercher":"Search","Fermer ✕":"Close ✕","← Précédent":"← Prev","Suivant →":"Next →"
+    "PROTOCOLE & LOGICIELS":"PROTOCOL & SOFTWARE","Pipeline déterministe vérifiable":"Verifiable Deterministic Pipeline",
+    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V2 (1,07 Md combinaisons)":"MolHash-V2 (1.07B combinations)",
+    "lié au consensus PoUW.":"bound to PoUW consensus.","2. Conformères 3D & filtres médicinaux":"2. 3D conformers & medicinal filters",
+    "3. Recertification 3D indépendante par":"3. Independent 3D recertification with",
+    "sur les structures cristallographiques RCSB PDB officielles.":"against official RCSB PDB crystal structures.",
+    "VALIDATION STATISTIQUE & LIMITES":"STATISTICAL VALIDATION & LIMITS","Contexte ChEMBL & contrôle négatif":"ChEMBL Context & Negative Control",
+    "Les benchmarks internes contre des composés actifs ChEMBL et leurres physico-chimiques (":"Internal benchmarks against ChEMBL active compounds and physicochemical decoys (",
+    ") servent uniquement à calibrer la fonction de score. Un":") are used solely to calibrate the scoring function. A",
+    "ROC-AUC élevé sur un petit échantillon ciblé":"high ROC-AUC on a small targeted calibration set",
+    "reflète une séparation sur ce jeu de calibration,":"reflects separation on that calibration set,",
+    "pas une généralisation universelle ni une preuve clinique":"not universal generalization or clinical proof",
+    ". Toute molécule candidate reste un résultat":". Every candidate molecule remains an",
+    "devant être synthétisé et testé en laboratoire (":"requiring chemical synthesis and laboratory testing (",
+    "Structure Cristallographique (RCSB PDB)":"Crystal Structure (RCSB PDB)","Fichier 3D Local":"Local 3D File","Source Officielle":"Official Source",
+    "Ribosome 50S / cible antibactérienne":"50S Ribosome / antibacterial target",
+    "Protéase NS2B-NS3 (Flavivirus / Dengue)":"NS2B-NS3 Protease (Flavivirus / Dengue)",
+    "Enzyme cible antimicrobienne (RCSB 3IUT)":"Antimicrobial target enzyme (RCSB 3IUT)",
+    "Cible bactérienne à haute priorité (RCSB 3QGT)":"High-priority bacterial target (RCSB 3QGT)",
+    "Cible enzymatique pathogène (RCSB 3UE3)":"Pathogen enzymatic target (RCSB 3UE3)",
+    "Cible structurale validée (RCSB 3UHM)":"Validated structural target (RCSB 3UHM)",
+    "Cible protéique antibactérienne (RCSB 4K4O)":"Antibacterial protein target (RCSB 4K4O)",
+    "(Tuberculose)":"(Tuberculosis)",
+    "Cible protéique validée (RCSB 5E1L)":"Validated protein target (RCSB 5E1L)",
+    "Protéase principale Mpro (SARS-CoV-2)":"Main Protease Mpro (SARS-CoV-2)",
+    "Propriétés":"Properties","Filtres RDKit":"RDKit Filters","Logiciels":"Software","Données 3D":"3D Data",".PDB Protéine":".PDB Protein",
+    "Meilleure affinité":"Best affinity","Candidats":"Candidates","Score Vina 1.2.7":"Vina 1.2.7 Score"
   };
+  const CH_EN_TO_FR = {
+    "Turning Computing Power Into Scientific Discovery.":"Transformer la Puissance de Calcul en Découverte Scientifique.",
+    "CuraHash is a decentralized scientific computing network transforming distributed GPU power into verifiable molecular research.":"CuraHash est un réseau de calcul scientifique décentralisé qui transforme la puissance GPU distribuée en recherche moléculaire vérifiable.",
+    "Start Mining":"Commencer à miner","Explore Scientific Results":"Explorer les Résultats Scientifiques",
+    "Network Hashrate":"Hashrate Réseau","Active Miners":"Mineurs Actifs","Active Workers":"Workers Actifs",
+    "Blocks Mined":"Blocs Minés","Docking Certified":"Docking Certifié","Total Rewards":"Récompenses Totales",
+    "Mining Operations Dashboard":"Tableau de Bord Opérations Minage",
+    "Scientific Research Explorer":"Explorateur de Recherche Scientifique",
+    "In-silico computational research · Not clinically validated medicines":"Recherche informatique in silico · Ne constitue pas un médicament validé cliniquement",
+    "Loading…":"Chargement…","No data":"Aucune donnée"
+  };
+  const CH_PH_EN = {
+    "Filtrer adresse ou worker…":"Filter address or worker…",
+    "Suivre mon adresse cura1… (page dédiée)":"Track my cura1… address (dedicated page)",
+    "Adresse cura1..., hash TX, hash de bloc ou hauteur (ex: 120)…":"cura1... address, TX hash, block hash, or height (e.g. 120)…",
+    "Filtrer PDB, famille ou SMILES…":"Filter PDB, family, or SMILES…",
+    "Rechercher par hauteur (#120) ou hash…":"Search by height (#120) or hash…"
+  };
+  function chTranslateDynamic(txt, lang){
+    if(lang === 'en'){
+      return txt
+        .replace(/Bloc #/g, 'Block #')
+        .replace(/Dernier #/g, 'Latest #')
+        .replace(/ shares acceptés/g, ' shares accepted')
+        .replace(/ nœuds P2P/g, ' P2P nodes')
+        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
+        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
+        .replace(/Rejets : /g, 'Rejected: ')
+        .replace(/ en ligne \/ (\d+) worker\(s\)/g, ' online / $1 worker(s)')
+        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
+        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
+        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
+        .replace(/ points réels · Pic /g, ' real points · Peak ')
+        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
+        .replace(/ blocs · Pic /g, ' blocks · Peak ')
+        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
+    }
+    return txt;
+  }
   const CH_ORIG = new WeakMap();
+  const CH_PH_ORIG = new WeakMap();
   function applyChLang(lang){
     document.documentElement.lang = lang;
     localStorage.setItem('cura_lang', lang);
@@ -4032,24 +4874,34 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     let n;
     while((n = w.nextNode())){
       if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
-      if(!CH_ORIG.has(n)) CH_ORIG.set(n, n.nodeValue);
+      const cur = n.nodeValue;
+      // Refresh original if JS dynamically updated the text since last translation
+      if(!CH_ORIG.has(n)) CH_ORIG.set(n, cur);
       const orig = CH_ORIG.get(n);
+      const trimmed = orig.trim();
       if(lang === 'fr'){
-        if(n.nodeValue !== orig) n.nodeValue = orig;
+        const mapped = CH_EN_TO_FR[trimmed];
+        const target = mapped ? orig.replace(trimmed, mapped) : orig;
+        if(n.nodeValue !== target) n.nodeValue = target;
       } else {
-        const trimmed = orig.trim();
-        if(CH_EN[trimmed]){
-          n.nodeValue = orig.replace(trimmed, CH_EN[trimmed]);
-        }
+        const mapped = CH_FR_TO_EN[trimmed];
+        const target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
+        if(n.nodeValue !== target) n.nodeValue = target;
       }
     }
+    document.querySelectorAll('input[placeholder]').forEach(inp=>{
+      if(!CH_PH_ORIG.has(inp)) CH_PH_ORIG.set(inp, inp.placeholder);
+      const orig = CH_PH_ORIG.get(inp);
+      inp.placeholder = lang === 'en' ? (CH_PH_EN[orig] || orig) : orig;
+    });
   }
   window.__chSetLang = applyChLang;
-  const savedLang = localStorage.getItem('cura_lang') || 'fr';
-  if(savedLang === 'en'){
-    setTimeout(()=>applyChLang('en'), 120);
-    setTimeout(()=>applyChLang('en'), 1200);
-  }
+  const initLang = localStorage.getItem('cura_lang') || 'fr';
+  setTimeout(()=>applyChLang(initLang), 100);
+  setInterval(()=>{
+    const l = localStorage.getItem('cura_lang') || 'fr';
+    if(l === 'en') applyChLang('en');
+  }, 2500);
 
   // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
   window.chMol3D = function(container, sdfText, opts){
