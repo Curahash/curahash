@@ -230,6 +230,7 @@ def certify_all():
         "rdkit_version": rdkit_version,
         "updated_at": int(time.time()),
         "count": len(certified),
+        "lab_certified": sum(1 for x in certified if x.get("lab_certified")),
         "molecules": certified,
     }, indent=2))
     print(f"Wrote {len(certified)} lab-certified molecules + 3D .SDF files to {OUT_DIR}")
