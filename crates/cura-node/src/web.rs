@@ -63,6 +63,8 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/account/:address", get(api_account))
         .route("/api/testnet/rewards", get(api_testnet_rewards))
         .route("/api/testnet/rewards.csv", get(api_testnet_rewards_csv))
+        .route("/api/certified", get(api_certified))
+        .route("/api/certified/:file", get(api_certified_sdf))
         // Pool Operator & Explorer public REST API
         .route("/api/info", get(api_info))
         .route("/api/blocks", get(api_blocks))
@@ -582,6 +584,49 @@ async fn api_testnet_rewards_csv(State(state): State<Arc<AppState>>) -> impl Int
 
 
 
+
+const CERTIFIED_DIR: &str = "/tmp/curahash_test/certified";
+
+async fn api_certified() -> Json<serde_json::Value> {
+    let path = format!("{CERTIFIED_DIR}/index.json");
+    match std::fs::read_to_string(&path) {
+        Ok(txt) => match serde_json::from_str::<serde_json::Value>(&txt) {
+            Ok(v) => Json(v),
+            Err(_) => Json(serde_json::json!({ "count": 0, "molecules": [] })),
+        },
+        Err(_) => Json(serde_json::json!({ "count": 0, "molecules": [] })),
+    }
+}
+
+async fn api_certified_sdf(
+    axum::extract::Path(file): axum::extract::Path<String>,
+) -> impl IntoResponse {
+    // Strict allowlist: 64-char lowercase hex + ".sdf" (zero path traversal)
+    let valid = file.ends_with(".sdf")
+        && file.len() == 68
+        && file[..64].bytes().all(|b| b.is_ascii_hexdigit());
+    if !valid {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            [(axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+            "invalid sdf filename".to_string(),
+        );
+    }
+    let path = format!("{CERTIFIED_DIR}/{file}");
+    match std::fs::read_to_string(&path) {
+        Ok(body) => (
+            axum::http::StatusCode::OK,
+            [(axum::http::header::CONTENT_TYPE, "chemical/x-mdl-sdfile; charset=utf-8")],
+            body,
+        ),
+        Err(_) => (
+            axum::http::StatusCode::NOT_FOUND,
+            [(axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+            "sdf not found".to_string(),
+        ),
+    }
+}
+
 async fn index_html() -> impl IntoResponse {
     html_with_csp(SITE_HTML)
 }
@@ -935,6 +980,16 @@ button,.btn{padding:9px 15px;border-radius:10px;border:none;background:linear-gr
 
   <div class="grid3" id="campGrid"></div>
 
+  <div class="card" style="border-color:rgba(16,185,129,.45)">
+    <h2><span>Molécules Certifiées Labo (AutoDock Vina 1.2.7 + PAINS/Brenk/Veber + Pose 3D .SDF)</span><span style="font-size:12px;color:#6ee7b7" id="certMeta">Chargement...</span></h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Statut</th><th>Cible / PDB</th><th>Vina (kcal/mol)</th><th>QED</th><th>Filtres</th><th>InChIKey</th><th>3D .SDF</th></tr></thead>
+        <tbody id="certBody"><tr><td colspan="7" style="color:var(--muted)">Chargement des certifications AutoDock Vina...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
   <div class="card">
     <h2><span>Meilleures Molécules SMILES Découvertes (100 % Open-Source)</span><span style="font-size:12px;color:var(--muted)">Clique sur un SMILES pour copier</span></h2>
     <div class="scroll">
@@ -965,11 +1020,27 @@ async function searchAddr(){
 }
 async function load(){
   try{
-    const [camps,disc,blks]=await Promise.all([
+    const [camps,disc,blks,cert]=await Promise.all([
+      fetch('/api/campaigns').then(r=>r.json()),
+      fetch('/api/discoveries').then(r=>r.json()),
+      fetch('/api/blocks').then(r=>r.json()),
+      fetch('/api/certified').then(r=>r.json()).catch(()=>({molecules:[]}))
+    ]);
+    document.getElementById('certMeta').textContent=(cert.count||0)+' certifiée(s) · Vina '+(cert.vina_version||'1.2.7')+' · RDKit '+(cert.rdkit_version||'');
+    document.getElementById('certBody').innerHTML=(cert.molecules||[]).length?(cert.molecules||[]).map(m=>`<tr>
+      <td><span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:${m.lab_certified?'rgba(16,185,129,.18)':'rgba(245,158,11,.18)'};color:${m.lab_certified?'#6ee7b7':'#fcd34d'}">${m.lab_certified?'VÉRIFIÉE VINA':'ANALYSÉE'}</span></td>
+      <td><strong>${esc(m.target_id)}</strong> (${esc(m.pdb_id)})</td>
+      <td style="color:#6ee7b7;font-weight:800">${Number(m.vina_kcal).toFixed(2)}</td>
+      <td>${Number(m.qed).toFixed(3)}</td>
+      <td style="font-size:11px">${m.pains_clean?'PAINS✓':'PAINS✗'} ${m.brenk_clean?'Brenk✓':'Brenk✗'} ${m.veber?'Veber✓':'Veber✗'}</td>
+      <td class="mono">${esc(m.inchikey)}</td>
+      <td><a class="btn sec" style="padding:4px 10px;font-size:11px" href="${esc(m.sdf_url)}" download>Télécharger .SDF</a></td>
+    </tr>`).join(''):'<tr><td colspan="7" style="color:var(--muted)">En attente de certification Vina...</td></tr>';
+    if(false){ const [camps2,disc2,blks2]=await Promise.all([
       fetch('/api/campaigns').then(r=>r.json()),
       fetch('/api/discoveries').then(r=>r.json()),
       fetch('/api/blocks').then(r=>r.json())
-    ]);
+    ]); }
     document.getElementById('campGrid').innerHTML=(camps.campaigns||[]).map(c=>`
       <div class="camp">
         <h3>${esc(c.target_id)} — ${esc(c.name)}</h3>
@@ -1074,6 +1145,21 @@ button.sec{background:#18243e;color:#e6edf8;border:1px solid var(--line)}
     <div class="msg" id="sendMsg"></div>
   </div>
 
+  <div class="card" id="labCard" style="display:none;border-color:rgba(34,211,238,.45)">
+    <h2>4. Portail Campagne Labo Payante (Soumettre sa propre cible PDB en CURA)</h2>
+    <p style="font-size:13px;color:var(--muted);margin-top:0">Un laboratoire soumet sa propre protéine cible (ID PDB ou hash SHA256 confidentiel + clé d'embargo optionnelle) en déposant au moins <strong>100 CURA</strong> : <strong>50 % brûlés</strong> (déflation) + <strong>50 % reversés en bonus</strong> aux mineurs qui trouvent les meilleurs candidats.</p>
+    <div class="grid2">
+      <div><label>Identifiant Campagne (ex: LAB-2026-01)</label><input id="labTid" value="LAB-2026-01"></div>
+      <div><label>Nom de la cible protéique</label><input id="labName" placeholder="Ex: SARS-CoV-2 Mpro / Acinetobacter PBP"></div>
+      <div><label>Maladie / Pathogène</label><input id="labDis" placeholder="Ex: Antibiotique multi-résistant"></div>
+      <div><label>Référence RCSB PDB (ou ID interne)</label><input id="labPdb" placeholder="Ex: 6LU7"></div>
+      <div><label>Dépôt Campagne (min 100 CURA)</label><input id="labDep" type="number" min="100" step="10" value="100"></div>
+      <div><label>Clé publique / Hash PDB confidentiel (optionnel)</label><input id="labEmbargo" placeholder="Hash SHA256 PDB ou clé d'embargo labo"></div>
+    </div>
+    <div class="row"><button onclick="sendLabCampaign()">Signer &amp; Publier la Campagne Labo (CURA)</button></div>
+    <div class="msg" id="labMsg"></div>
+  </div>
+
   <div class="card" id="voteCard" style="display:none">
     <h2>3. Voter pour une Campagne Scientifique (50 % brûlé + 50 % bonus mineurs)</h2>
     <div class="grid2">
@@ -1168,6 +1254,7 @@ async function loadKeyPair(kp){
   document.getElementById('walletBox').style.display='block';
   document.getElementById('sendCard').style.display='block';
   document.getElementById('voteCard').style.display='block';
+  document.getElementById('labCard').style.display='block';
   await refreshBal();
 }
 
@@ -1250,6 +1337,16 @@ async function sendTransfer(){
   const amt=Math.round(Number(document.getElementById('sendAmt').value)*1e8);
   const fee=document.getElementById('sendFee').value;
   await signAndBroadcast({Transfer:{to,amount_mol:amt}},fee,document.getElementById('sendMsg'));
+}
+async function sendLabCampaign(){
+  const target_id=document.getElementById('labTid').value.trim();
+  const name=document.getElementById('labName').value.trim()||'Custom Lab Target';
+  const disease=document.getElementById('labDis').value.trim()||'Research Campaign';
+  const pdb_reference=document.getElementById('labPdb').value.trim()||'CUSTOM-PDB';
+  const embargo=document.getElementById('labEmbargo').value.trim()||(target_id+':'+pdb_reference);
+  const pocket_seed_hex=toHex(blake3(new TextEncoder().encode(embargo)));
+  const deposit_mol=Math.round(Number(document.getElementById('labDep').value)*1e8);
+  await signAndBroadcast({SubmitCampaign:{target_id,name,disease,pdb_reference,pocket_seed_hex,min_affinity_mkcal:-6500,deposit_mol}},0.001,document.getElementById('labMsg'));
 }
 async function sendVote(){
   const target_id=document.getElementById('voteTarget').value;
