@@ -48,7 +48,7 @@ struct Cli {
     #[arg(long, value_enum, default_value_t = PoolModeArg::Solo)]
     pool_mode: PoolModeArg,
     /// Pool operator fee in basis points (100 = 1.0%)
-    #[arg(long, default_value_t = 100)]
+    #[arg(long, default_value_t = 200)]
     pool_fee_bps: u16,
     /// Pool operator fee recipient address (cura1...)
     #[arg(long, default_value = "")]
@@ -99,13 +99,15 @@ async fn main() -> Result<()> {
         PoolModeArg::Solo => PoolMode::Solo,
         PoolModeArg::Pplns => PoolMode::Pplns,
     };
-    let pool = Arc::new(RwLock::new(BuiltinPool::new(
+    let mut pool_inner = BuiltinPool::new(
         mode,
         cli.pool_fee_bps,
         cli.pool_fee_address,
         cli.pool_window,
         cli.share_difficulty,
-    )));
+    );
+    pool_inner.load_from_disk(&cli.datadir);
+    let pool = Arc::new(RwLock::new(pool_inner));
 
     start_p2p(p2p_bind, hub.clone(), chain.clone()).await?;
 
@@ -114,6 +116,7 @@ async fn main() -> Result<()> {
         let hb_hub = hub.clone();
         let hb_chain = chain.clone();
         let hb_pool = pool.clone();
+    let hb_datadir = cli.datadir.clone();
         let node_id = blake3::hash(format!("{}-{}", hb_hub.listen_addr, std::process::id()).as_bytes())
             .to_hex()[..16]
             .to_string();
@@ -157,7 +160,8 @@ async fn main() -> Result<()> {
                     height,
                     ts: now,
                 });
-                tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+                hb_pool.read().await.save_to_disk(&hb_datadir);
+            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
             }
         });
     }

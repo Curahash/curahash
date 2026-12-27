@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use axum::extract::DefaultBodyLimit;
 use axum::{
     extract::{Path as AxumPath, State},
     http::header,
@@ -82,6 +83,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         // Pool Operator & Explorer public REST API
         .route("/api/info", get(api_info))
         .route("/api/network/stats", get(api_network_stats))
+        .route("/api/treasury", get(api_treasury))
         .route("/api/blocks", get(api_blocks))
         .route("/api/campaigns", get(api_campaigns))
         .route("/api/discoveries", get(api_discoveries))
@@ -350,6 +352,12 @@ async fn dispatch_rpc(
                 // SOLO blocks pay 100% directly to the finder and must NEVER inject shares into the PPLNS window.
                 let mut pool = st.pool.write().await;
                 pool.blocks_found += 1;
+                let key = format!("{}.{worker}", block.header.miner_address);
+                if let Some(w) = pool.workers.get_mut(&key) {
+                    if w.best_affinity_mkcal == 0 || cand.affinity_mkcal < w.best_affinity_mkcal {
+                        w.best_affinity_mkcal = cand.affinity_mkcal;
+                    }
+                }
             }
             let hash = block.header.block_hash_hex();
             let height = block.header.height;
@@ -364,6 +372,32 @@ async fn dispatch_rpc(
         }
         other => Err(anyhow::anyhow!("unknown RPC method: {other}")),
     }
+}
+
+async fn api_treasury(State(st): State<Arc<AppState>>) -> Json<serde_json::Value> {
+    let (fee_addr, fee_bps) = {
+        let p = st.pool.read().await;
+        (p.fee_address.clone(), p.fee_bps)
+    };
+    let (bal_mol, testnet) = {
+        let c = st.chain.read().await;
+        let b = c.state.accounts.get(&fee_addr).map(|a| a.balance_mol).unwrap_or(0);
+        (b, c.testnet)
+    };
+    let bal_cura = (bal_mol as f64) / (MOL_PER_CURA as f64);
+    let goal_cura = 50_000.0_f64;
+    let pct = (bal_cura * 100.0 / goal_cura).min(100.0);
+    Json(serde_json::json!({
+        "model": "Option A — 100% Fair-Launch (0% Premine) · 2% Official Pool Fee -> Public Exchange Listing Treasury",
+        "address": fee_addr,
+        "fee_pct": (fee_bps as f64) / 100.0,
+        "balance_mol": bal_mol,
+        "balance_cura": bal_cura,
+        "goal_cura": goal_cura,
+        "progress_pct": pct,
+        "unit": if testnet { "tCURA" } else { "CURA" },
+        "testnet": testnet,
+    }))
 }
 
 async fn api_network_stats(State(st): State<Arc<AppState>>) -> Json<serde_json::Value> {
@@ -1747,7 +1781,14 @@ async function lookupMine(silent){
 function clearLookup(){localStorage.removeItem('curahash_my_addr');document.getElementById('addrLookup').value='';document.getElementById('myDash').style.display='none';}
 async function refreshPool(){
   try{
-    const [info, wks]=await Promise.all([fetch('/api/info').then(r=>r.json()), fetch('/api/pool/workers').then(r=>r.json())]);
+    const [info, wks, tr]=await Promise.all([fetch('/api/info').then(r=>r.json()), fetch('/api/pool/workers').then(r=>r.json()), fetch('/api/treasury').then(r=>r.json()).catch(()=>null)]);
+    if(tr && document.getElementById('trBal')){
+      document.getElementById('trFee').textContent=Number(tr.fee_pct||2).toFixed(1);
+      document.getElementById('trAddr').textContent=tr.address||'—';
+      document.getElementById('trBal').textContent=Number(tr.balance_cura||0).toFixed(4)+' '+(tr.unit||'CURA');
+      document.getElementById('trGoal').textContent='Objectif : '+Number(tr.goal_cura||50000).toLocaleString()+' '+(tr.unit||'CURA')+' ('+Number(tr.progress_pct||0).toFixed(2)+' %)';
+      document.getElementById('treasuryBar').style.width=Math.max(1.5, Number(tr.progress_pct||0))+'%';
+    }
     document.getElementById('errBox').style.display='none';
     const lt=document.getElementById('liveTxt');
     if(lt){lt.textContent='LIVE · '+new Date().toLocaleTimeString();const lb=document.getElementById('liveBadge');lb.classList.add('flash-upd');setTimeout(()=>lb.classList.remove('flash-upd'),450);}
@@ -1770,7 +1811,7 @@ async function refreshPool(){
     document.getElementById('wkBadge').textContent=lastWorkers.length+' actif(s)';
     document.getElementById('wkBody').innerHTML=lastWorkers.length?lastWorkers.map(w=>{
       const ok=w.shares_accepted||0, rj=w.shares_rejected||0;
-      return `<tr><td><span class="sdot sdot-g"></span></td><td class="mono"><strong>${w.worker}</strong> <span class="pill ${(w.mode==='solo')?'pill-a':'pill-b'}">${(w.mode||'pplns').toUpperCase()}</span></td><td class="mono"><a href="javascript:void(0)" onclick="document.getElementById('addrLookup').value='${w.address}';lookupMine()">${shortA(w.address)}</a></td><td><strong>${fmtH(w.reported_hashrate_lps)}</strong></td><td class="mono">${w.current_share_diff}</td><td><span class="pill pill-g">${ok}</span> <span class="pill ${rj?'pill-r':'pill-b'}">${rj}</span></td><td class="mono" style="color:#2dd4bf">${((w.best_affinity_mkcal||0)/1000).toFixed(3)} kcal/mol</td></tr>`;
+      return `<tr><td><span class="sdot sdot-g"></span></td><td class="mono"><strong>${w.worker}</strong> <span class="pill ${(w.mode==='solo')?'pill-a':'pill-b'}">${(w.mode||'pplns').toUpperCase()}</span></td><td class="mono"><a href="javascript:void(0)" onclick="document.getElementById('addrLookup').value='${w.address}';lookupMine()">${shortA(w.address)}</a></td><td><strong>${fmtH(w.reported_hashrate_lps)}</strong></td><td class="mono">${w.current_share_diff}</td><td>${(w.mode==='solo')?'<span class="pill pill-a">Direct Bloc</span>':('<span class="pill pill-g">'+ok+'</span> <span class="pill '+(rj?'pill-r':'pill-b')+'">'+rj+'</span>')}</td><td class="mono" style="color:#2dd4bf">${((w.best_affinity_mkcal||0)/1000).toFixed(3)} kcal/mol</td></tr>`;
     }).join(''):'<tr><td colspan="7" class="muted">Aucun worker connecté.</td></tr>';
     if(document.getElementById('addrLookup').value.trim()) lookupMine(true);
   }catch(e){

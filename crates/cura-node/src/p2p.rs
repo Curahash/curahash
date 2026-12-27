@@ -13,6 +13,8 @@ const MAX_P2P_LINE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_CONNECTED_PEERS: usize = 64;
 const MAX_KNOWN_PEERS: usize = 256;
 const MAX_GETCHAIN_BLOCKS: usize = 500;
+const MAX_BAD_SCORE: u32 = 5;
+const PEER_BAN_SECS: u64 = 600;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{broadcast, RwLock};
 
@@ -70,6 +72,7 @@ pub struct P2pHub {
     pub known_peers: RwLock<BTreeSet<String>>,
     pub connected_peers: RwLock<BTreeSet<String>>,
     pub network_nodes: RwLock<BTreeMap<String, NodeStatEntry>>,
+    pub banned_peers: RwLock<BTreeMap<String, u64>>,
     pub gossip_tx: broadcast::Sender<P2pMsg>,
 }
 
@@ -87,6 +90,7 @@ impl P2pHub {
             known_peers: RwLock::new(set),
             connected_peers: RwLock::new(BTreeSet::new()),
             network_nodes: RwLock::new(BTreeMap::new()),
+            banned_peers: RwLock::new(BTreeMap::new()),
             gossip_tx,
         })
     }
@@ -106,6 +110,25 @@ impl P2pHub {
     }
 
     /// Record a node telemetry heartbeat; returns true if newer (should be re-gossiped).
+    pub async fn is_banned(&self, peer_ip: &str) -> bool {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let map = self.banned_peers.read().await;
+        map.get(peer_ip).map(|&until| until > now).unwrap_or(false)
+    }
+
+    pub async fn ban_peer(&self, peer_ip: &str) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let mut map = self.banned_peers.write().await;
+        map.retain(|_, until| *until > now);
+        map.insert(peer_ip.to_string(), now + PEER_BAN_SECS);
+    }
+
     pub async fn record_node_stats(&self, entry: NodeStatEntry) -> bool {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -243,9 +266,15 @@ async fn handle_peer(
     hub: Arc<P2pHub>,
     chain: Arc<RwLock<Chain>>,
 ) -> anyhow::Result<()> {
+    let peer_ip = peer_id.split(':').next().unwrap_or(&peer_id).to_string();
+    if hub.is_banned(&peer_ip).await {
+        tracing::warn!("Dropping banned peer {peer_id}");
+        return Ok(());
+    }
     if hub.connected_peers.read().await.len() >= MAX_CONNECTED_PEERS {
         return Ok(());
     }
+    let mut bad_score: u32 = 0;
     hub.connected_peers.write().await.insert(peer_id.clone());
     let (read_half, mut write_half) = stream.into_split();
     let mut reader = BufReader::new(read_half);
@@ -283,7 +312,7 @@ async fn handle_peer(
                             hub.known_peers.write().await.insert(listen_addr);
                         }
                         if height > my_height {
-                            let _ = send_msg(&mut write_half, &P2pMsg::GetChain { from_height: 0 }).await;
+                            let _ = send_msg(&mut write_half, &P2pMsg::GetChain { from_height: my_height + 1 }).await;
                         }
                     }
                     P2pMsg::GetPeers => {
@@ -315,11 +344,62 @@ async fn handle_peer(
                         let _ = send_msg(&mut write_half, &P2pMsg::ChainBlocks { blocks }).await;
                     }
                     P2pMsg::ChainBlocks { blocks } => {
-                        let mut c = chain.write().await;
-                        match c.try_reorg(blocks) {
-                            Ok(true) => tracing::info!("Synced heavier chain from {peer_id}, new height {}", c.height()),
-                            Ok(false) => {}
-                            Err(e) => tracing::warn!("Rejected chain from {peer_id}: {e}"),
+                        let batch_len = blocks.len();
+                        if batch_len == 0 {
+                            continue;
+                        }
+                        let mut need_next_from: Option<u64> = None;
+                        let mut need_full_reorg = false;
+                        {
+                            let mut c = chain.write().await;
+                            let first_h = blocks[0].header.height;
+                            if first_h == c.height() + 1 {
+                                let mut appended = 0usize;
+                                for b in &blocks {
+                                    if b.header.height == c.height() + 1 {
+                                        match c.accept_block(b.clone()) {
+                                            Ok(_) => appended += 1,
+                                            Err(e) => {
+                                                tracing::warn!("Paginated block #{} from {peer_id} failed: {e}", b.header.height);
+                                                need_full_reorg = true;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                                if appended > 0 {
+                                    tracing::info!("Paginated sync +{appended} blocks from {peer_id}, height={}", c.height());
+                                    if batch_len >= MAX_GETCHAIN_BLOCKS {
+                                        need_next_from = Some(c.height() + 1);
+                                    }
+                                }
+                            } else if first_h == 0 {
+                                match c.try_reorg(blocks) {
+                                    Ok(true) => {
+                                        tracing::info!("Synced heavier chain from {peer_id}, new height {}", c.height());
+                                        if batch_len >= MAX_GETCHAIN_BLOCKS {
+                                            need_next_from = Some(c.height() + 1);
+                                        }
+                                    }
+                                    Ok(false) => {}
+                                    Err(e) => {
+                                        tracing::warn!("Rejected chain from {peer_id}: {e}");
+                                        bad_score += 2;
+                                    }
+                                }
+                            } else if first_h > c.height() + 1 {
+                                need_next_from = Some(c.height() + 1);
+                            }
+                        }
+                        if bad_score >= MAX_BAD_SCORE {
+                            tracing::warn!("Banning misbehaving peer {peer_id} for {PEER_BAN_SECS}s");
+                            hub.ban_peer(&peer_ip).await;
+                            break;
+                        }
+                        if need_full_reorg {
+                            let _ = send_msg(&mut write_half, &P2pMsg::GetChain { from_height: 0 }).await;
+                        } else if let Some(next_h) = need_next_from {
+                            let _ = send_msg(&mut write_half, &P2pMsg::GetChain { from_height: next_h }).await;
                         }
                     }
                     P2pMsg::NewBlock { block } => {
@@ -330,8 +410,9 @@ async fn handle_peer(
                                 hub.broadcast(P2pMsg::NewBlock { block });
                             }
                         } else if block.header.height > c.height() + 1 {
+                            let next_h = c.height() + 1;
                             drop(c);
-                            let _ = send_msg(&mut write_half, &P2pMsg::GetChain { from_height: 0 }).await;
+                            let _ = send_msg(&mut write_half, &P2pMsg::GetChain { from_height: next_h }).await;
                         }
                     }
                     P2pMsg::NewTx { tx } => {

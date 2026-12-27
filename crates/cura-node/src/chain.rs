@@ -16,6 +16,7 @@ use crate::storage::Storage;
 pub const MIN_DIFFICULTY_MAINNET: u64 = 2048;
 pub const MIN_DIFFICULTY_TESTNET: u64 = 64;
 pub const MAX_MEMPOOL_TXS: usize = 5000;
+pub const MAX_REORG_DEPTH: u64 = 100;
 
 pub struct Chain {
     pub blocks: Vec<Block>,
@@ -239,6 +240,22 @@ impl Chain {
         }
         if candidate_blocks[0].header.block_hash() != self.blocks[0].header.block_hash() {
             return Err(anyhow!("genesis mismatch: different network"));
+        }
+        // Anti-long-range-51% protection: compute common ancestor and reject reorgs deeper than MAX_REORG_DEPTH
+        let mut common_height: u64 = 0;
+        let max_cmp = self.blocks.len().min(candidate_blocks.len());
+        for i in 0..max_cmp {
+            if self.blocks[i].header.block_hash() == candidate_blocks[i].header.block_hash() {
+                common_height = self.blocks[i].header.height;
+            } else {
+                break;
+            }
+        }
+        let reorg_depth = self.height().saturating_sub(common_height);
+        if self.height() > MAX_REORG_DEPTH && reorg_depth > MAX_REORG_DEPTH {
+            return Err(anyhow!(
+                "reorg rejected: depth {reorg_depth} exceeds MAX_REORG_DEPTH ({MAX_REORG_DEPTH})"
+            ));
         }
         let mut state = ChainState::new_genesis();
         state.chain_id = if self.testnet { TESTNET_CHAIN_ID } else { MAINNET_CHAIN_ID };

@@ -65,6 +65,15 @@ pub struct PoolStats {
     pub est_pool_hashrate_lps: f64,
 }
 
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PoolSnapshot {
+    pub total_shares_accepted: u64,
+    pub blocks_found: u64,
+    pub workers: BTreeMap<String, WorkerStats>,
+    pub window: VecDeque<ShareRecord>,
+}
+
 pub struct BuiltinPool {
     pub mode: PoolMode,
     pub fee_bps: u16,
@@ -386,6 +395,34 @@ impl BuiltinPool {
                 amount_mol: weight,
             })
             .collect()
+    }
+
+    pub fn save_to_disk(&self, datadir: &std::path::Path) {
+        let snap = PoolSnapshot {
+            total_shares_accepted: self.total_shares_accepted,
+            blocks_found: self.blocks_found,
+            workers: self.workers.clone(),
+            window: self.shares.clone(),
+        };
+        if let Ok(json) = serde_json::to_string(&snap) {
+            let tmp = datadir.join("pool_state.json.tmp");
+            let dst = datadir.join("pool_state.json");
+            if std::fs::write(&tmp, json).is_ok() {
+                let _ = std::fs::rename(&tmp, &dst);
+            }
+        }
+    }
+
+    pub fn load_from_disk(&mut self, datadir: &std::path::Path) {
+        let dst = datadir.join("pool_state.json");
+        if let Ok(raw) = std::fs::read_to_string(&dst) {
+            if let Ok(snap) = serde_json::from_str::<PoolSnapshot>(&raw) {
+                self.total_shares_accepted = snap.total_shares_accepted;
+                self.blocks_found = snap.blocks_found;
+                self.workers = snap.workers;
+                self.shares = snap.window;
+            }
+        }
     }
 
     pub fn stats(&self) -> PoolStats {
