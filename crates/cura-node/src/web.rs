@@ -212,6 +212,7 @@ async fn dispatch_rpc(
                 .as_str()
                 .ok_or_else(|| anyhow::anyhow!("missing address"))?;
             let worker = params["worker"].as_str().unwrap_or("default");
+            let reported_lps = params["hashrate_lps"].as_f64().unwrap_or(0.0);
             let mut block: Block = serde_json::from_value(params["block"].clone())?;
 
             let share_diff = st.pool.read().await.share_difficulty;
@@ -241,7 +242,7 @@ async fn dispatch_rpc(
             st.pool
                 .write()
                 .await
-                .record_share(address, worker, share_diff, cand.affinity_mkcal);
+                .record_share(address, worker, share_diff, cand.affinity_mkcal, reported_lps);
 
             let mut block_accepted = false;
             if is_valid_block {
@@ -266,6 +267,7 @@ async fn dispatch_rpc(
         "submitblock" => {
             let block: Block = serde_json::from_value(params["block"].clone())?;
             let worker = params["worker"].as_str().unwrap_or("solo");
+            let reported_lps = params["hashrate_lps"].as_f64().unwrap_or(0.0);
             let cand = {
                 let mut c = st.chain.write().await;
                 c.accept_block(block.clone())?
@@ -278,6 +280,7 @@ async fn dispatch_rpc(
                     worker,
                     block.header.difficulty,
                     cand.affinity_mkcal,
+                    reported_lps,
                 );
             }
             let hash = block.header.block_hash_hex();
@@ -508,7 +511,15 @@ const SITE_HTML: &str = r#"<!DOCTYPE html>
   </div>
 
   <div class="card">
-    <h2>Campagnes Scientifiques Actives (Cibles Protéiques)</h2>
+    <h2>Mineurs &amp; Hashrate Live (Pool Intégrée)</h2>
+    <table>
+      <thead><tr><th>Worker</th><th>Adresse</th><th>Hashrate Live</th><th>Shares (OK / Rej)</th><th>Meilleure Affinité</th></tr></thead>
+      <tbody id="tbWorkers"><tr><td colspan="5">Aucun worker actif...</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Campagnes Scientifiques Actives (Vraies Poches RCSB PDB)</h2>
     <table>
       <thead><tr><th>ID</th><th>Protéine Cible</th><th>Maladie</th><th>PDB</th><th>Bonus Pool</th><th>Meilleure Affinité</th><th>Candidats</th></tr></thead>
       <tbody id="tbCampaigns"><tr><td colspan="7">Chargement…</td></tr></tbody>
@@ -518,7 +529,7 @@ const SITE_HTML: &str = r#"<!DOCTYPE html>
   <div class="card">
     <h2>Meilleures Molécules Découvertes (Open-Source) <a class="btn" href="/api/discoveries.csv">Télécharger CSV</a></h2>
     <table>
-      <thead><tr><th>Cible</th><th>Formule</th><th>Affinité (kcal/mol)</th><th>Masse (Da)</th><th>Atomes</th><th>Lipinski</th><th>Nonce</th></tr></thead>
+      <thead><tr><th>Cible</th><th>Scaffold | SMILES Valide</th><th>Affinité (kcal/mol)</th><th>Masse (Da)</th><th>Atomes</th><th>Lipinski</th><th>Nonce</th></tr></thead>
       <tbody id="tbDisc"><tr><td colspan="7">En attente des premiers blocs…</td></tr></tbody>
     </table>
   </div>
@@ -534,12 +545,14 @@ const SITE_HTML: &str = r#"<!DOCTYPE html>
 <script>
 async function refresh() {
   try {
-    const [info, blocks, camps, disc] = await Promise.all([
+    const [info, blocks, camps, disc, wk] = await Promise.all([
       fetch('/api/info').then(r=>r.json()),
       fetch('/api/blocks').then(r=>r.json()),
       fetch('/api/campaigns').then(r=>r.json()),
       fetch('/api/discoveries').then(r=>r.json()),
+      fetch('/api/pool/workers').then(r=>r.json()),
     ]);
+    const fmtHr = (v) => v >= 1e6 ? (v/1e6).toFixed(2)+' M lig/s' : (v >= 1e3 ? (v/1e3).toFixed(1)+' k lig/s' : v.toFixed(0)+' lig/s');
     document.getElementById('netBadge').textContent = (info.testnet ? 'TESTNET' : 'MAINNET') + ' · MolHash-V1';
     document.getElementById('poolBadge').textContent = 'Pool: ' + (info.pool?.mode || 'solo').toUpperCase();
     document.getElementById('stHeight').textContent = '#' + info.height;
@@ -547,11 +560,14 @@ async function refresh() {
     document.getElementById('stDiff').textContent = info.difficulty;
     document.getElementById('stReward').textContent = 'Récompense : ' + info.block_reward;
     document.getElementById('stPoolMode').textContent = (info.pool?.mode || 'solo').toUpperCase() + ' (' + ((info.pool?.fee_bps||0)/100).toFixed(1) + '%)';
-    document.getElementById('stWorkers').textContent = 'Workers actifs : ' + (info.pool?.active_workers ?? 0) + ' · Blocs: ' + (info.pool?.blocks_found ?? 0);
+    document.getElementById('stWorkers').textContent = 'Hashrate: ' + fmtHr(info.pool?.est_pool_hashrate_lps || 0) + ' · Workers: ' + (info.pool?.active_workers ?? 0);
     const minted = (info.total_minted_mol / 1e8).toFixed(2);
     const burned = (info.total_burned_mol / 1e8).toFixed(2);
     document.getElementById('stSupply').textContent = minted + ' / ' + burned;
     document.getElementById('stDisc').textContent = 'Molécules publiées : ' + info.discoveries_count;
+
+    const ws = wk.workers || [];
+    document.getElementById('tbWorkers').innerHTML = ws.length ? ws.map(w => `<tr><td><strong>${w.worker}</strong></td><td class="mono">${w.address.slice(0,24)}...</td><td style="color:var(--accent);font-weight:700;">${fmtHr(w.est_hashrate_lps || 0)}</td><td>${w.shares_accepted} / ${w.shares_rejected}</td><td style="color:var(--green);font-weight:700;">${(w.best_affinity_mkcal/1000).toFixed(3)} kcal/mol</td></tr>`).join('') : '<tr><td colspan="5">Aucun worker actif...</td></tr>';
 
     document.getElementById('tbCampaigns').innerHTML = (camps.campaigns || []).map(c => `
       <tr>

@@ -356,6 +356,7 @@ async fn main() -> Result<()> {
                     serde_json::json!({
                         "address": cli.address,
                         "worker": cli.worker,
+                        "hashrate_lps": rate,
                         "block": block,
                     }),
                 )
@@ -388,6 +389,7 @@ async fn main() -> Result<()> {
                     "submitblock",
                     serde_json::json!({
                         "worker": cli.worker,
+                        "hashrate_lps": rate,
                         "block": block,
                     }),
                 )

@@ -79,7 +79,7 @@ impl BuiltinPool {
         }
     }
 
-    pub fn record_share(&mut self, address: &str, worker: &str, diff: u64, affinity_mkcal: i32) {
+    pub fn record_share(&mut self, address: &str, worker: &str, diff: u64, affinity_mkcal: i32, reported_lps: f64) {
         let now = now_secs();
         let key = format!("{address}.{worker}");
         let entry = self.workers.entry(key).or_insert_with(|| WorkerStats {
@@ -96,6 +96,7 @@ impl BuiltinPool {
             entry.best_affinity_mkcal = affinity_mkcal;
         }
         entry.last_seen = now;
+        if reported_lps > 0.0 { entry.est_hashrate_lps = reported_lps; }
 
         self.shares.push_back(ShareRecord {
             address: address.to_string(),
@@ -136,7 +137,7 @@ impl BuiltinPool {
         }
         for (k, w) in self.workers.iter_mut() {
             let work = by_worker.get(k).copied().unwrap_or(0);
-            w.est_hashrate_lps = (work as f64) / 300.0;
+            if w.est_hashrate_lps <= 0.0 { w.est_hashrate_lps = (work as f64) / 300.0; }
         }
     }
 
