@@ -1463,9 +1463,10 @@ footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--border);color
       <li style="margin-bottom:6px"><strong style="color:var(--text)">Crée ton adresse :</strong> ouvre le <a href="/wallet">Web Wallet</a> (enregistré automatiquement dans ton navigateur) et copie ton adresse <code>cura1...</code>.</li>
       <li style="margin-bottom:8px"><strong style="color:var(--text)">Télécharge le mineur (1 clic) :</strong>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
-          <a class="btn btn-primary btn-sm" href="/downloads/curahash-linux-x86_64.tar.gz">Télécharger Linux (.tar.gz)</a>
-          <a class="btn btn-sec btn-sm" href="/downloads/SHA256SUMS.txt">Empreinte SHA256</a>
-          <span class="pill pill-b" style="align-self:center">Windows .exe : build auto GitHub Actions dès publication du repo</span>
+          <a class="btn btn-primary btn-sm" href="https://github.com/Curahash/curahash/releases/download/v0.9.1/curahash-windows-x86_64.zip" target="_blank" rel="noopener">Télécharger Windows (.exe .zip)</a>
+          <a class="btn btn-primary btn-sm" href="https://github.com/Curahash/curahash/releases/download/v0.9.1/curahash-linux-x86_64.tar.gz" target="_blank" rel="noopener">Télécharger Linux (.tar.gz)</a>
+          <a class="btn btn-sec btn-sm" href="https://github.com/Curahash/curahash/releases/download/v0.9.1/SHA256SUMS.txt" target="_blank" rel="noopener">Empreinte SHA256</a>
+          <a class="btn btn-sec btn-sm" href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Code Open-Source GitHub</a>
         </div>
       </li>
       <li><strong style="color:var(--text)">Copie et lance la commande :</strong></li>
