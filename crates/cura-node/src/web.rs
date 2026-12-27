@@ -3127,17 +3127,17 @@ input, textarea, select {
 input::placeholder, textarea::placeholder { color: var(--muted-2); }
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--cyan) !important; box-shadow: none; }
 input[type=file] { padding: 7px; cursor: pointer; }
-button, .btn {
+.wrap button, .wrap .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   padding: 8px 15px; border-radius: var(--radius-sm); font-weight: 700; font-size: 13px;
   cursor: pointer; border: 1px solid var(--cyan); background: var(--cyan); color: #04101D;
   transition: background .15s, border-color .15s; text-decoration: none;
 }
-button:hover, .btn:hover { background: #67E8F9; border-color: #67E8F9; color: #04101D; filter: none; transform: none; text-decoration: none; }
-button.sec, .btn-sec { background: var(--surface-2) !important; color: var(--text) !important; border: 1px solid var(--border) !important; font-weight: 600; }
-button.sec:hover, .btn-sec:hover { border-color: var(--border-hi) !important; background: #1C2E4A !important; }
-button.danger { background: rgba(239,68,68,.14) !important; color: #FCA5A5 !important; border: 1px solid rgba(239,68,68,.38) !important; font-weight: 600; }
-button.danger:hover { background: rgba(239,68,68,.24) !important; }
+.wrap button:hover, .wrap .btn:hover { background: #67E8F9; border-color: #67E8F9; color: #04101D; filter: none; transform: none; text-decoration: none; }
+.wrap button.sec, .wrap .btn-sec { background: var(--surface-2) !important; color: var(--text) !important; border: 1px solid var(--border) !important; font-weight: 600; }
+.wrap button.sec:hover, .wrap .btn-sec:hover { border-color: var(--border-hi) !important; background: #1C2E4A !important; }
+.wrap button.danger { background: rgba(239,68,68,.14) !important; color: #FCA5A5 !important; border: 1px solid rgba(239,68,68,.38) !important; font-weight: 600; }
+.wrap button.danger:hover { background: rgba(239,68,68,.24) !important; }
 .btn-sm { padding: 5px 10px; font-size: 12px; }
 .tabs { display: inline-flex; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 3px; gap: 2px; margin: 10px 0; flex-wrap: wrap; }
 .tab { background: transparent; border: 0; color: var(--muted); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 12.5px; }
@@ -3164,17 +3164,28 @@ details { margin-top: 12px; background: var(--bg-2); border: 1px solid var(--bor
 summary { cursor: pointer; font-weight: 600; font-size: 13px; color: var(--cyan); }
 footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 </style></head><body>
-<nav class="nav">
-  <div class="brand"><span class="dot"></span>CuraHash <span style="color:var(--accent)">WEB WALLET</span></div>
-  <div class="links">
-    <a href="/">Projet</a>
-    <a href="/pool">Pool</a>
-    <a href="/blocks">Blocs</a>
-    <a href="/explorer">Explorer</a>
-    <a href="/science">Science &amp; Labos</a>
-    <a href="/wallet" class="cta active">Web Wallet</a>
-  </div>
-</nav>
+<header class="ch-header">
+  <nav class="ch-nav">
+    <a class="ch-brand" href="/">
+      <img src="/logo.svg" alt="CuraHash">
+      <span>CuraHash</span>
+      <span class="ch-tag">Testnet</span>
+    </a>
+    <div class="ch-links">
+      <a href="/" class="">Accueil</a>
+      <a href="/pool" class="">Minage</a>
+      <a href="/blocks" class="">Blocs</a>
+      <a href="/explorer" class="">Explorateur</a>
+      <a href="/science" class="">Science</a>
+      <a href="/wallet" class="active">Wallet</a>
+      <a href="https://github.com/Curahash/curahash#readme" target="_blank" rel="noopener">Docs</a>
+    </div>
+    <div class="ch-nav-right">
+      <span class="ch-net-pill" id="chNetPill" title="État du réseau CuraHash"><span class="ch-dot"></span><span id="chNetHeight">En ligne</span></span>
+      <a class="ch-btn ch-btn-primary ch-btn-sm" href="/pool">Commencer à miner</a>
+    </div>
+  </nav>
+</header>
 <div class="wrap">
   <div class="warn"><strong>100 % Non-Custodial (côté navigateur) :</strong> ta clé privée Ed25519 est générée et signée localement via WebCrypto + BLAKE3 + Bech32m. <strong>Aucune clé privée ne quitte jamais ton navigateur.</strong> Sauvegarde ton fichier keystore chiffré avant de fermer l'onglet.</div>
 
