@@ -321,6 +321,7 @@ async fn main() -> Result<()> {
         let poll_node = cli.node.clone();
         let poll_addr = cli.address.clone();
         let poll_worker = cli.worker.clone();
+        let poll_mode = if cli.solo { "solo" } else { "pplns" };
         let poll_job = Arc::clone(&current_job);
         let refresh_notify = Arc::new(tokio::sync::Notify::new());
         let poll_notify = Arc::clone(&refresh_notify);
@@ -330,7 +331,7 @@ async fn main() -> Result<()> {
                     &poll_client,
                     &poll_node,
                     "getwork",
-                    serde_json::json!({ "address": poll_addr, "worker": poll_worker }),
+                    serde_json::json!({ "address": poll_addr, "worker": poll_worker, "mode": poll_mode }),
                 )
                 .await
                 {
@@ -480,7 +481,7 @@ async fn main() -> Result<()> {
             &client,
             &cli.node,
             "getwork",
-            serde_json::json!({ "address": cli.address, "worker": cli.worker }),
+            serde_json::json!({ "address": cli.address, "worker": cli.worker, "mode": if cli.solo { "solo" } else { "pplns" } }),
         )
         .await
         {
