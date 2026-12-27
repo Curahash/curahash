@@ -58,6 +58,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/", get(index_html))
         .route("/pool", get(pool_page))
+        .route("/miner", get(miner_page))
         .route("/blocks", get(blocks_page))
         .route("/i18n.js", get(i18n_js))
         .route("/explorer", get(explorer_page))
@@ -793,6 +794,170 @@ async fn i18n_js() -> impl IntoResponse {
 }
 
 async fn blocks_page() -> impl IntoResponse { axum::response::Html(BLOCKS_HTML) }
+async fn miner_page() -> impl IntoResponse {
+    axum::response::Html(MINER_HTML)
+}
+
+const MINER_HTML: &str = r#"<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CuraHash — Mon Tableau de Bord Mineur</title>
+<style>
+:root{--bg:#060b16;--card:#0d1628;--border:#1e2f4d;--text:#e6edf7;--muted:#8fa3c0;--teal:#2dd4bf;--blue:#38bdf8;--green:#34d399;--amber:#fbbf24;--red:#f87171}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#0f1f3d 0%,#060b16 60%);color:var(--text);font-family:Inter,system-ui,-apple-system,sans-serif;line-height:1.5;min-height:100vh}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+header{position:sticky;top:0;z-index:20;background:rgba(6,11,22,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+nav{max-width:1280px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;color:#fff;text-decoration:none}
+.brand small{font-weight:600;color:var(--teal);font-size:12px;border:1px solid rgba(45,212,191,.35);padding:2px 7px;border-radius:999px}
+.links{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.links a{color:var(--muted);font-weight:600;font-size:14px;padding:6px 10px;border-radius:8px}
+.links a:hover,.links a.active{color:#fff;background:rgba(56,189,248,.12);text-decoration:none}
+.wrap{max-width:1280px;margin:0 auto;padding:24px 20px 60px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px;margin-bottom:18px;box-shadow:0 10px 28px rgba(0,0,0,.3)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:18px}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px 18px}
+.kpi .lbl{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
+.kpi .val{font-size:26px;font-weight:800;color:#fff;margin-top:6px}
+.kpi .sub{font-size:12px;color:var(--muted);margin-top:4px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:18px}
+.input-row{display:flex;gap:10px;flex-wrap:wrap}
+input[type=text]{flex:1;min-width:260px;background:#081120;border:1px solid var(--border);color:#fff;padding:11px 14px;border-radius:10px;font-size:14px;font-family:ui-monospace,monospace}
+.btn{cursor:pointer;border:none;border-radius:10px;padding:10px 16px;font-weight:700;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.btn-primary{background:linear-gradient(135deg,#0ea5e9,#14b8a6);color:#04111d}
+.btn-sec{background:#12213b;color:#e6edf7;border:1px solid var(--border)}
+.btn-sm{padding:6px 11px;font-size:12px}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700}
+.pill-g{background:rgba(52,211,153,.14);color:#34d399;border:1px solid rgba(52,211,153,.35)}
+.pill-b{background:rgba(56,189,248,.14);color:#38bdf8;border:1px solid rgba(56,189,248,.35)}
+.pill-a{background:rgba(251,191,36,.15);color:#fbbf24;border:1px solid rgba(251,191,36,.35)}
+.pill-r{background:rgba(248,113,113,.15);color:#f87171;border:1px solid rgba(248,113,113,.35)}
+.sdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.sdot-g{background:#34d399;box-shadow:0 0 8px #34d399}
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:10px 10px;border-bottom:1px solid rgba(30,47,77,.65);text-align:left}
+th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+.muted{color:var(--muted)}.small{font-size:13px}
+</style>
+</head>
+<body>
+<header><nav>
+  <a class="brand" href="/"><img src="/logo.svg" alt="CuraHash" width="38" height="38" style="border-radius:10px;box-shadow:0 0 16px rgba(45,212,191,.45)">CuraHash <small>Miner</small></a>
+  <div class="links">
+    <a href="/">Accueil</a>
+    <a class="active" href="/pool">Pool</a>
+    <a href="/blocks">Blocs</a>
+    <a href="/explorer">Explorer</a>
+    <a href="/science">Science &amp; Labos</a>
+    <a href="/wallet">Web Wallet</a>
+    <button type="button" id="langBtn" class="btn btn-sec btn-sm" style="margin-left:6px;padding:5px 10px">EN</button>
+  </div>
+</nav></header>
+<div class="wrap">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px">
+    <div>
+      <a class="btn btn-sec btn-sm" href="/pool">← Retour à la Pool</a>
+      <h1 style="margin:10px 0 2px;font-size:24px">Mon Tableau de Bord Mineur</h1>
+      <div class="mono muted small" id="mAddrDisplay">Aucune adresse sélectionnée</div>
+    </div>
+    <div class="muted small" id="mLive">LIVE · actualisation…</div>
+  </div>
+
+  <section class="card" style="padding:14px 18px">
+    <div class="input-row">
+      <input type="text" id="mAddrInput" placeholder="Colle ton adresse cura1..." onkeydown="if(event.key==='Enter')goAddr()">
+      <button class="btn btn-primary" type="button" onclick="goAddr()">Afficher</button>
+    </div>
+  </section>
+
+  <section class="kpis">
+    <div class="kpi"><div class="lbl">Mon Solde Confirmé</div><div class="val" id="myBal" style="color:#34d399">—</div><div class="sub" id="myAir">Part Testnet</div></div>
+    <div class="kpi"><div class="lbl">Mon Hashrate</div><div class="val" id="myHash" style="color:#38bdf8">—</div><div class="sub" id="myWkCnt">Workers actifs</div></div>
+    <div class="kpi"><div class="lbl" id="myModeLbl">Ma Part PPLNS</div><div class="val" id="mySharePct">—</div><div class="sub" id="myEstBlk">Estimation / bloc</div></div>
+    <div class="kpi"><div class="lbl" id="mySharesLbl">Mes Shares (Valides / Rejets)</div><div class="val" id="myShares">—</div><div class="sub" id="myBestAff">Meilleure affinité</div></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2 style="margin:0 0 12px;font-size:17px">Mes Workers</h2>
+      <div class="tbl-wrap"><table><thead><tr><th>Worker</th><th>Hashrate</th><th>Diff Share</th><th>Shares</th><th>Affinité</th><th>Statut</th></tr></thead><tbody id="myWkBody"><tr><td colspan="6" class="muted">Chargement…</td></tr></tbody></table></div>
+    </section>
+    <section class="card">
+      <h2 style="margin:0 0 12px;font-size:17px">Mes Paiements Récents</h2>
+      <div class="tbl-wrap"><table><thead><tr><th>Bloc</th><th>Type</th><th>Montant</th></tr></thead><tbody id="myPayBody"><tr><td colspan="3" class="muted">Chargement…</td></tr></tbody></table></div>
+    </section>
+  </div>
+</div>
+<script>
+function escH(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function fmtH(v){v=Number(v||0);if(v>=1e9)return (v/1e9).toFixed(2)+' G mol/s';if(v>=1e6)return (v/1e6).toFixed(2)+' M mol/s';if(v>=1e3)return (v/1e3).toFixed(1)+' k mol/s';return v.toFixed(0)+' mol/s';}
+function goAddr(){
+  const a=document.getElementById('mAddrInput').value.trim();
+  if(!a) return;
+  localStorage.setItem('curahash_my_addr', a);
+  history.replaceState(null,'','/miner?addr='+encodeURIComponent(a));
+  loadMiner();
+}
+async function loadMiner(){
+  const a=(new URLSearchParams(location.search).get('addr')||document.getElementById('mAddrInput').value||localStorage.getItem('curahash_my_addr')||'').trim();
+  if(!a){document.getElementById('mAddrDisplay').textContent='Entre une adresse cura1... ci-dessus';return;}
+  document.getElementById('mAddrInput').value=a;
+  document.getElementById('mAddrDisplay').textContent=a;
+  try{
+    const [bal, txs, info, wks] = await Promise.all([
+      fetch('/api/account/'+encodeURIComponent(a)).then(r=>r.json()),
+      fetch('/api/address/'+encodeURIComponent(a)+'/txs?limit=25').then(r=>r.json()).catch(()=>({transactions:[]})),
+      fetch('/api/info').then(r=>r.json()),
+      fetch('/api/pool/workers').then(r=>r.json())
+    ]);
+    const nowSec=Date.now()/1000;
+    const allW=(wks.workers||[]).filter(w=>(nowSec-(w.last_seen||0))<180);
+    const mine=allW.filter(w=>w.address===a);
+    const mh=mine.reduce((s,w)=>s+(w.reported_hashrate_lps||0),0);
+    const mok=mine.reduce((s,w)=>s+(w.shares_accepted||0),0);
+    const mrj=mine.reduce((s,w)=>s+(w.shares_rejected||0),0);
+    const bestA=mine.reduce((m,w)=>Math.min(m, Number(w.best_affinity_mkcal||0)), 0);
+    const soloOnly=mine.length>0 && mine.every(w=>w.mode==='solo');
+    const totH=allW.reduce((s,w)=>s+(w.reported_hashrate_lps||0),0);
+    const sharePct=totH>0?(mh*100/totH):0;
+    const bVal=Number(bal.balance_cura||0);
+    const totalMinted=Number(info.total_minted_mol||0)/1e8;
+    const tnPct=totalMinted>0?(bVal*100/totalMinted):0;
+    document.getElementById('myBal').textContent=bVal.toFixed(4)+' tCURA';
+    document.getElementById('myAir').textContent='Part Testnet : '+tnPct.toFixed(2)+' % · 1 % Mainnet au prorata';
+    document.getElementById('myHash').textContent=fmtH(mh);
+    document.getElementById('myWkCnt').textContent=mine.length+' worker(s) actif(s)';
+    if(soloOnly){
+      document.getElementById('myModeLbl').textContent='Mode SOLO Direct';
+      document.getElementById('mySharePct').textContent='100 % / bloc';
+      document.getElementById('myEstBlk').textContent='~10.000 tCURA par bloc trouvé';
+      document.getElementById('mySharesLbl').textContent='Mode de Soumission';
+      document.getElementById('myShares').textContent='SOLO Direct';
+    }else{
+      document.getElementById('myModeLbl').textContent='Ma Part PPLNS';
+      document.getElementById('mySharePct').textContent=sharePct.toFixed(2)+' %';
+      document.getElementById('myEstBlk').textContent='~'+(9.8*sharePct/100).toFixed(4)+' tCURA / bloc';
+      document.getElementById('mySharesLbl').textContent='Mes Shares (Valides / Rejets)';
+      document.getElementById('myShares').textContent=mok+' / '+mrj;
+    }
+    document.getElementById('myBestAff').textContent='Meilleure affinité : '+(bestA/1000).toFixed(3)+' kcal/mol';
+    document.getElementById('myWkBody').innerHTML=mine.length?mine.map(w=>`<tr><td class="mono"><strong>${escH(w.worker)}</strong> <span class="pill ${(w.mode==='solo')?'pill-a':'pill-b'}">${(w.mode||'pplns').toUpperCase()}</span></td><td><strong>${fmtH(w.reported_hashrate_lps)}</strong></td><td class="mono">${(w.mode==='solo')?'Réseau (SOLO)':w.current_share_diff}</td><td>${(w.mode==='solo')?'<span class="pill pill-a">Direct Bloc</span>':('<span class="pill pill-g">'+w.shares_accepted+'</span> <span class="pill '+(w.shares_rejected?'pill-r':'pill-b')+'">'+w.shares_rejected+'</span>')}</td><td class="mono" style="color:#2dd4bf">${((w.best_affinity_mkcal||0)/1000).toFixed(3)} kcal/mol</td><td><span class="sdot sdot-g"></span> Actif</td></tr>`).join(''):'<tr><td colspan="6" class="muted">Aucun worker actif sur cette adresse.</td></tr>';
+    const plist=(txs.transactions||txs.txs||txs.items||[]).slice(0,25);
+    document.getElementById('myPayBody').innerHTML=plist.length?plist.map(t=>`<tr><td class="mono">#${t.block_height||t.height||'—'}</td><td><span class="pill pill-g">${escH(t.type||t.kind||'Coinbase')}</span></td><td class="mono" style="color:#34d399">+${Number(t.amount_cura||0).toFixed(4)} tCURA</td></tr>`).join(''):'<tr><td colspan="3" class="muted">Paiements affichés dès le prochain bloc.</td></tr>';
+    document.getElementById('mLive').textContent='LIVE · '+new Date().toLocaleTimeString();
+  }catch(e){console.error(e);}
+}
+loadMiner(); setInterval(loadMiner, 5000);
+</script>
+<script src="/i18n.js"></script>
+</body>
+</html>
+"#;
+
 async fn pool_page() -> impl IntoResponse {
     html_with_csp(POOL_HTML)
 }
@@ -1659,31 +1824,15 @@ footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--border);color
     <div class="kpi" style="border-color:rgba(251,191,36,.38)"><div class="lbl">Blocs SOLO</div><div class="val" id="blkSoloCnt" style="color:#fbbf24">—</div><div class="sub" id="blkSoloLast">Dernier : —</div></div>
   </section>
 
-  <!-- PERSONAL MINER LOOKUP DASHBOARD (2Miners / HeroMiners style) -->
-  <section class="card" style="border-color:rgba(45,212,191,.45)">
-    <h2>Mon Tableau de Bord Mineur <span class="pill pill-g">Recherche par Wallet cura1...</span></h2>
-    <div class="input-row">
-      <input type="text" id="addrLookup" placeholder="Colle ton adresse cura1... pour voir ton hashrate, tes workers, ton solde et tes paiements" onkeydown="if(event.key==='Enter')lookupMine()">
-      <button class="btn btn-primary" type="button" onclick="lookupMine()">Voir mes stats</button>
-      <button class="btn btn-sec" type="button" onclick="clearLookup()">Effacer</button>
+  <!-- MINER ADDRESS SEARCH BAR (opens dedicated /miner page) -->
+  <section class="card" style="border-color:rgba(45,212,191,.45);padding:16px 20px">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+      <h2 style="margin:0;font-size:17px">Mon Tableau de Bord Mineur <span class="pill pill-g">Page dédiée</span></h2>
+      <span class="muted small">Entre ton adresse <span class="mono">cura1...</span> pour ouvrir ta page de statistiques</span>
     </div>
-    <div id="myDash" style="display:none;margin-top:16px">
-      <div class="kpis" style="margin:0 0 14px">
-        <div class="kpi" style="background:#081120"><div class="lbl">Mon Solde Confirmé</div><div class="val" id="myBal" style="color:#34d399">—</div><div class="sub" id="myAir">Part Testnet</div></div>
-        <div class="kpi" style="background:#081120"><div class="lbl">Mon Hashrate</div><div class="val" id="myHash" style="color:#38bdf8">—</div><div class="sub" id="myWkCnt">Workers actifs</div></div>
-        <div class="kpi" style="background:#081120"><div class="lbl" id="myModeLbl">Ma Part PPLNS</div><div class="val" id="mySharePct">—</div><div class="sub" id="myEstBlk">Estimation / bloc</div></div>
-        <div class="kpi" style="background:#081120"><div class="lbl" id="mySharesLbl">Mes Shares (Valides / Rejets)</div><div class="val" id="myShares">—</div><div class="sub" id="myBestAff">Meilleure affinité</div></div>
-      </div>
-      <div class="grid2">
-        <div>
-          <h3 style="margin:0 0 8px;font-size:15px">Mes Workers</h3>
-          <div class="tbl-wrap"><table><thead><tr><th>Worker</th><th>Hashrate</th><th>Shares</th><th>Statut</th></tr></thead><tbody id="myWkBody"></tbody></table></div>
-        </div>
-        <div>
-          <h3 style="margin:0 0 8px;font-size:15px">Mes Derniers Paiements Reçus</h3>
-          <div class="tbl-wrap"><table><thead><tr><th>Bloc</th><th>Type</th><th>Montant</th></tr></thead><tbody id="myPayBody"></tbody></table></div>
-        </div>
-      </div>
+    <div class="input-row">
+      <input type="text" id="addrLookup" placeholder="Colle ton adresse cura1... pour ouvrir ton tableau de bord personnel" onkeydown="if(event.key==='Enter')openMinerPage()">
+      <button class="btn btn-primary" type="button" onclick="openMinerPage()">Ouvrir mes stats →</button>
     </div>
   </section>
 
@@ -1812,53 +1961,12 @@ function drawChart(){
   document.getElementById('chartLine').setAttribute('d', line);
   document.getElementById('chartArea').setAttribute('d', line+' L 900 180 L 0 180 Z');
 }
-async function lookupMine(silent){
-  const a=document.getElementById('addrLookup').value.trim();
-  if(!a){document.getElementById('myDash').style.display='none';return;}
+function openMinerPage(addr){
+  const a=(addr||document.getElementById('addrLookup').value||'').trim();
+  if(!a) return;
   localStorage.setItem('curahash_my_addr', a);
-  document.getElementById('myDash').style.display='block';
-  try{
-    const [acc, txs, wksNow]=await Promise.all([
-      fetch('/api/account/'+encodeURIComponent(a)).then(r=>r.json()),
-      fetch('/api/address/'+encodeURIComponent(a)+'/txs?limit=8').then(r=>r.json()).catch(()=>({txs:[]})),
-      lastWorkers.length?Promise.resolve({workers:lastWorkers}):fetch('/api/pool/workers').then(r=>r.json()).catch(()=>({workers:[]}))
-    ]);
-    if(!lastWorkers.length && wksNow.workers){const ns=Date.now()/1000;lastWorkers=wksNow.workers.filter(w=>(ns-(w.last_seen||0))<180);}
-    document.getElementById('myBal').textContent=Number(acc.balance_cura||0).toFixed(4)+' tCURA';
-    document.getElementById('myAir').textContent='Part Testnet : '+Number(acc.testnet_share_pct||0).toFixed(2)+' %';
-    const mine=lastWorkers.filter(w=>w.address===a);
-    const totalH=lastWorkers.reduce((s,w)=>s+(w.reported_hashrate_lps||0),0);
-    const myH=mine.reduce((s,w)=>s+(w.reported_hashrate_lps||0),0);
-    const pct=totalH>0?(myH*100/totalH):0;
-    const accS=mine.reduce((s,w)=>s+(w.shares_accepted||0),0);
-    const rejS=mine.reduce((s,w)=>s+(w.shares_rejected||0),0);
-    const bestA=mine.length?Math.min(...mine.map(w=>w.best_affinity_mkcal||0)):0;
-    document.getElementById('myHash').textContent=fmtH(myH);
-    document.getElementById('myWkCnt').textContent=mine.length+' worker(s) connecté(s)';
-    const allSolo=mine.length>0 && mine.every(w=>w.mode==='solo');
-    const plistAll=(txs.transactions||txs.txs||txs.items||[]);
-    const soloBlocks=plistAll.filter(t=>(t.type||'')==='Coinbase').length;
-    if(allSolo){
-      document.getElementById('myModeLbl').textContent='Blocs SOLO Trouvés';
-      document.getElementById('mySharePct').textContent=soloBlocks+' bloc'+(soloBlocks>1?'s':'');
-      document.getElementById('myEstBlk').textContent='Mode SOLO · 100 % (10 tCURA / bloc)';
-      document.getElementById('mySharesLbl').textContent='Mode de Minage';
-      document.getElementById('myShares').textContent='SOLO Direct';
-      document.getElementById('myBestAff').textContent='Vise la diff. bloc (sans shares PPLNS)';
-    }else{
-      document.getElementById('myModeLbl').textContent='Ma Part PPLNS';
-      document.getElementById('mySharePct').textContent=pct.toFixed(1)+' %';
-      document.getElementById('myEstBlk').textContent='~'+(10*0.99*pct/100).toFixed(3)+' tCURA / bloc';
-      document.getElementById('mySharesLbl').textContent='Mes Shares (Valides / Rejets)';
-      document.getElementById('myShares').textContent=accS+' / '+rejS;
-      document.getElementById('myBestAff').textContent=bestA?(bestA/1000).toFixed(3)+' kcal/mol':'En attente…';
-    }
-    document.getElementById('myWkBody').innerHTML=mine.length?mine.map(w=>`<tr><td class="mono"><strong>${escH(w.worker)}</strong> <span class="pill ${(w.mode==='solo')?'pill-a':'pill-b'}">${(w.mode||'pplns').toUpperCase()}</span></td><td>${fmtH(w.reported_hashrate_lps)}</td><td>${(w.mode==='solo')?'<span class="pill pill-a">Direct Bloc</span>':('<span class="pill pill-g">'+w.shares_accepted+'</span> <span class="pill '+(w.shares_rejected?'pill-r':'pill-b')+'">'+w.shares_rejected+'</span>')}</td><td><span class="sdot sdot-g"></span> Actif</td></tr>`).join(''):'<tr><td colspan="4" class="muted">Aucun worker actif sur cette adresse.</td></tr>';
-    const plist=(txs.transactions||txs.txs||txs.items||[]).slice(0,10);
-    document.getElementById('myPayBody').innerHTML=plist.length?plist.map(t=>`<tr><td class="mono">#${t.block_height||t.height||'—'}</td><td><span class="pill pill-g">${escH(t.type||t.kind||'Coinbase')}</span></td><td class="mono" style="color:#34d399">+${Number(t.amount_cura||0).toFixed(4)} tCURA</td></tr>`).join(''):'<tr><td colspan="3" class="muted">Paiements affichés dès le prochain bloc.</td></tr>';
-  }catch(e){ if(!silent) console.error(e); }
+  window.location.href='/miner?addr='+encodeURIComponent(a);
 }
-function clearLookup(){localStorage.removeItem('curahash_my_addr');document.getElementById('addrLookup').value='';document.getElementById('myDash').style.display='none';}
 async function refreshPool(){
   try{
     const [info, wks, tr, blksRes]=await Promise.all([fetch('/api/info').then(r=>r.json()), fetch('/api/pool/workers').then(r=>r.json()), fetch('/api/treasury').then(r=>r.json()).catch(()=>null), fetch('/api/blocks?limit=200').then(r=>r.json()).catch(()=>({blocks:[]}))]);
@@ -1910,9 +2018,8 @@ async function refreshPool(){
     document.getElementById('wkBadge').textContent=lastWorkers.length+' actif(s)';
     document.getElementById('wkBody').innerHTML=lastWorkers.length?lastWorkers.map(w=>{
       const ok=w.shares_accepted||0, rj=w.shares_rejected||0;
-      return `<tr><td><span class="sdot sdot-g"></span></td><td class="mono"><strong>${escH(w.worker)}</strong> <span class="pill ${(w.mode==='solo')?'pill-a':'pill-b'}">${(w.mode||'pplns').toUpperCase()}</span></td><td class="mono"><a href="javascript:void(0)" onclick="document.getElementById('addrLookup').value='${escH(w.address)}';lookupMine()">${escH(shortA(w.address))}</a></td><td><strong>${fmtH(w.reported_hashrate_lps)}</strong></td><td class="mono">${(w.mode==='solo')?'Réseau (SOLO)':w.current_share_diff}</td><td>${(w.mode==='solo')?'<span class="pill pill-a">Direct Bloc</span>':('<span class="pill pill-g">'+ok+'</span> <span class="pill '+(rj?'pill-r':'pill-b')+'">'+rj+'</span>')}</td><td class="mono" style="color:#2dd4bf">${((w.best_affinity_mkcal||0)/1000).toFixed(3)} kcal/mol</td></tr>`;
+      return `<tr><td><span class="sdot sdot-g"></span></td><td class="mono"><strong>${escH(w.worker)}</strong> <span class="pill ${(w.mode==='solo')?'pill-a':'pill-b'}">${(w.mode||'pplns').toUpperCase()}</span></td><td class="mono"><a href="/miner?addr=${encodeURIComponent(w.address)}">${escH(shortA(w.address))}</a></td><td><strong>${fmtH(w.reported_hashrate_lps)}</strong></td><td class="mono">${(w.mode==='solo')?'Réseau (SOLO)':w.current_share_diff}</td><td>${(w.mode==='solo')?'<span class="pill pill-a">Direct Bloc</span>':('<span class="pill pill-g">'+ok+'</span> <span class="pill '+(rj?'pill-r':'pill-b')+'">'+rj+'</span>')}</td><td class="mono" style="color:#2dd4bf">${((w.best_affinity_mkcal||0)/1000).toFixed(3)} kcal/mol</td></tr>`;
     }).join(''):'<tr><td colspan="7" class="muted">Aucun worker connecté.</td></tr>';
-    if(document.getElementById('addrLookup').value.trim()) lookupMine(true);
   }catch(e){
     document.getElementById('errBox').style.display='block';
   }
@@ -3283,6 +3390,10 @@ const I18N_JS: &str = r##"(function(){
     ["Blocs PPLNS","PPLNS Blocks"],
     ["Blocs SOLO","SOLO Blocks"],
     ["Réseau (SOLO)","Network (SOLO)"],
+    ["Ouvrir mes stats →","Open my stats →"],
+    ["Page dédiée","Dedicated Page"],
+    ["← Retour à la Pool","← Back to Pool"],
+    ["Afficher","Show"],
     ["Dernier :","Latest:"],
     ["Aucun bloc SOLO","No SOLO blocks yet"],
     ["Frais 2 % (Pot de Listing)","2% Fee (Listing Treasury)"],
