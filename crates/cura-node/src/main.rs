@@ -166,6 +166,50 @@ async fn main() -> Result<()> {
         });
     }
 
+    // Optional built-in background AutoDock Vina certifier for every equal full node:
+    // if scripts/vina_certifier.py and a Python env with vina+rdkit exist locally,
+    // certify new P2P/local discoveries every 5 minutes automatically.
+    {
+        let vina_port = cli.rpc_port;
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(45)).await;
+            let script = std::path::Path::new("scripts/vina_certifier.py");
+            if !script.exists() {
+                return;
+            }
+            let py = if std::path::Path::new(".venv_vina/bin/python").exists() {
+                ".venv_vina/bin/python"
+            } else {
+                "python3"
+            };
+            let check = tokio::process::Command::new(py)
+                .args(["-c", "import rdkit, vina, meeko"])
+                .output()
+                .await;
+            if !matches!(check, Ok(o) if o.status.success()) {
+                return;
+            }
+            tracing::info!("AutoDock Vina local certifier detected ({py}); certifying discoveries every 5 min");
+            let node_url = format!("http://127.0.0.1:{vina_port}");
+            loop {
+                let _ = tokio::process::Command::new(py)
+                    .arg("scripts/vina_certifier.py")
+                    .env("CURA_NODE_URL", &node_url)
+                    .env("CURA_PDB_DIR", "data_pdb")
+                    .env("CURA_CERT_MAX", "50")
+                    .output()
+                    .await;
+                if std::path::Path::new("scripts/enrich_pubchem_zinc.py").exists() {
+                    let _ = tokio::process::Command::new(py)
+                        .arg("scripts/enrich_pubchem_zinc.py")
+                        .output()
+                        .await;
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(300)).await;
+            }
+        });
+    }
+
     let app_state = Arc::new(AppState {
         chain: chain.clone(),
         p2p: hub.clone(),
