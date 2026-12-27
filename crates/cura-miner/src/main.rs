@@ -69,6 +69,7 @@ struct Cli {
 }
 
 #[derive(Debug, Deserialize)]
+#[derive(Clone)]
 struct WorkTemplate {
     header: BlockHeader,
     transactions: Vec<Transaction>,
@@ -256,6 +257,220 @@ async fn main() -> Result<()> {
 
     let mut blocks_accepted = 0u64;
     let mut shares_accepted = 0u64;
+
+    if use_gpu {
+        // True asynchronous per-GPU mining: each GPU runs in its own OS thread at 100% speed,
+        // NEVER waiting for slower GPUs or HTTP round-trips.
+        #[derive(Clone)]
+        struct ActiveJob {
+            work: WorkTemplate,
+            prefix: Vec<u8>,
+            block_target: [u8; 32],
+            active_target: [u8; 32],
+            is_pplns: bool,
+        }
+
+        let current_job: Arc<std::sync::RwLock<Option<Arc<ActiveJob>>>> =
+            Arc::new(std::sync::RwLock::new(None));
+        let total_screened = Arc::new(AtomicU64::new(0));
+        let per_gpu_screened: Vec<Arc<AtomicU64>> =
+            (0..gpu_workers.len()).map(|_| Arc::new(AtomicU64::new(0))).collect();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(Arc<ActiveJob>, MolecularCandidate, bool, usize)>();
+
+        for (idx, w) in gpu_workers.iter().enumerate() {
+            let w = Arc::clone(w);
+            let job_ref = Arc::clone(&current_job);
+            let total_c = Arc::clone(&total_screened);
+            let gpu_c = Arc::clone(&per_gpu_screened[idx]);
+            let tx_c = tx.clone();
+            let batch = cli.batch_size;
+            std::thread::Builder::new()
+                .name(format!("cura-gpu-{idx}"))
+                .spawn(move || {
+                    let mut nonce: u64 = rand::thread_rng().gen::<u64>()
+                        ^ ((idx as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+                    loop {
+                        let job_opt = job_ref.read().ok().and_then(|g| g.clone());
+                        let Some(job) = job_opt else {
+                            std::thread::sleep(Duration::from_millis(50));
+                            continue;
+                        };
+                        match w.search_batch(&job.prefix, &job.work.target, &job.active_target, nonce, batch) {
+                            Ok(Some((hit_nonce, _gpu_aff, _gpu_proof))) => {
+                                let cand = evaluate_candidate(&job.prefix, &job.work.target, hit_nonce);
+                                let is_block = hash_meets_target(&cand.proof_hash, &job.block_target);
+                                let _ = tx_c.send((Arc::clone(&job), cand, is_block, idx));
+                            }
+                            Ok(None) => {}
+                            Err(e) => {
+                                eprintln!("[GPU #{idx}] OpenCL error: {e}");
+                                std::thread::sleep(Duration::from_millis(200));
+                            }
+                        }
+                        nonce = nonce.wrapping_add(batch as u64);
+                        total_c.fetch_add(batch as u64, Ordering::Relaxed);
+                        gpu_c.fetch_add(batch as u64, Ordering::Relaxed);
+                    }
+                })?;
+        }
+
+        let poll_client = client.clone();
+        let poll_node = cli.node.clone();
+        let poll_addr = cli.address.clone();
+        let poll_worker = cli.worker.clone();
+        let poll_job = Arc::clone(&current_job);
+        let refresh_notify = Arc::new(tokio::sync::Notify::new());
+        let poll_notify = Arc::clone(&refresh_notify);
+        tokio::spawn(async move {
+            loop {
+                match rpc_call(
+                    &poll_client,
+                    &poll_node,
+                    "getwork",
+                    serde_json::json!({ "address": poll_addr, "worker": poll_worker }),
+                )
+                .await
+                {
+                    Ok(v) => {
+                        if let Ok(work) = serde_json::from_value::<WorkTemplate>(v) {
+                            let prefix = work.header.pow_prefix();
+                            let block_target = difficulty_to_target(work.header.difficulty);
+                            let share_target = difficulty_to_target(work.share_difficulty);
+                            let is_pplns = work.pool_mode.eq_ignore_ascii_case("pplns");
+                            let active_target = if is_pplns { share_target } else { block_target };
+                            let aj = Arc::new(ActiveJob {
+                                work,
+                                prefix,
+                                block_target,
+                                active_target,
+                                is_pplns,
+                            });
+                            if let Ok(mut g) = poll_job.write() {
+                                *g = Some(aj);
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("[miner] waiting for node ({e})...");
+                    }
+                }
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_millis(1200)) => {}
+                    _ = poll_notify.notified() => {}
+                }
+            }
+        });
+
+        let mut last_log = Instant::now();
+        let mut last_total: u64 = 0;
+        let mut last_per_gpu: Vec<u64> = vec![0; gpu_workers.len()];
+        let mut current_rate: f64 = 0.0;
+        let mut tick = tokio::time::interval(Duration::from_secs(10));
+        loop {
+            tokio::select! {
+                Some((job, cand, is_block, gpu_idx)) = rx.recv() => {
+                    let now_total = total_screened.load(Ordering::Relaxed);
+                    let dt = last_log.elapsed().as_secs_f64().max(0.1);
+                    let instant_rate = ((now_total.saturating_sub(last_total)) as f64) / dt;
+                    if instant_rate > 0.0 {
+                        current_rate = instant_rate;
+                    }
+                    let mut header = job.work.header.clone();
+                    header.nonce = cand.nonce;
+                    header.affinity_mkcal = cand.affinity_mkcal;
+                    header.ligand_hash = cand.ligand_hash;
+                    let block = Block {
+                        header,
+                        coinbase_payouts: job.work.coinbase_payouts.clone(),
+                        transactions: job.work.transactions.clone(),
+                        candidate: Some(cand.clone()),
+                    };
+                    if job.is_pplns {
+                        match rpc_call(
+                            &client,
+                            &cli.node,
+                            "submitshare",
+                            serde_json::json!({
+                                "address": cli.address,
+                                "worker": cli.worker,
+                                "hashrate_lps": current_rate,
+                                "block": block,
+                            }),
+                        ).await {
+                            Ok(res) => {
+                                if res["share_accepted"].as_bool().unwrap_or(false) {
+                                    shares_accepted += 1;
+                                }
+                                let blk_ok = res["block_accepted"].as_bool().unwrap_or(false);
+                                if blk_ok {
+                                    blocks_accepted += 1;
+                                    refresh_notify.notify_one();
+                                }
+                                println!(
+                                    "[PPLNS][GPU #{gpu_idx}] height=#{} | {:.2}M ligands/s | share={} block={} | {} | affinity={:.3} kcal/mol | shares={} blocks={}",
+                                    job.work.header.height,
+                                    current_rate / 1e6,
+                                    res["share_accepted"],
+                                    blk_ok,
+                                    cand.formula,
+                                    (cand.affinity_mkcal as f64) / 1000.0,
+                                    shares_accepted,
+                                    blocks_accepted,
+                                );
+                            }
+                            Err(e) => eprintln!("[miner][GPU #{gpu_idx}] submitshare error: {e}"),
+                        }
+                    } else if is_block {
+                        match rpc_call(
+                            &client,
+                            &cli.node,
+                            "submitblock",
+                            serde_json::json!({ "block": block }),
+                        ).await {
+                            Ok(_) => {
+                                blocks_accepted += 1;
+                                refresh_notify.notify_one();
+                                println!(
+                                    "[SOLO][GPU #{gpu_idx}] BLOCK #{} ACCEPTED! | {:.2}M ligands/s | {} | affinity={:.3} kcal/mol",
+                                    job.work.header.height,
+                                    current_rate / 1e6,
+                                    cand.formula,
+                                    (cand.affinity_mkcal as f64) / 1000.0,
+                                );
+                            }
+                            Err(e) => eprintln!("[miner][GPU #{gpu_idx}] submitblock error: {e}"),
+                        }
+                    }
+                }
+                _ = tick.tick() => {
+                    let dt = last_log.elapsed().as_secs_f64().max(0.1);
+                    let now_total = total_screened.load(Ordering::Relaxed);
+                    let rate = ((now_total.saturating_sub(last_total)) as f64) / dt;
+                    current_rate = rate;
+                    last_total = now_total;
+                    let mut parts = Vec::new();
+                    for (i, gc) in per_gpu_screened.iter().enumerate() {
+                        let v = gc.load(Ordering::Relaxed);
+                        let gr = ((v.saturating_sub(last_per_gpu[i])) as f64) / dt;
+                        last_per_gpu[i] = v;
+                        parts.push(format!("GPU#{i}={:.2}M/s", gr / 1e6));
+                    }
+                    last_log = Instant::now();
+                    if let Some(j) = current_job.read().ok().and_then(|g| g.clone()) {
+                        println!(
+                            "[screening] height=#{} target={} diff={} share_diff={} | total={:.2}M ligands/s ({})",
+                            j.work.header.height,
+                            j.work.target.target_id,
+                            j.work.header.difficulty,
+                            j.work.share_difficulty,
+                            rate / 1e6,
+                            parts.join(", ")
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     loop {
         let work_val = match rpc_call(

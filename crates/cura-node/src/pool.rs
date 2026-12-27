@@ -144,13 +144,23 @@ impl BuiltinPool {
     }
 
     /// Return the VarDiff share difficulty assigned to this worker (targeting ~1 share / 10s).
+    /// Automatically decays difficulty if a worker goes > 45s without a share (e.g. stricter PDB pocket).
     pub fn worker_share_difficulty(&self, address: &str, worker: &str, net_diff: u64) -> u64 {
         let wname = sanitize_worker_name(worker);
         let key = format!("{address}.{wname}");
+        let now = now_secs();
         let d = self
             .workers
             .get(&key)
-            .map(|w| w.current_share_diff)
+            .map(|w| {
+                let idle = now.saturating_sub(w.last_seen);
+                if idle > 45 {
+                    let steps = ((idle - 15) / 30).min(20) as u32;
+                    w.current_share_diff >> steps
+                } else {
+                    w.current_share_diff
+                }
+            })
             .unwrap_or(self.share_difficulty);
         d.max(self.share_difficulty).min(net_diff.max(self.share_difficulty))
     }
