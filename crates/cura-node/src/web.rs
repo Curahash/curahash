@@ -1603,8 +1603,8 @@ footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--border);color
       <div class="kpis" style="margin:0 0 14px">
         <div class="kpi" style="background:#081120"><div class="lbl">Mon Solde Confirmé</div><div class="val" id="myBal" style="color:#34d399">—</div><div class="sub" id="myAir">Part Testnet</div></div>
         <div class="kpi" style="background:#081120"><div class="lbl">Mon Hashrate</div><div class="val" id="myHash" style="color:#38bdf8">—</div><div class="sub" id="myWkCnt">Workers actifs</div></div>
-        <div class="kpi" style="background:#081120"><div class="lbl">Ma Part PPLNS</div><div class="val" id="mySharePct">—</div><div class="sub" id="myEstBlk">Estimation / bloc</div></div>
-        <div class="kpi" style="background:#081120"><div class="lbl">Mes Shares (Valides / Rejets)</div><div class="val" id="myShares">—</div><div class="sub" id="myBestAff">Meilleure affinité</div></div>
+        <div class="kpi" style="background:#081120"><div class="lbl" id="myModeLbl">Ma Part PPLNS</div><div class="val" id="mySharePct">—</div><div class="sub" id="myEstBlk">Estimation / bloc</div></div>
+        <div class="kpi" style="background:#081120"><div class="lbl" id="mySharesLbl">Mes Shares (Valides / Rejets)</div><div class="val" id="myShares">—</div><div class="sub" id="myBestAff">Meilleure affinité</div></div>
       </div>
       <div class="grid2">
         <div>
