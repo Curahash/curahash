@@ -59,6 +59,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/", get(index_html))
         .route("/pool", get(pool_page))
         .route("/blocks", get(blocks_page))
+        .route("/i18n.js", get(i18n_js))
         .route("/explorer", get(explorer_page))
         .route("/science", get(science_page))
         .route("/wallet", get(wallet_page))
@@ -748,6 +749,13 @@ async fn api_certified_sdf(
 
 async fn index_html() -> impl IntoResponse {
     html_with_csp(SITE_HTML)
+}
+
+async fn i18n_js() -> impl IntoResponse {
+    (
+        [(axum::http::header::CONTENT_TYPE, "application/javascript; charset=utf-8")],
+        I18N_JS,
+    )
 }
 
 async fn blocks_page() -> impl IntoResponse { axum::response::Html(BLOCKS_HTML) }
@@ -1501,7 +1509,7 @@ async function load(){
 }
 load(); setInterval(load, 5000);
 </script>
-</body></html>"##;
+<script src="/i18n.js"></script></body></html>"##;
 
 const POOL_HTML: &str = r##"<!doctype html>
 <html lang="fr">
@@ -1823,7 +1831,7 @@ const savedA=new URLSearchParams(location.search).get('addr')||localStorage.getI
 if(savedA){document.getElementById('addrLookup').value=savedA;document.getElementById('cfgAddr').value=savedA;updateCmd();}
 refreshPool(); setInterval(refreshPool,5000);
 </script>
-</body></html>"##;
+<script src="/i18n.js"></script></body></html>"##;
 
 const BLOCKS_HTML: &str = r##"<!doctype html>
 <html lang="fr">
@@ -1905,7 +1913,7 @@ async function loadBlocks(){
 }
 loadBlocks(); setInterval(loadBlocks, 5000);
 </script>
-</body></html>"##;
+<script src="/i18n.js"></script></body></html>"##;
 
 const EXPLORER_HTML: &str = r##"<!doctype html>
 <html lang="fr">
@@ -2255,7 +2263,7 @@ async function load(){
 }
 load(); setInterval(load, 6000);
 </script>
-</body></html>"##;
+<script src="/i18n.js"></script></body></html>"##;
 
 const SCIENCE_HTML: &str = r##"<!doctype html>
 <html lang="fr">
@@ -2523,7 +2531,7 @@ async function load(){
 }
 load();
 </script>
-</body></html>"##;
+<script src="/i18n.js"></script></body></html>"##;
 
 const WALLET_HTML: &str = r##"<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="/logo.svg">
@@ -3118,4 +3126,137 @@ async function sendVote(){
   const weight_mol=Math.round(Number(document.getElementById('voteAmt').value)*1e8);
   await signAndBroadcast({VoteCampaign:{target_id,weight_mol}},0.0001,document.getElementById('voteMsg'));
 }
-</script></body></html>"##;
+</script><script src="/i18n.js"></script></body></html>"##;
+
+const I18N_JS: &str = r##"(function(){
+  const EXACT = {
+    "Accueil":"Home","Pool":"Pool","Blocs":"Blocks","Explorateur":"Explorer","Science":"Science","Wallet":"Wallet",
+    "Pool de Minage CuraHash (PPLNS + SOLO)":"CuraHash Mining Pool (PPLNS + SOLO)",
+    "Pool de Minage":"Mining Pool","Voir les Blocs":"View Blocks","Actualiser":"Refresh",
+    "Hashrate Pool (Temps Réel)":"Pool Hashrate (Real-Time)",
+    "Molécules 3D testées / sec":"3D molecules screened / sec",
+    "Workers Actifs":"Active Workers","Mineurs connectés":"Connected miners",
+    "Difficulté Réseau":"Network Difficulty","Cible 1 bloc / 60 s (LWMA)":"Target 1 block / 60s (LWMA)",
+    "Blocs Trouvés / Hauteur":"Blocks Found / Height","Récompense : 10 tCURA / bloc":"Reward: 10 tCURA / block",
+    "Réseau Global Blockchain":"Global Blockchain Network",
+    "Synchronisation P2P…":"P2P syncing…",
+    "Mon Tableau de Bord Mineur":"My Miner Dashboard",
+    "Recherche par Wallet cura1...":"Lookup by cura1... Wallet",
+    "Voir mes stats":"View my stats","Effacer":"Clear",
+    "Mon Solde Confirmé":"My Confirmed Balance","Mon Hashrate":"My Hashrate",
+    "Ma Part PPLNS":"My PPLNS Share","Estimation / bloc":"Est. / block",
+    "Mes Shares (Valides / Rejets)":"My Shares (Valid / Rejected)","Meilleure affinité":"Best affinity",
+    "Blocs SOLO Trouvés":"SOLO Blocks Found","Mode de Minage":"Mining Mode",
+    "SOLO Direct":"Direct SOLO","Direct Bloc":"Direct Block",
+    "Vise la diff. bloc (sans shares PPLNS)":"Targets block diff directly (no PPLNS shares)",
+    "Mes Workers":"My Workers","Mes Derniers Paiements Reçus":"My Latest Payouts",
+    "Worker":"Worker","Hashrate":"Hashrate","Shares":"Shares","Statut":"Status","Actif":"Active",
+    "Bloc":"Block","Type":"Type","Montant":"Amount",
+    "Aucun worker actif sur cette adresse.":"No active worker on this address.",
+    "Paiements affichés dès le prochain bloc.":"Payouts appear on the next block.",
+    "Pot de Listing Exchange · 100 % Transparent On-Chain":"Exchange Listing Treasury · 100% Transparent On-Chain",
+    "0 % Premine (Fair-Launch)":"0% Premine (Fair-Launch)",
+    "Hashrate Pool en Direct":"Live Pool Hashrate","Historique live (actualisation 5 s)":"Live history (5s refresh)",
+    "Workers Connectés sur la Pool":"Connected Pool Workers",
+    "Adresse Wallet":"Wallet Address","Diff Share":"Share Diff",
+    "Shares (OK / Rejets)":"Shares (Valid / Rejected)","Meilleure Affinité":"Best Affinity",
+    "En attente de workers…":"Waiting for workers…",
+    "Connecter un Mineur (PPLNS ou SOLO sur la même Pool)":"Connect a Miner (PPLNS or SOLO on the same Pool)",
+    "Télécharger Mineur Windows (.exe)":"Download Windows Miner (.exe)",
+    "Télécharger Mineur Linux":"Download Linux Miner",
+    "Code Source GitHub":"GitHub Source Code","Copier la commande":"Copy command","Copié !":"Copied!",
+    "Blocs Minés — Blockchain CuraHash":"Mined Blocks — CuraHash Blockchain",
+    "Blocs Minés":"Mined Blocks","Hauteur":"Height","Il y a":"Age","Cible PDB":"PDB Target",
+    "Affinité":"Affinity","Difficulté":"Difficulty","Récompense":"Reward","Paiements":"Payouts",
+    "Mineur":"Miner","Hash du Bloc":"Block Hash","Retour Pool":"Back to Pool",
+    "Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer","Rechercher":"Search",
+    "Derniers Blocs":"Latest Blocks","Dernières Transactions":"Latest Transactions",
+    "Découvertes Scientifiques — CuraHash":"Scientific Discoveries — CuraHash",
+    "Web Wallet CuraHash (Non-Custodial)":"CuraHash Web Wallet (Non-Custodial)",
+    "Mes Wallets enregistrés":"My Saved Wallets","Ouvrir":"Open","Copier":"Copy",
+    "Télécharger .json":"Download .json","Supprimer":"Delete",
+    "Actualiser le solde":"Refresh Balance","Envoyer des CURA":"Send CURA",
+    "Générer un nouveau Wallet":"Generate New Wallet","Importer un Wallet (.json)":"Import Wallet (.json)",
+    "En attente…":"Waiting…","Valides":"Valid","Rejets":"Rejected"
+  };
+
+  const PARTIALS = [
+    ["Mode SOLO · 100 % (10 tCURA / bloc)","SOLO Mode · 100% (10 tCURA / block)"],
+    ["% de frais de la pool officielle sont reversés directement au financement du listing exchange :","% official pool fee goes directly to the public exchange listing treasury:"],
+    ["Objectif :","Goal:"],
+    ["Part Testnet :","Testnet Share:"],
+    ["worker(s) connecté(s)","connected worker(s)"],
+    ["actif(s)","active"],
+    ["nœud(s)","node(s)"],
+    ["blocs","blocks"],
+    ["bloc","block"],
+    ["valides","valid"],
+    ["Il y a ",""],
+    ["Colle ton adresse cura1... pour voir ton hashrate, tes workers, ton solde et tes paiements","Paste your cura1... address to see your hashrate, workers, balance & payouts"],
+    ["Un seul nœud gère simultanément les mineurs PPLNS et SOLO (--solo) — aucun nœud séparé à installer !","One node handles PPLNS and SOLO (--solo) miners simultaneously — no separate node required!"],
+    ["Clique sur une adresse pour ouvrir ses stats personnelles","Click any address to open its personal stats"],
+    ["Récompense :","Reward:"]
+  ];
+
+  const origText = new WeakMap();
+  const origPh = new WeakMap();
+  let curLang = localStorage.getItem("curahash_lang") || "fr";
+  let applying = false;
+
+  function translateStr(s, lang){
+    if(lang === "fr") return s;
+    const trimmed = s.trim();
+    if(!trimmed) return s;
+    if(EXACT[trimmed]) return s.replace(trimmed, EXACT[trimmed]);
+    let out = s;
+    for(const [fr, en] of PARTIALS){
+      if(out.includes(fr)) out = out.split(fr).join(en);
+    }
+    return out;
+  }
+
+  function applyLang(lang){
+    applying = true;
+    curLang = lang;
+    localStorage.setItem("curahash_lang", lang);
+    document.documentElement.lang = lang;
+    const btn = document.getElementById("langBtn");
+    if(btn) btn.textContent = (lang === "fr") ? "EN" : "FR";
+
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    let n;
+    while((n = walker.nextNode())){
+      const p = n.parentElement;
+      if(!p || p.tagName === "SCRIPT" || p.tagName === "STYLE" || p.tagName === "CODE" || p.tagName === "PRE") continue;
+      if(!origText.has(n)) origText.set(n, n.nodeValue);
+      const base = origText.get(n);
+      const next = translateStr(base, lang);
+      if(n.nodeValue !== next) n.nodeValue = next;
+    }
+    document.querySelectorAll("input[placeholder],textarea[placeholder]").forEach(el=>{
+      if(!origPh.has(el)) origPh.set(el, el.getAttribute("placeholder")||"");
+      const base = origPh.get(el);
+      const next = translateStr(base, lang);
+      if(el.getAttribute("placeholder") !== next) el.setAttribute("placeholder", next);
+    });
+    applying = false;
+  }
+
+  function init(){
+    const btn = document.getElementById("langBtn");
+    if(btn){
+      btn.onclick = (e)=>{ e.preventDefault(); applyLang(curLang === "fr" ? "en" : "fr"); };
+      btn.textContent = (curLang === "fr") ? "EN" : "FR";
+    }
+    if(curLang === "en") applyLang("en");
+    const mo = new MutationObserver(()=>{
+      if(!applying && curLang === "en") applyLang("en");
+    });
+    mo.observe(document.body, {childList:true, subtree:true, characterData:true});
+  }
+
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
+"##;
+
