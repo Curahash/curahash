@@ -58,7 +58,14 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/", get(index_html))
         .route("/pool", get(pool_page))
         .route("/explorer", get(explorer_page))
+        .route("/science", get(science_page))
         .route("/wallet", get(wallet_page))
+        // Exchange-Ready REST APIs (deposits, withdrawals, tx confirmations, address validation)
+        .route("/api/tx/:hash", get(api_tx_by_hash))
+        .route("/api/txs/recent", get(api_txs_recent))
+        .route("/api/block/:id", get(api_block_by_id))
+        .route("/api/address/:address/txs", get(api_address_txs))
+        .route("/api/address/validate/:address", get(api_address_validate))
         .route("/rpc", post(handle_rpc))
         .route("/api/account/:address", get(api_account))
         .route("/api/testnet/rewards", get(api_testnet_rewards))
@@ -698,181 +705,451 @@ async fn wallet_page() -> impl IntoResponse {
     html_with_csp(WALLET_HTML)
 }
 
+
+async fn science_page() -> impl IntoResponse {
+    html_with_csp(SCIENCE_HTML)
+}
+
+async fn api_address_validate(
+    axum::extract::Path(address): axum::extract::Path<String>,
+) -> Json<serde_json::Value> {
+    match cura_core::validate_address(&address) {
+        Ok(hash20) => Json(serde_json::json!({
+            "address": address,
+            "valid": true,
+            "hrp": "cura",
+            "payload_hex": hex::encode(hash20)
+        })),
+        Err(e) => Json(serde_json::json!({
+            "address": address,
+            "valid": false,
+            "error": e.to_string()
+        })),
+    }
+}
+
+fn tx_to_json(tx: &cura_core::Transaction, height: Option<u64>, block_hash: Option<String>, ts: Option<u64>, confirmations: u64, status: &str) -> serde_json::Value {
+    let (kind, to, amount_mol) = match &tx.payload {
+        cura_core::TxPayload::Transfer { to, amount_mol } => ("Transfer", to.clone(), *amount_mol),
+        cura_core::TxPayload::SubmitCampaign { target_id, deposit_mol, .. } => ("SubmitCampaign", target_id.clone(), *deposit_mol),
+        cura_core::TxPayload::VoteCampaign { target_id, weight_mol } => ("VoteCampaign", target_id.clone(), *weight_mol),
+    };
+    serde_json::json!({
+        "txid": tx.txid_hex(),
+        "status": status,
+        "confirmations": confirmations,
+        "block_height": height,
+        "block_hash": block_hash,
+        "timestamp": ts,
+        "type": kind,
+        "from": tx.from,
+        "to": to,
+        "amount_mol": amount_mol,
+        "amount_cura": (amount_mol as f64) / (MOL_PER_CURA as f64),
+        "fee_mol": tx.fee_mol,
+        "fee_cura": (tx.fee_mol as f64) / (MOL_PER_CURA as f64),
+        "nonce": tx.nonce,
+        "chain_id": tx.chain_id
+    })
+}
+
+async fn api_tx_by_hash(
+    State(st): State<Arc<AppState>>,
+    axum::extract::Path(hash): axum::extract::Path<String>,
+) -> impl IntoResponse {
+    let h = hash.to_lowercase();
+    let c = st.chain.read().await;
+    let tip_h = c.blocks.last().map(|b| b.header.height).unwrap_or(0);
+    for b in c.blocks.iter().rev() {
+        for tx in &b.transactions {
+            if tx.txid_hex() == h {
+                let conf = tip_h.saturating_sub(b.header.height) + 1;
+                return (
+                    axum::http::StatusCode::OK,
+                    Json(tx_to_json(tx, Some(b.header.height), Some(b.header.block_hash_hex()), Some(b.header.timestamp), conf, "confirmed")),
+                );
+            }
+        }
+    }
+    for tx in &c.mempool {
+        if tx.txid_hex() == h {
+            return (
+                axum::http::StatusCode::OK,
+                Json(tx_to_json(tx, None, None, None, 0, "mempool")),
+            );
+        }
+    }
+    (
+        axum::http::StatusCode::NOT_FOUND,
+        Json(serde_json::json!({ "error": "transaction not found", "txid": h })),
+    )
+}
+
+async fn api_block_by_id(
+    State(st): State<Arc<AppState>>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> impl IntoResponse {
+    let c = st.chain.read().await;
+    let tip_h = c.blocks.last().map(|b| b.header.height).unwrap_or(0);
+    let found = if let Ok(height) = id.parse::<u64>() {
+        c.blocks.iter().find(|b| b.header.height == height)
+    } else {
+        let low = id.to_lowercase();
+        c.blocks.iter().find(|b| b.header.block_hash_hex() == low)
+    };
+    match found {
+        Some(b) => {
+            let conf = tip_h.saturating_sub(b.header.height) + 1;
+            let bhash = b.header.block_hash_hex();
+            let txs: Vec<_> = b.transactions.iter()
+                .map(|tx| tx_to_json(tx, Some(b.header.height), Some(bhash.clone()), Some(b.header.timestamp), conf, "confirmed"))
+                .collect();
+            let payouts: Vec<_> = b.coinbase_payouts.iter().map(|p| serde_json::json!({
+                "address": p.address,
+                "amount_mol": p.amount_mol,
+                "amount_cura": (p.amount_mol as f64) / (MOL_PER_CURA as f64)
+            })).collect();
+            (
+                axum::http::StatusCode::OK,
+                Json(serde_json::json!({
+                    "height": b.header.height,
+                    "hash": bhash,
+                    "prev_hash": hex::encode(b.header.prev_hash),
+                    "merkle_root": hex::encode(b.header.merkle_root),
+                    "timestamp": b.header.timestamp,
+                    "difficulty": b.header.difficulty,
+                    "confirmations": conf,
+                    "miner": b.header.miner_address,
+                    "reward_cura": (block_reward_mol(b.header.height) as f64) / (MOL_PER_CURA as f64),
+                    "tx_count": txs.len(),
+                    "transactions": txs,
+                    "coinbase_payouts": payouts
+                })),
+            )
+        }
+        None => (
+            axum::http::StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "block not found", "id": id })),
+        ),
+    }
+}
+
+async fn api_address_txs(
+    State(st): State<Arc<AppState>>,
+    axum::extract::Path(address): axum::extract::Path<String>,
+) -> Json<serde_json::Value> {
+    let c = st.chain.read().await;
+    let tip_h = c.blocks.last().map(|b| b.header.height).unwrap_or(0);
+    let mut history: Vec<serde_json::Value> = Vec::new();
+    for b in c.blocks.iter().rev() {
+        let conf = tip_h.saturating_sub(b.header.height) + 1;
+        let bhash = b.header.block_hash_hex();
+        for tx in &b.transactions {
+            let is_to = match &tx.payload {
+                cura_core::TxPayload::Transfer { to, .. } => to == &address,
+                _ => false,
+            };
+            if tx.from == address || is_to {
+                history.push(tx_to_json(tx, Some(b.header.height), Some(bhash.clone()), Some(b.header.timestamp), conf, "confirmed"));
+            }
+        }
+        for (idx, p) in b.coinbase_payouts.iter().enumerate() {
+            if p.address == address {
+                history.push(serde_json::json!({
+                    "txid": format!("coinbase:{}:{}", b.header.height, idx),
+                    "status": "confirmed",
+                    "confirmations": conf,
+                    "block_height": b.header.height,
+                    "block_hash": bhash,
+                    "timestamp": b.header.timestamp,
+                    "type": "Coinbase",
+                    "from": "COINBASE",
+                    "to": p.address,
+                    "amount_mol": p.amount_mol,
+                    "amount_cura": (p.amount_mol as f64) / (MOL_PER_CURA as f64),
+                    "fee_mol": 0,
+                    "fee_cura": 0.0
+                }));
+            }
+        }
+        if history.len() >= 100 {
+            break;
+        }
+    }
+    let bal = c.state.balance_of(&address);
+    let nonce = c.state.nonce_of(&address);
+    Json(serde_json::json!({
+        "address": address,
+        "balance_mol": bal,
+        "balance_cura": (bal as f64) / (MOL_PER_CURA as f64),
+        "nonce": nonce,
+        "count": history.len(),
+        "transactions": history
+    }))
+}
+
+async fn api_txs_recent(State(st): State<Arc<AppState>>) -> Json<serde_json::Value> {
+    let c = st.chain.read().await;
+    let tip_h = c.blocks.last().map(|b| b.header.height).unwrap_or(0);
+    let mut items: Vec<serde_json::Value> = Vec::new();
+    for tx in &c.mempool {
+        items.push(tx_to_json(tx, None, None, None, 0, "mempool"));
+    }
+    for b in c.blocks.iter().rev() {
+        let conf = tip_h.saturating_sub(b.header.height) + 1;
+        let bhash = b.header.block_hash_hex();
+        for tx in &b.transactions {
+            items.push(tx_to_json(tx, Some(b.header.height), Some(bhash.clone()), Some(b.header.timestamp), conf, "confirmed"));
+        }
+        for (idx, p) in b.coinbase_payouts.iter().enumerate() {
+            items.push(serde_json::json!({
+                "txid": format!("cb_{}_{}", b.header.height, idx),
+                "status": "confirmed",
+                "confirmations": conf,
+                "block_height": b.header.height,
+                "block_hash": bhash,
+                "timestamp": b.header.timestamp,
+                "type": "Coinbase",
+                "from": "COINBASE",
+                "to": p.address,
+                "amount_mol": p.amount_mol,
+                "amount_cura": (p.amount_mol as f64) / (MOL_PER_CURA as f64),
+                "fee_mol": 0,
+                "fee_cura": 0.0
+            }));
+            if items.len() >= 30 {
+                break;
+            }
+        }
+        if items.len() >= 30 {
+            break;
+        }
+    }
+    Json(serde_json::json!({ "mempool_count": c.mempool.len(), "transactions": items }))
+}
+
 const SITE_HTML: &str = r##"<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CuraHash (CURA) — Minage utile pour la recherche médicale</title>
+<title>CuraHash (CURA) — La Blockchain de la Découverte Médicale</title>
 <style>
 :root{
-  --bg:#0b1120; --surface:#111a2e; --surface2:#16223a; --border:#233252;
-  --text:#f1f5f9; --muted:#94a3b8; --accent:#10b981; --accent-h:#059669;
-  --blue:#38bdf8; --amber:#f59e0b; --red:#ef4444; --radius:14px;
+  --bg:#f4f9fc; --surface:#ffffff; --surface2:#eef6fb; --border:#d7e6f2;
+  --text:#0b1f33; --muted:#526b84; --teal:#0d9488; --teal-dark:#0f766e;
+  --cyan:#0284c7; --indigo:#4f46e5; --amber:#d97706; --red:#dc2626;
+  --shadow:0 8px 28px rgba(11,31,51,.06); --radius:16px;
 }
 *{box-sizing:border-box}
-body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.55;background:var(--bg);color:var(--text)}
-a{color:var(--blue);text-decoration:none}
+body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.6;background:radial-gradient(1200px 500px at 85% -10%,rgba(2,132,199,.12),transparent 60%),radial-gradient(900px 450px at 10% 0%,rgba(13,148,136,.10),transparent 55%),var(--bg);color:var(--text)}
+a{color:var(--cyan);text-decoration:none}
 a:hover{text-decoration:underline}
-.wrap{max-width:1160px;margin:0 auto;padding:0 20px 64px}
-header{position:sticky;top:0;z-index:20;background:rgba(11,17,32,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
-.nav{max-width:1160px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;color:var(--text)}
-.brand .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
-.brand small{font-weight:600;font-size:12px;color:var(--accent);background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.3);padding:2px 8px;border-radius:999px}
-.links{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.wrap{max-width:1180px;margin:0 auto;padding:0 22px 72px}
+header{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+.nav{max-width:1180px;margin:0 auto;padding:14px 22px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;color:var(--text);letter-spacing:-.02em}
+.brand .logo-ring{width:28px;height:28px;border-radius:9px;background:linear-gradient(135deg,#0d9488,#0284c7);display:grid;place-items:center;color:#fff;font-size:14px;font-weight:900;box-shadow:0 4px 12px rgba(13,148,136,.3)}
+.brand small{font-weight:700;font-size:11px;color:var(--teal-dark);background:#ccfbf1;padding:3px 9px;border-radius:999px;letter-spacing:.03em;text-transform:uppercase}
+.links{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .links a{color:var(--muted);font-weight:600;font-size:14px;padding:8px 13px;border-radius:10px;transition:.15s}
-.links a:hover,.links a.active{color:var(--text);background:var(--surface2);text-decoration:none}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 18px;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer;border:1px solid transparent;transition:.15s;text-decoration:none}
-.btn-primary{background:var(--accent);color:#042015}
-.btn-primary:hover{background:#34d399;text-decoration:none}
-.btn-sec{background:var(--surface2);color:var(--text);border-color:var(--border)}
-.btn-sec:hover{border-color:var(--blue);text-decoration:none}
+.links a:hover{color:var(--text);background:var(--surface2);text-decoration:none}
+.links a.active{color:#fff;background:linear-gradient(135deg,#0d9488,#0284c7);box-shadow:0 4px 12px rgba(2,132,199,.22);text-decoration:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 20px;border-radius:11px;font-weight:700;font-size:14px;cursor:pointer;border:1px solid transparent;transition:.18s;text-decoration:none}
+.btn-primary{background:linear-gradient(135deg,#0d9488,#0284c7);color:#fff;box-shadow:0 6px 18px rgba(13,148,136,.25)}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(2,132,199,.32);text-decoration:none}
+.btn-sec{background:#fff;color:var(--text);border-color:var(--border)}
+.btn-sec:hover{border-color:var(--cyan);background:var(--surface2);text-decoration:none}
 .btn-sm{padding:6px 12px;font-size:13px;border-radius:8px}
-.hero{padding:48px 0 28px;max-width:780px}
-.status-pill{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#6ee7b7;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);padding:5px 12px;border-radius:999px;margin-bottom:16px}
-.status-pill .live{width:8px;height:8px;border-radius:50%;background:#10b981}
-h1{margin:0 0 12px;font-size:clamp(28px,4vw,42px);line-height:1.15;letter-spacing:-.02em}
-.lead{margin:0 0 24px;font-size:17px;color:var(--muted)}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:24px 0}
-.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px 20px}
-.kpi .lbl{font-size:13px;color:var(--muted);font-weight:600;margin-bottom:6px}
+.hero-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:36px;align-items:center;padding:48px 0 28px}
+@media(max-width:860px){.hero-grid{grid-template-columns:1fr;padding:30px 0 18px}}
+.status-pill{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--teal-dark);background:#ccfbf1;border:1px solid #99f6e4;padding:5px 14px;border-radius:999px;margin-bottom:16px}
+.status-pill .pulse{width:8px;height:8px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 4px rgba(13,148,136,.2)}
+h1{margin:0 0 14px;font-size:clamp(30px,4.2vw,46px);line-height:1.12;letter-spacing:-.03em;color:var(--text)}
+.grad-txt{background:linear-gradient(135deg,#0d9488,#0284c7,#4f46e5);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.lead{margin:0 0 26px;font-size:17px;color:var(--muted)}
+.hero-art{background:linear-gradient(145deg,#0b1f33,#0f3554 55%,#0d5c63);border-radius:22px;padding:24px;color:#e0f2fe;box-shadow:0 20px 50px rgba(11,31,51,.18);position:relative;overflow:hidden}
+.hero-art svg{width:100%;height:auto;display:block}
+.hero-caption{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12px;color:#99f6e4;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:24px 0}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px 22px;box-shadow:var(--shadow)}
+.kpi .lbl{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin-bottom:6px}
 .kpi .val{font-size:28px;font-weight:800;letter-spacing:-.02em;color:var(--text)}
-.kpi .sub{font-size:12px;color:var(--muted);margin-top:4px}
-.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin:24px 0}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin:24px 0}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:22px 24px;margin-bottom:18px}
-.card h2{margin:0 0 10px;font-size:19px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.card h3{margin:0 0 8px;font-size:16px}
+.kpi .sub{font-size:13px;color:var(--muted);margin-top:4px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin:24px 0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;margin:24px 0}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px 26px;margin-bottom:20px;box-shadow:var(--shadow)}
+.card h2{margin:0 0 10px;font-size:20px;letter-spacing:-.01em;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.card h3{margin:0 0 8px;font-size:17px}
 .muted{color:var(--muted)}
 .small{font-size:13px}
-.err-banner{display:none;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);color:#fca5a5;padding:12px 16px;border-radius:10px;margin:16px 0;font-size:14px}
-.tbl-wrap{overflow-x:auto;margin-top:10px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.err-banner{display:none;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px 16px;border-radius:12px;margin:16px 0;font-size:14px;font-weight:600}
+.tbl-wrap{overflow-x:auto;margin-top:12px}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:10px 12px;border-bottom:1px solid var(--border)}
-td{padding:12px;border-bottom:1px solid rgba(35,50,82,.55);vertical-align:middle}
+th{text-align:left;color:var(--muted);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:11px 12px;border-bottom:2px solid var(--border);background:var(--surface2)}
+td{padding:12px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:hover td{background:#f8fcff}
 tr:last-child td{border-bottom:none}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700}
-.pill-g{background:rgba(16,185,129,.14);color:#6ee7b7}
-.pill-r{background:rgba(239,68,68,.14);color:#fca5a5}
-.pill-b{background:rgba(56,189,248,.14);color:#7dd3fc}
-.pill-a{background:rgba(245,158,11,.14);color:#fcd34d}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.pill-g{background:#dcfce7;color:#166534}
+.pill-r{background:#fee2e2;color:#991b1b}
+.pill-b{background:#e0f2fe;color:#075985}
+.pill-a{background:#fef3c7;color:#92400e}
 .sdot{width:8px;height:8px;border-radius:50%;display:inline-block}
-.sdot-g{background:#10b981}
-.sdot-r{background:#ef4444}
+.sdot-g{background:#16a34a}
+.sdot-r{background:#dc2626}
 .input-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
-input[type=text]{flex:1;min-width:240px;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:11px 14px;border-radius:10px;font-size:14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-input[type=text]:focus{outline:none;border-color:var(--accent)}
-.cmd-box{background:#070c17;border:1px solid var(--border);border-radius:10px;padding:14px 16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:#e2e8f0;overflow-x:auto;margin:10px 0;white-space:pre-wrap;word-break:break-all}
-.tabs{display:flex;gap:8px;margin:10px 0}
-.tab{background:var(--bg);border:1px solid var(--border);color:var(--muted);padding:7px 14px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px}
-.tab.active{background:var(--surface2);color:var(--text);border-color:var(--accent)}
-.smiles{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#cbd5e1;background:var(--bg);padding:4px 8px;border-radius:6px;cursor:pointer;display:inline-block;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
-.smiles:hover{border:1px solid var(--blue)}
-details{margin-top:14px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 16px}
-summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--blue)}
-footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--border);color:var(--muted);font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+input[type=text],input[type=password],input[type=number],select{flex:1;min-width:220px;background:#fff;border:1.5px solid var(--border);color:var(--text);padding:11px 14px;border-radius:10px;font-size:14px}
+input:focus,select:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(13,148,136,.12)}
+.cmd-box{background:#0b1f33;color:#e0f2fe;border-radius:12px;padding:16px 18px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;overflow-x:auto;margin:12px 0;white-space:pre-wrap;word-break:break-all}
+.tabs{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+.tab{background:var(--surface2);border:1.5px solid var(--border);color:var(--muted);padding:8px 16px;border-radius:10px;cursor:pointer;font-weight:700;font-size:13px;transition:.15s}
+.tab.active{background:var(--teal);color:#fff;border-color:var(--teal)}
+.mode-box{border:2px solid var(--border);border-radius:14px;padding:16px;cursor:pointer;transition:.15s;background:#fff}
+.mode-box.active{border-color:var(--teal);background:#f0fdfa;box-shadow:0 6px 18px rgba(13,148,136,.12)}
+.smiles{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--text);background:var(--surface2);border:1px solid var(--border);padding:4px 8px;border-radius:6px;cursor:pointer;display:inline-block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+.smiles:hover{border-color:var(--cyan)}
+details{margin-top:14px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px 16px}
+summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--teal-dark)}
+footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--border);color:var(--muted);font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
 </style>
 </head>
 <body>
 <header><nav class="nav">
-  <a class="brand" href="/"><span class="dot"></span>CuraHash <small>Testnet</small></a>
+  <a class="brand" href="/"><span class="logo-ring">C</span>CuraHash <small>Testnet</small></a>
   <div class="links">
     <a class="active" href="/">Accueil</a>
-    <a href="/pool">Pool de Minage</a>
-    <a href="/explorer">Explorer &amp; Molécules</a>
+    <a href="/pool">Pool Solo / PPLNS</a>
+    <a href="/explorer">Explorer Crypto</a>
+    <a href="/science">Science & Labos</a>
     <a href="/wallet">Web Wallet</a>
   </div>
 </nav></header>
-
 <div class="wrap">
-  <div id="errBox" class="err-banner">Nœud temporairement injoignable — nouvelle tentative automatique dans 5 s…</div>
+  <div id="errBox" class="err-banner">Nœud temporairement injoignable — nouvelle tentative dans 5 s…</div>
 
-  <section class="hero">
-    <div class="status-pill"><span class="live"></span>Réseau de test ouvert · Jetons de test (tCURA)</div>
-    <h1>Mine du CURA en aidant à découvrir de nouveaux médicaments.</h1>
-    <p class="lead">Au lieu de gaspiller l'électricité dans des calculs inutiles, tes cartes graphiques testent de vraies molécules contre des bactéries résistantes (tuberculose, staphylocoque, paludisme) et publient les meilleurs candidats en accès libre pour les laboratoires et universités.</p>
-    <div style="display:flex;gap:12px;flex-wrap:wrap">
-      <a class="btn btn-primary" href="/pool">Commencer à miner</a>
-      <a class="btn btn-sec" href="/explorer">Voir les molécules trouvées</a>
+  <section class="hero-grid">
+    <div>
+      <div class="status-pill"><span class="pulse"></span>Réseau de test ouvert · Jetons de test (tCURA)</div>
+      <h1>Transforme la puissance GPU en <span class="grad-txt">futures découvertes médicales</span>.</h1>
+      <p class="lead">CuraHash est la première blockchain open-source dont le minage teste de vraies molécules en 3D contre les bactéries résistantes (tuberculose, MRSA, paludisme). Chaque bloc miné rémunère les mineurs et offre des candidats vérifiés aux laboratoires et universités.</p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        <a class="btn btn-primary" href="/pool">Commencer à miner</a>
+        <a class="btn btn-sec" href="/science">Explorer les molécules 3D</a>
+      </div>
+    </div>
+    <div class="hero-art">
+      <svg viewBox="0 0 420 270" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Structure moléculaire 3D CuraHash">
+        <defs>
+          <radialGradient id="g1" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#2dd4bf"/><stop offset="100%" stop-color="#0d9488"/></radialGradient>
+          <radialGradient id="g2" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0284c7"/></radialGradient>
+          <radialGradient id="g3" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#a5b4fc"/><stop offset="100%" stop-color="#4f46e5"/></radialGradient>
+        </defs>
+        <g stroke="#38bdf8" stroke-opacity="0.35" stroke-width="2">
+          <line x1="80" y1="135" x2="155" y2="75"/><line x1="155" y1="75" x2="255" y2="75"/>
+          <line x1="255" y1="75" x2="320" y2="135"/><line x1="320" y1="135" x2="255" y2="195"/>
+          <line x1="255" y1="195" x2="155" y2="195"/><line x1="155" y1="195" x2="80" y2="135"/>
+          <line x1="155" y1="75" x2="205" y2="135"/><line x1="255" y1="195" x2="205" y2="135"/>
+          <line x1="320" y1="135" x2="378" y2="102"/><line x1="80" y1="135" x2="34" y2="165"/>
+          <line x1="255" y1="75" x2="295" y2="32"/>
+        </g>
+        <circle cx="205" cy="135" r="78" stroke="#2dd4bf" stroke-opacity="0.2" stroke-dasharray="5 6" stroke-width="1.5"/>
+        <circle cx="205" cy="135" r="112" stroke="#38bdf8" stroke-opacity="0.14" stroke-dasharray="3 7" stroke-width="1.5"/>
+        <circle cx="80" cy="135" r="13" fill="url(#g2)"/>
+        <circle cx="155" cy="75" r="15" fill="url(#g1)"/>
+        <circle cx="255" cy="75" r="14" fill="url(#g2)"/>
+        <circle cx="320" cy="135" r="16" fill="url(#g3)"/>
+        <circle cx="255" cy="195" r="14" fill="url(#g1)"/>
+        <circle cx="155" cy="195" r="13" fill="url(#g2)"/>
+        <circle cx="205" cy="135" r="19" fill="url(#g1)">
+          <animate attributeName="r" values="18;21;18" dur="3s" repeatCount="indefinite"/>
+        </circle>
+        <circle cx="378" cy="102" r="9" fill="#99f6e4"/>
+        <circle cx="34" cy="165" r="8" fill="#7dd3fc"/>
+        <circle cx="295" cy="32" r="9" fill="#c7d2fe"/>
+        <text x="205" y="140" text-anchor="middle" fill="#042f2e" font-size="11" font-weight="800" font-family="sans-serif">PDB</text>
+      </svg>
+      <div class="hero-caption">
+        <span>Docking 3D déterministe · AutoDock Vina 1.2.7</span>
+        <span id="heroBlocks">Bloc #--</span>
+      </div>
     </div>
   </section>
 
   <div class="kpis">
-    <div class="kpi"><div class="lbl">Vitesse du réseau</div><div class="val" id="kHash">--</div><div class="sub">Molécules testées par seconde</div></div>
-    <div class="kpi"><div class="lbl">Récompense par bloc</div><div class="val">10 tCURA</div><div class="sub">1 bloc toutes les ~60 s (Testnet)</div></div>
-    <div class="kpi"><div class="lbl">Molécules certifiées Labo</div><div class="val" id="kCert">--</div><div class="sub">Vérifiées en 3D (fichiers .SDF)</div></div>
-    <div class="kpi"><div class="lbl">Catalogue chimique</div><div class="val">1 048 576</div><div class="sub">Molécules valides à tester</div></div>
+    <div class="kpi"><div class="lbl">Puissance de criblage</div><div class="val" id="kHash">--</div><div class="sub">Molécules testées / seconde</div></div>
+    <div class="kpi"><div class="lbl">Récompense par bloc</div><div class="val">10 tCURA</div><div class="sub">1 bloc toutes les ~60 s</div></div>
+    <div class="kpi"><div class="lbl">Molécules certifiées 3D</div><div class="val" id="kCert">--</div><div class="sub">Export .SDF + PubChem / ZINC20</div></div>
+    <div class="kpi"><div class="lbl">Espace moléculaire</div><div class="val">1 048 576</div><div class="sub">Candidats médicinales valides</div></div>
   </div>
 
   <div class="grid3">
     <div class="card">
-      <h3>1. Je veux miner</h3>
-      <p class="muted">Compatible NVIDIA, AMD, Intel et CPU. Un seul programme, chaque carte tourne indépendamment sans attendre les autres. Paiement direct sur le nœud en Solo ou PPLNS.</p>
+      <h3>1. Miner (Solo ou PPLNS)</h3>
+      <p class="muted">Un seul mineur NVIDIA, AMD, Intel &amp; CPU. Choisis entre <strong>PPLNS</strong> (revenus réguliers) ou <strong>SOLO</strong> (100 % du bloc). Chaque GPU tourne indépendamment.</p>
       <a class="btn btn-sec" href="/pool">Ouvrir la Pool &rarr;</a>
     </div>
     <div class="card">
-      <h3>2. Je veux analyser les molécules</h3>
-      <p class="muted">Laboratoires, universités et étudiants : téléchargez gratuitement les poses 3D (.SDF pour PyMOL / ChimeraX), les fiches FAIR + BibTeX et les liens PubChem / ZINC20.</p>
-      <a class="btn btn-sec" href="/explorer">Ouvrir l'Explorer &rarr;</a>
+      <h3>2. Explorer la Blockchain</h3>
+      <p class="muted">Vrai explorateur crypto : suis les blocs, les hash de transactions, les adresses <code>cura1...</code> et les API standard prêtes pour les exchanges.</p>
+      <a class="btn btn-sec" href="/explorer">Explorer Crypto &rarr;</a>
     </div>
     <div class="card">
-      <h3>3. Je veux soumettre une cible</h3>
-      <p class="muted">Un laboratoire peut soumettre sa propre protéine (PDB) contre un dépôt en CURA (50 % brûlés + 50 % bonus mineurs), avec option d'embargo confidentiel.</p>
-      <a class="btn btn-sec" href="/wallet">Ouvrir le Web Wallet &rarr;</a>
+      <h3>3. Recherche &amp; Laboratoires</h3>
+      <p class="muted">Télécharge les poses 3D <code>.SDF</code> pour PyMOL/ChimeraX, le bundle FAIR + BibTeX, ou soumets ta propre protéine PDB en <code>CURA</code>.</p>
+      <a class="btn btn-sec" href="/science">Portail Science &rarr;</a>
     </div>
   </div>
 
   <div class="card">
-    <h2><span>Preuve scientifique indépendante</span><span class="pill pill-g">Vérifié par AutoDock Vina 1.2.7</span></h2>
-    <p class="muted">Chaque candidat trouvé par les mineurs est re-testé en 3D par un logiciel indépendant (AutoDock Vina) sur de vraies protéines expérimentales (RCSB PDB). <strong>Plus le score en kcal/mol est négatif, plus la molécule s'attache fort à la cible.</strong></p>
+    <h2><span>Preuve scientifique vérifiée</span><span class="pill pill-g">AutoDock Vina 1.2.7 · ROC-AUC 1,000</span></h2>
+    <p class="muted">Nos candidats sont re-validés de manière indépendante en 3D sur de vraies protéines cristallographiques (RCSB PDB). <strong>Plus le score en kcal/mol est négatif, plus la liaison avec la bactérie est forte.</strong></p>
     <div class="tbl-wrap">
       <table>
-        <thead><tr><th>Groupe comparé</th><th>Score moyen (kcal/mol)</th><th>Meilleur score</th><th>Propreté chimique</th></tr></thead>
+        <thead><tr><th>Groupe comparé</th><th>Score Vina moyen</th><th>Meilleur score</th><th>Filtres chimiques</th></tr></thead>
         <tbody>
-          <tr><td><strong>Molécules trouvées par CuraHash (n=15)</strong></td><td><span class="pill pill-g">-7,13 kcal/mol</span></td><td><strong>-8,49 kcal/mol</strong></td><td>14/15 propres</td></tr>
-          <tr><td>Antibiotiques cliniques connus (n=6)</td><td><span class="pill pill-b">-6,11 kcal/mol</span></td><td>-7,64 kcal/mol</td><td>6/6 propres</td></tr>
-          <tr><td>Témoins négatifs / molécules inactives (n=6)</td><td><span class="pill pill-a">-2,81 kcal/mol</span></td><td>-3,11 kcal/mol</td><td>6/6 propres</td></tr>
+          <tr><td><strong>Candidats découverts par CuraHash (n=15)</strong></td><td><span class="pill pill-g">-7,13 kcal/mol</span></td><td><strong>-8,49 kcal/mol</strong></td><td>14/15 propres</td></tr>
+          <tr><td>Antibiotiques cliniques de référence (n=6)</td><td><span class="pill pill-b">-6,11 kcal/mol</span></td><td>-7,64 kcal/mol</td><td>6/6 propres</td></tr>
+          <tr><td>Témoins négatifs inactifs (n=6)</td><td><span class="pill pill-a">-2,81 kcal/mol</span></td><td>-3,11 kcal/mol</td><td>6/6 propres</td></tr>
         </tbody>
       </table>
     </div>
-    <div style="margin-top:14px;padding:12px 16px;background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.25);border-radius:10px;font-size:14px">
-      <strong>Contrôle qualité ChEMBL (EMBL-EBI) :</strong> sur la protéine tuberculose <code>4TZK</code>, notre pipeline classe <strong>8/8 vrais inhibiteurs actifs (IC50 &le; 500 nM)</strong> devant <strong>8/8 médicaments témoins</strong> — <strong>ROC-AUC = 1,000</strong> (séparation parfaite).
+    <div style="margin-top:14px;padding:14px 16px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:12px;font-size:14px">
+      <strong>Validation ChEMBL (EMBL-EBI) sur MDR-TB (<code>4TZK</code>) :</strong> <strong>8/8 vrais inhibiteurs actifs (IC50 &le; 500 nM)</strong> classés devant <strong>8/8 témoins</strong> — <strong>ROC-AUC = 1,000</strong>.
     </div>
     <details>
-      <summary>Détails techniques &amp; transparence scientifique</summary>
+      <summary>Détails techniques, Exchanges &amp; Programme Testeurs</summary>
       <p class="small muted" style="margin:10px 0 0">
-        • <strong>Moteur PoUW :</strong> MolHash-V1 (calcul 100 % entier bit-à-bit GPU/CPU, vérifiable en &lt; 1 ms).<br>
-        • <strong>Validation secondaire :</strong> RDKit (Lipinski, Veber, QED, PAINS, Brenk) + AutoDock Vina 1.2.7 + recherche d'analogues PubChem &amp; ZINC20.<br>
-        • <strong>5 protéines prioritaires OMS vérifiées (SHA256) :</strong> MRSA (<code>1VQQ</code>), Tuberculose MDR-TB (<code>4TZK</code>), Paludisme (<code>3QGT</code>), <em>A. baumannii</em> (<code>3UE3</code>) et <em>P. aeruginosa</em> (<code>3UHM</code>).<br>
-        • <strong>Honnêteté médicale :</strong> le docking informatique sélectionne des candidats prometteurs ; seule l'expérimentation en laboratoire (<em>in vitro</em>) prouve un médicament.<br>
-        • <strong>Programme Testeurs :</strong> 1 % plafonné (210 000 CURA max, limite 15 %/adresse) réservé au lancement Mainnet pour les testeurs du Testnet, 99 % Fair Launch.
+        • <strong>Architecture égalitaire :</strong> chaque <code>cura-node</code> intègre la Pool Solo/PPLNS, l'Explorer et les API Exchanges (<code>/api/tx/:hash</code>, <code>/api/address/:addr/txs</code>, <code>/api/address/validate/:addr</code>).<br>
+        • <strong>Programme Testeurs :</strong> 1 % plafonné (210 000 CURA max, limite 15 %/adresse) réservé au Genesis Mainnet pour les testeurs du Testnet, 99 % Fair Launch.<br>
+        • <strong>Rigueur médicale :</strong> le docking sélectionne des candidats prometteurs ; seule l'expérimentation <em>in vitro</em> valide un médicament.
       </p>
     </details>
   </div>
 
   <footer>
-    <span>CuraHash — Open-Source (MIT) · Standard FAIR</span>
-    <span><a href="/api/info">API Info</a> · <a href="/api/certified.sdf">Pack 3D .SDF</a> · <a href="/api/certified/bundle.json">Bundle FAIR JSON</a></span>
+    <span>CuraHash — Open-Source (MIT) · BioTech Proof-of-Useful-Work</span>
+    <span><a href="/api/info">API Node</a> · <a href="/science">Portail Science</a> · <a href="/explorer">Explorer Crypto</a></span>
   </footer>
 </div>
 <script>
-function fmtRate(n){if(!n||n<=0)return '0 mol/s';if(n>=1e6)return (n/1e6).toFixed(2)+' M mol/s';if(n>=1e3)return (n/1e3).toFixed(1)+' k mol/s';return Math.round(n)+' mol/s';}
+function fmtRate(n){if(!n||n<=0)return "0 mol/s";if(n>=1e6)return (n/1e6).toFixed(2)+" M mol/s";if(n>=1e3)return (n/1e3).toFixed(1)+" k mol/s";return Math.round(n)+" mol/s";}
 async function load(){
   try{
     const [info, pool, wk, cert] = await Promise.all([
-      fetch('/api/info').then(r=>{if(!r.ok)throw 0;return r.json();}),
-      fetch('/api/pool/stats').then(r=>{if(!r.ok)throw 0;return r.json();}),
-      fetch('/api/pool/workers').then(r=>r.ok?r.json():{workers:[]}).catch(()=>({workers:[]})),
-      fetch('/api/certified').then(r=>r.ok?r.json():{count:0}).catch(()=>({count:0}))
+      fetch("/api/info").then(r=>{if(!r.ok)throw 0;return r.json();}),
+      fetch("/api/pool/stats").then(r=>{if(!r.ok)throw 0;return r.json();}),
+      fetch("/api/pool/workers").then(r=>r.ok?r.json():{workers:[]}).catch(()=>({workers:[]})),
+      fetch("/api/certified").then(r=>r.ok?r.json():{count:0}).catch(()=>({count:0}))
     ]);
-    document.getElementById('errBox').style.display='none';
+    document.getElementById("errBox").style.display="none";
     const now=Date.now()/1000;
     const repSum=(wk.workers||[]).filter(w=>(now-(w.last_seen||0))<180).reduce((s,w)=>s+(w.reported_hashrate_lps||0),0);
-    const rate = repSum || pool.est_pool_hashrate_lps || 0;
-    document.getElementById('kHash').textContent = fmtRate(rate);
-    document.getElementById('kCert').textContent = (cert.lab_certified ?? cert.count ?? 0) + ' / ' + (cert.count ?? 0);
+    document.getElementById("kHash").textContent=fmtRate(repSum||pool.est_pool_hashrate_lps||0);
+    document.getElementById("kCert").textContent=(cert.lab_certified??cert.count??0)+" / "+(cert.count??0);
+    document.getElementById("heroBlocks").textContent="Bloc #"+(info.height??0);
   }catch(e){
-    document.getElementById('errBox').style.display='block';
+    document.getElementById("errBox").style.display="block";
   }
 }
 load(); setInterval(load, 5000);
@@ -883,109 +1160,120 @@ const POOL_HTML: &str = r##"<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pool de Minage — CuraHash (CURA)</title>
+<title>Pool Solo &amp; PPLNS — CuraHash (CURA)</title>
 <style>
 :root{
-  --bg:#0b1120; --surface:#111a2e; --surface2:#16223a; --border:#233252;
-  --text:#f1f5f9; --muted:#94a3b8; --accent:#10b981; --accent-h:#059669;
-  --blue:#38bdf8; --amber:#f59e0b; --red:#ef4444; --radius:14px;
+  --bg:#f4f9fc; --surface:#ffffff; --surface2:#eef6fb; --border:#d7e6f2;
+  --text:#0b1f33; --muted:#526b84; --teal:#0d9488; --teal-dark:#0f766e;
+  --cyan:#0284c7; --indigo:#4f46e5; --amber:#d97706; --red:#dc2626;
+  --shadow:0 8px 28px rgba(11,31,51,.06); --radius:16px;
 }
 *{box-sizing:border-box}
-body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.55;background:var(--bg);color:var(--text)}
-a{color:var(--blue);text-decoration:none}
+body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.6;background:radial-gradient(1200px 500px at 85% -10%,rgba(2,132,199,.12),transparent 60%),radial-gradient(900px 450px at 10% 0%,rgba(13,148,136,.10),transparent 55%),var(--bg);color:var(--text)}
+a{color:var(--cyan);text-decoration:none}
 a:hover{text-decoration:underline}
-.wrap{max-width:1160px;margin:0 auto;padding:0 20px 64px}
-header{position:sticky;top:0;z-index:20;background:rgba(11,17,32,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
-.nav{max-width:1160px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;color:var(--text)}
-.brand .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
-.brand small{font-weight:600;font-size:12px;color:var(--accent);background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.3);padding:2px 8px;border-radius:999px}
-.links{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.wrap{max-width:1180px;margin:0 auto;padding:0 22px 72px}
+header{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+.nav{max-width:1180px;margin:0 auto;padding:14px 22px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;color:var(--text);letter-spacing:-.02em}
+.brand .logo-ring{width:28px;height:28px;border-radius:9px;background:linear-gradient(135deg,#0d9488,#0284c7);display:grid;place-items:center;color:#fff;font-size:14px;font-weight:900;box-shadow:0 4px 12px rgba(13,148,136,.3)}
+.brand small{font-weight:700;font-size:11px;color:var(--teal-dark);background:#ccfbf1;padding:3px 9px;border-radius:999px;letter-spacing:.03em;text-transform:uppercase}
+.links{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .links a{color:var(--muted);font-weight:600;font-size:14px;padding:8px 13px;border-radius:10px;transition:.15s}
-.links a:hover,.links a.active{color:var(--text);background:var(--surface2);text-decoration:none}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 18px;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer;border:1px solid transparent;transition:.15s;text-decoration:none}
-.btn-primary{background:var(--accent);color:#042015}
-.btn-primary:hover{background:#34d399;text-decoration:none}
-.btn-sec{background:var(--surface2);color:var(--text);border-color:var(--border)}
-.btn-sec:hover{border-color:var(--blue);text-decoration:none}
+.links a:hover{color:var(--text);background:var(--surface2);text-decoration:none}
+.links a.active{color:#fff;background:linear-gradient(135deg,#0d9488,#0284c7);box-shadow:0 4px 12px rgba(2,132,199,.22);text-decoration:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 20px;border-radius:11px;font-weight:700;font-size:14px;cursor:pointer;border:1px solid transparent;transition:.18s;text-decoration:none}
+.btn-primary{background:linear-gradient(135deg,#0d9488,#0284c7);color:#fff;box-shadow:0 6px 18px rgba(13,148,136,.25)}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(2,132,199,.32);text-decoration:none}
+.btn-sec{background:#fff;color:var(--text);border-color:var(--border)}
+.btn-sec:hover{border-color:var(--cyan);background:var(--surface2);text-decoration:none}
 .btn-sm{padding:6px 12px;font-size:13px;border-radius:8px}
-.hero{padding:48px 0 28px;max-width:780px}
-.status-pill{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#6ee7b7;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);padding:5px 12px;border-radius:999px;margin-bottom:16px}
-.status-pill .live{width:8px;height:8px;border-radius:50%;background:#10b981}
-h1{margin:0 0 12px;font-size:clamp(28px,4vw,42px);line-height:1.15;letter-spacing:-.02em}
-.lead{margin:0 0 24px;font-size:17px;color:var(--muted)}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:24px 0}
-.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px 20px}
-.kpi .lbl{font-size:13px;color:var(--muted);font-weight:600;margin-bottom:6px}
+.hero-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:36px;align-items:center;padding:48px 0 28px}
+@media(max-width:860px){.hero-grid{grid-template-columns:1fr;padding:30px 0 18px}}
+.status-pill{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--teal-dark);background:#ccfbf1;border:1px solid #99f6e4;padding:5px 14px;border-radius:999px;margin-bottom:16px}
+.status-pill .pulse{width:8px;height:8px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 4px rgba(13,148,136,.2)}
+h1{margin:0 0 14px;font-size:clamp(30px,4.2vw,46px);line-height:1.12;letter-spacing:-.03em;color:var(--text)}
+.grad-txt{background:linear-gradient(135deg,#0d9488,#0284c7,#4f46e5);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.lead{margin:0 0 26px;font-size:17px;color:var(--muted)}
+.hero-art{background:linear-gradient(145deg,#0b1f33,#0f3554 55%,#0d5c63);border-radius:22px;padding:24px;color:#e0f2fe;box-shadow:0 20px 50px rgba(11,31,51,.18);position:relative;overflow:hidden}
+.hero-art svg{width:100%;height:auto;display:block}
+.hero-caption{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12px;color:#99f6e4;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:24px 0}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px 22px;box-shadow:var(--shadow)}
+.kpi .lbl{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin-bottom:6px}
 .kpi .val{font-size:28px;font-weight:800;letter-spacing:-.02em;color:var(--text)}
-.kpi .sub{font-size:12px;color:var(--muted);margin-top:4px}
-.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin:24px 0}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin:24px 0}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:22px 24px;margin-bottom:18px}
-.card h2{margin:0 0 10px;font-size:19px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.card h3{margin:0 0 8px;font-size:16px}
+.kpi .sub{font-size:13px;color:var(--muted);margin-top:4px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin:24px 0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;margin:24px 0}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px 26px;margin-bottom:20px;box-shadow:var(--shadow)}
+.card h2{margin:0 0 10px;font-size:20px;letter-spacing:-.01em;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.card h3{margin:0 0 8px;font-size:17px}
 .muted{color:var(--muted)}
 .small{font-size:13px}
-.err-banner{display:none;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);color:#fca5a5;padding:12px 16px;border-radius:10px;margin:16px 0;font-size:14px}
-.tbl-wrap{overflow-x:auto;margin-top:10px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.err-banner{display:none;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px 16px;border-radius:12px;margin:16px 0;font-size:14px;font-weight:600}
+.tbl-wrap{overflow-x:auto;margin-top:12px}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:10px 12px;border-bottom:1px solid var(--border)}
-td{padding:12px;border-bottom:1px solid rgba(35,50,82,.55);vertical-align:middle}
+th{text-align:left;color:var(--muted);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:11px 12px;border-bottom:2px solid var(--border);background:var(--surface2)}
+td{padding:12px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:hover td{background:#f8fcff}
 tr:last-child td{border-bottom:none}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700}
-.pill-g{background:rgba(16,185,129,.14);color:#6ee7b7}
-.pill-r{background:rgba(239,68,68,.14);color:#fca5a5}
-.pill-b{background:rgba(56,189,248,.14);color:#7dd3fc}
-.pill-a{background:rgba(245,158,11,.14);color:#fcd34d}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.pill-g{background:#dcfce7;color:#166534}
+.pill-r{background:#fee2e2;color:#991b1b}
+.pill-b{background:#e0f2fe;color:#075985}
+.pill-a{background:#fef3c7;color:#92400e}
 .sdot{width:8px;height:8px;border-radius:50%;display:inline-block}
-.sdot-g{background:#10b981}
-.sdot-r{background:#ef4444}
+.sdot-g{background:#16a34a}
+.sdot-r{background:#dc2626}
 .input-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
-input[type=text]{flex:1;min-width:240px;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:11px 14px;border-radius:10px;font-size:14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-input[type=text]:focus{outline:none;border-color:var(--accent)}
-.cmd-box{background:#070c17;border:1px solid var(--border);border-radius:10px;padding:14px 16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:#e2e8f0;overflow-x:auto;margin:10px 0;white-space:pre-wrap;word-break:break-all}
-.tabs{display:flex;gap:8px;margin:10px 0}
-.tab{background:var(--bg);border:1px solid var(--border);color:var(--muted);padding:7px 14px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px}
-.tab.active{background:var(--surface2);color:var(--text);border-color:var(--accent)}
-.smiles{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#cbd5e1;background:var(--bg);padding:4px 8px;border-radius:6px;cursor:pointer;display:inline-block;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
-.smiles:hover{border:1px solid var(--blue)}
-details{margin-top:14px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 16px}
-summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--blue)}
-footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--border);color:var(--muted);font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+input[type=text],input[type=password],input[type=number],select{flex:1;min-width:220px;background:#fff;border:1.5px solid var(--border);color:var(--text);padding:11px 14px;border-radius:10px;font-size:14px}
+input:focus,select:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(13,148,136,.12)}
+.cmd-box{background:#0b1f33;color:#e0f2fe;border-radius:12px;padding:16px 18px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;overflow-x:auto;margin:12px 0;white-space:pre-wrap;word-break:break-all}
+.tabs{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+.tab{background:var(--surface2);border:1.5px solid var(--border);color:var(--muted);padding:8px 16px;border-radius:10px;cursor:pointer;font-weight:700;font-size:13px;transition:.15s}
+.tab.active{background:var(--teal);color:#fff;border-color:var(--teal)}
+.mode-box{border:2px solid var(--border);border-radius:14px;padding:16px;cursor:pointer;transition:.15s;background:#fff}
+.mode-box.active{border-color:var(--teal);background:#f0fdfa;box-shadow:0 6px 18px rgba(13,148,136,.12)}
+.smiles{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--text);background:var(--surface2);border:1px solid var(--border);padding:4px 8px;border-radius:6px;cursor:pointer;display:inline-block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+.smiles:hover{border-color:var(--cyan)}
+details{margin-top:14px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px 16px}
+summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--teal-dark)}
+footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--border);color:var(--muted);font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
 </style>
 </head>
 <body>
 <header><nav class="nav">
-  <a class="brand" href="/"><span class="dot"></span>CuraHash <small>Pool Live</small></a>
+  <a class="brand" href="/"><span class="logo-ring">C</span>CuraHash <small>Testnet</small></a>
   <div class="links">
     <a href="/">Accueil</a>
-    <a class="active" href="/pool">Pool de Minage</a>
-    <a href="/explorer">Explorer &amp; Molécules</a>
+    <a class="active" href="/pool">Pool Solo / PPLNS</a>
+    <a href="/explorer">Explorer Crypto</a>
+    <a href="/science">Science & Labos</a>
     <a href="/wallet">Web Wallet</a>
   </div>
 </nav></header>
-
 <div class="wrap">
-  <div id="errBox" class="err-banner">Nœud injoignable — nouvelle tentative dans 5 s…</div>
+  <div id="errBox" class="err-banner">Nœud temporairement injoignable — nouvelle tentative dans 5 s…</div>
 
   <div style="padding:28px 0 8px;display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px">
     <div>
-      <h1 style="margin:0 0 6px;font-size:30px">Pool de Minage Intégrée</h1>
-      <p class="muted" style="margin:0">Minage direct sur le nœud sans intermédiaire · Mode <strong id="pMode">PPLNS</strong> · Jetons de test (<code>tCURA</code>)</p>
+      <h1 style="margin:0 0 6px;font-size:32px">Pool de Minage Intégrée</h1>
+      <p class="muted" style="margin:0">Minage direct sur le nœud · Mode actif du nœud : <span class="pill pill-b" id="pMode">PPLNS</span> · Jetons de test (<code>tCURA</code>)</p>
     </div>
-    <a class="btn btn-primary" href="#guide">Comment miner en 2 min</a>
+    <a class="btn btn-primary" href="#guide">Configurer mon mineur</a>
   </div>
 
   <div class="kpis">
     <div class="kpi"><div class="lbl">Vitesse totale de la Pool</div><div class="val" id="pHash">--</div><div class="sub" id="pHashSub">Vérifiée : --</div></div>
-    <div class="kpi"><div class="lbl">Mineurs actifs</div><div class="val" id="pWorkers">--</div><div class="sub" id="pShares">Parts dans la fenêtre : --</div></div>
+    <div class="kpi"><div class="lbl">Mineurs actifs</div><div class="val" id="pWorkers">--</div><div class="sub" id="pShares">Parts fenêtre : --</div></div>
     <div class="kpi"><div class="lbl">Bloc actuel</div><div class="val" id="pHeight">--</div><div class="sub" id="pDiff">Difficulté : --</div></div>
-    <div class="kpi"><div class="lbl">Récompense par bloc</div><div class="val">10 tCURA</div><div class="sub" id="pFee">Frais pool : 1 %</div></div>
+    <div class="kpi"><div class="lbl">Récompense / bloc</div><div class="val">10 tCURA</div><div class="sub" id="pFee">Frais opérateur : 1 %</div></div>
   </div>
 
   <div class="card">
     <h2>Suivre mon adresse de minage</h2>
-    <p class="muted small" style="margin:0">Colle ton adresse <code>cura1...</code> pour voir ton solde, tes parts PPLNS et ton estimation de récompense Mainnet.</p>
+    <p class="muted small" style="margin:0">Entre ton adresse <code>cura1...</code> pour consulter ton solde, tes parts actives et ton bonus Mainnet estimé.</p>
     <div class="input-row">
       <input type="text" id="addrIn" placeholder="cura1..." autocomplete="off">
       <button class="btn btn-primary" id="btnLookup" type="button">Afficher mes stats</button>
@@ -993,163 +1281,212 @@ footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--border);color
     <div id="addrMsg" class="small muted" style="margin-top:10px"></div>
     <div id="addrCards" class="kpis" style="display:none;margin:14px 0 0">
       <div class="kpi"><div class="lbl">Solde confirmé</div><div class="val" id="mBal">--</div><div class="sub">tCURA (Testnet)</div></div>
-      <div class="kpi"><div class="lbl">Parts actives (PPLNS)</div><div class="val" id="mShares">--</div><div class="sub" id="mPct">Part de la pool : --</div></div>
-      <div class="kpi"><div class="lbl">Blocs trouvés</div><div class="val" id="mBlocks">--</div><div class="sub">Par cette adresse</div></div>
+      <div class="kpi"><div class="lbl">Parts acceptées</div><div class="val" id="mShares">--</div><div class="sub" id="mPct">Vitesse GPU : --</div></div>
+      <div class="kpi"><div class="lbl">Workers actifs</div><div class="val" id="mBlocks">--</div><div class="sub">Sur cette adresse</div></div>
       <div class="kpi"><div class="lbl">Bonus Mainnet estimé</div><div class="val" id="mAirdrop">--</div><div class="sub">Programme Testeurs (1 % max)</div></div>
     </div>
   </div>
 
   <div class="card">
-    <h2><span>Mineurs connectés</span><span class="small muted" id="wCount">Chargement…</span></h2>
+    <h2><span>Mineurs connectés en direct</span><span class="small muted" id="wCount">Chargement…</span></h2>
     <div class="tbl-wrap">
       <table>
         <thead><tr>
           <th>Worker</th>
           <th>Statut</th>
-          <th title="Annoncée = déclarée par le GPU ; Vérifiée = calculée par la pool sur les parts reçues">Vitesse (Annoncée / Vérifiée)</th>
+          <th>Vitesse (Annoncée / Vérifiée)</th>
           <th>Parts OK / Rejetées</th>
           <th>Dernière activité</th>
         </tr></thead>
         <tbody id="wBody"><tr><td colspan="5" class="muted">Chargement des mineurs…</td></tr></tbody>
       </table>
     </div>
-    <p class="small muted" style="margin:10px 0 0"><strong>Légende :</strong> <em>Annoncée</em> = vitesse mesurée par ton GPU · <em>Vérifiée</em> = vitesse confirmée par les parts (shares) acceptées par la pool. Une part valide prouve que ton GPU travaille.</p>
+    <p class="small muted" style="margin:10px 0 0"><strong>Annoncée</strong> = vitesse mesurée par ton GPU · <strong>Vérifiée</strong> = vitesse confirmée par les parts (shares) validées par le nœud.</p>
   </div>
 
   <div class="card" id="guide">
-    <h2>Comment miner en 3 étapes (NVIDIA, AMD, Intel ou CPU)</h2>
+    <h2>Configurer mon mineur — Choisis ton mode (PPLNS ou SOLO)</h2>
+    <div class="grid2" style="margin:12px 0 16px">
+      <div class="mode-box active" id="boxPplns">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <strong>Mode PPLNS (Recommandé)</strong>
+          <span class="pill pill-g">Revenus réguliers</span>
+        </div>
+        <div class="small muted">Tu partages chaque bloc trouvé avec les autres mineurs selon tes parts (shares) récentes. Idéal pour 1 à plusieurs GPU.</div>
+      </div>
+      <div class="mode-box" id="boxSolo">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <strong>Mode SOLO (Direct Nœud)</strong>
+          <span class="pill pill-b">100 % du bloc</span>
+        </div>
+        <div class="small muted">Tu mines pour toi seul : si tu trouves un bloc, tu gardes 100 % des 10 CURA (sur un nœud configuré en <code>--pool-mode solo</code>).</div>
+      </div>
+    </div>
+
     <ol style="margin:8px 0 14px;padding-left:20px;color:var(--muted)">
-      <li style="margin-bottom:6px"><strong style="color:var(--text)">Crée ton adresse :</strong> ouvre le <a href="/wallet">Web Wallet</a> (1 clic, 100 % dans ton navigateur) et copie ton adresse <code>cura1...</code>.</li>
-      <li style="margin-bottom:6px"><strong style="color:var(--text)">Télécharge le mineur :</strong> <code>cura-miner</code> (un seul binaire OpenCL + CPU, fonctionne sur toutes les cartes).</li>
-      <li><strong style="color:var(--text)">Lance la commande ci-dessous</strong> en remplaçant l'adresse par la tienne :</li>
+      <li style="margin-bottom:6px"><strong style="color:var(--text)">Crée ton adresse :</strong> ouvre le <a href="/wallet">Web Wallet</a> (enregistré automatiquement dans ton navigateur) et copie ton adresse <code>cura1...</code>.</li>
+      <li style="margin-bottom:6px"><strong style="color:var(--text)">Choisis ton système :</strong> Linux ou Windows (1 seul binaire NVIDIA / AMD / Intel / CPU).</li>
+      <li><strong style="color:var(--text)">Copie et lance la commande :</strong></li>
     </ol>
+
     <div class="tabs">
       <button class="tab active" id="tabLin" type="button">Linux</button>
-      <button class="tab" id="tabWin" type="button">Windows</button>
+      <button class="tab" id="tabWin" type="button">Windows (.exe)</button>
     </div>
-    <div class="cmd-box" id="cmdBox">./cura-miner --node https://curahash.94.104.195.130.sslip.io --address TON_ADRESSE_CURA1 --worker mon_pc --backend auto --devices all</div>
-    <button class="btn btn-sec btn-sm" id="btnCopy" type="button">Copier la commande</button>
+    <div class="cmd-box" id="cmdBox"></div>
+    <button class="btn btn-primary btn-sm" id="btnCopy" type="button">Copier la commande</button>
   </div>
 
   <div class="card">
     <h2>Blocs récents trouvés par la Pool</h2>
     <div class="tbl-wrap">
       <table>
-        <thead><tr><th>Bloc</th><th>Il y a</th><th>Mineur</th><th>Récompense</th><th>Molécule découverte</th></tr></thead>
+        <thead><tr><th>Bloc</th><th>Il y a</th><th>Mineur</th><th>Récompense</th><th>Hash du bloc</th></tr></thead>
         <tbody id="bBody"><tr><td colspan="5" class="muted">Chargement des blocs…</td></tr></tbody>
       </table>
     </div>
   </div>
 
   <footer>
-    <span>CuraHash Pool — Nœud égalitaire sans serveur central</span>
-    <span><a href="/api/pool/stats">API Stats</a> · <a href="/api/pool/workers">API Workers</a> · <a href="/api/testnet/rewards.csv">Snapshot Testnet CSV</a></span>
+    <span>CuraHash Pool — Chaque nœud peut opérer en Solo ou PPLNS</span>
+    <span><a href="/api/pool/stats">API Stats</a> · <a href="/api/pool/workers">API Workers</a></span>
   </footer>
 </div>
 <script>
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function fmtRate(n){if(!n||n<=0)return '0 mol/s';if(n>=1e6)return (n/1e6).toFixed(2)+' M mol/s';if(n>=1e3)return (n/1e3).toFixed(1)+' k mol/s';return Math.round(n)+' mol/s';}
-function fmtAgo(ts){if(!ts)return '--';const s=Math.max(0,Math.floor(Date.now()/1000-ts));if(s<60)return s+' s';if(s<3600)return Math.floor(s/60)+' min';if(s<86400)return Math.floor(s/3600)+' h';return Math.floor(s/86400)+' j';}
-let osMode='linux';
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function fmtRate(n){if(!n||n<=0)return "0 mol/s";if(n>=1e6)return (n/1e6).toFixed(2)+" M mol/s";if(n>=1e3)return (n/1e3).toFixed(1)+" k mol/s";return Math.round(n)+" mol/s";}
+function fmtAgo(ts){if(!ts)return "--";const s=Math.max(0,Math.floor(Date.now()/1000-ts));if(s<60)return s+" s";if(s<3600)return Math.floor(s/60)+" min";if(s<86400)return Math.floor(s/3600)+" h";return Math.floor(s/86400)+" j";}
+
+let osMode="linux";
+let mineMode="pplns";
+
 function updateCmd(){
-  const addr=(document.getElementById('addrIn').value.trim()||'TON_ADRESSE_CURA1');
-  const bin=osMode==='win'?'cura-miner.exe':'./cura-miner';
-  document.getElementById('cmdBox').textContent=`${bin} --node ${location.origin} --address ${addr} --worker mon_pc --backend auto --devices all`;
+  const addr=(document.getElementById("addrIn").value.trim()||"TON_ADRESSE_CURA1");
+  const bin=osMode==="win"?"cura-miner.exe":"./cura-miner";
+  const nodeUrl=mineMode==="solo"?"http://127.0.0.1:8352":location.origin;
+  const note=mineMode==="solo"?"# Lance d'abord ton nœud local en mode solo (--pool-mode solo)
+":"";
+  document.getElementById("cmdBox").textContent=note+bin+" --node "+nodeUrl+" --address "+addr+" --worker mon_rig --backend auto --devices all";
 }
-document.getElementById('tabLin').onclick=()=>{osMode='linux';document.getElementById('tabLin').classList.add('active');document.getElementById('tabWin').classList.remove('active');updateCmd();};
-document.getElementById('tabWin').onclick=()=>{osMode='win';document.getElementById('tabWin').classList.add('active');document.getElementById('tabLin').classList.remove('active');updateCmd();};
-document.getElementById('btnCopy').onclick=()=>{
-  navigator.clipboard?.writeText(document.getElementById('cmdBox').textContent);
-  const b=document.getElementById('btnCopy');b.textContent='Copié ✓';setTimeout(()=>b.textContent='Copier la commande',1800);
-};
-async function lookupAddr(){
-  const addr=document.getElementById('addrIn').value.trim();
-  const msg=document.getElementById('addrMsg');
-  const cards=document.getElementById('addrCards');
+
+document.getElementById("tabLin").addEventListener("click",()=>{
+  osMode="linux";
+  document.getElementById("tabLin").classList.add("active");
+  document.getElementById("tabWin").classList.remove("active");
   updateCmd();
-  if(!addr){msg.textContent='Entre une adresse commençant par cura1…';cards.style.display='none';return;}
-  if(!addr.startsWith('cura1')||addr.length<20){msg.innerHTML='<span style="color:#fca5a5">Adresse invalide : elle doit commencer par <code>cura1</code>.</span>';cards.style.display='none';return;}
-  msg.textContent='Chargement…';
+});
+document.getElementById("tabWin").addEventListener("click",()=>{
+  osMode="win";
+  document.getElementById("tabWin").classList.add("active");
+  document.getElementById("tabLin").classList.remove("active");
+  updateCmd();
+});
+document.getElementById("boxPplns").addEventListener("click",()=>{
+  mineMode="pplns";
+  document.getElementById("boxPplns").classList.add("active");
+  document.getElementById("boxSolo").classList.remove("active");
+  updateCmd();
+});
+document.getElementById("boxSolo").addEventListener("click",()=>{
+  mineMode="solo";
+  document.getElementById("boxSolo").classList.add("active");
+  document.getElementById("boxPplns").classList.remove("active");
+  updateCmd();
+});
+document.getElementById("btnCopy").addEventListener("click",()=>{
+  const txt=document.getElementById("cmdBox").textContent;
+  navigator.clipboard?.writeText(txt);
+  const b=document.getElementById("btnCopy");
+  b.textContent="Copié ✓";
+  setTimeout(()=>b.textContent="Copier la commande",1800);
+});
+
+async function lookupAddr(){
+  const addr=document.getElementById("addrIn").value.trim();
+  const msg=document.getElementById("addrMsg");
+  const cards=document.getElementById("addrCards");
+  updateCmd();
+  if(!addr){msg.textContent="Entre une adresse commençant par cura1…";cards.style.display="none";return;}
+  if(!addr.startsWith("cura1")||addr.length<20){msg.innerHTML="<span style=\"color:#dc2626\">Adresse invalide : elle doit commencer par cura1.</span>";cards.style.display="none";return;}
+  msg.textContent="Chargement…";
   try{
     const [acc, min, rew] = await Promise.all([
-      fetch('/api/account/'+encodeURIComponent(addr)).then(r=>r.ok?r.json():null),
-      fetch('/api/pool/miner/'+encodeURIComponent(addr)).then(r=>r.ok?r.json():null),
-      fetch('/api/testnet/rewards').then(r=>r.ok?r.json():null).catch(()=>null)
+      fetch("/api/account/"+encodeURIComponent(addr)).then(r=>r.ok?r.json():null),
+      fetch("/api/pool/miner/"+encodeURIComponent(addr)).then(r=>r.ok?r.json():null),
+      fetch("/api/testnet/rewards").then(r=>r.ok?r.json():null).catch(()=>null)
     ]);
-    if(!acc && !min){msg.innerHTML='<span style="color:#fca5a5">Adresse introuvable sur le réseau.</span>';cards.style.display='none';return;}
-    const bal = acc ? (acc.balance_mol/1e8).toFixed(4) : (min ? (min.confirmed_balance_mol/1e8).toFixed(4) : '0.0000');
-    const mw = (min && min.workers) ? min.workers : [];
-    const sh = mw.reduce((s,w)=>s+(w.shares_accepted||0),0);
-    const mRate = mw.reduce((s,w)=>s+(w.reported_hashrate_lps||0),0);
-    const pct = fmtRate(mRate);
-    const blk = mw.length;
-    let air = '0.00 CURA';
-    if(rew && rew.entries){
-      const e = rew.entries.find(x=>x.address===addr);
-      if(e) air = Number(e.mainnet_reward_cura||0).toFixed(2)+' CURA';
+    if(!acc && !min){msg.innerHTML="<span style=\"color:#dc2626\">Adresse introuvable sur le réseau.</span>";cards.style.display="none";return;}
+    const bal=acc?(acc.balance_mol/1e8).toFixed(4):(min?(min.confirmed_balance_mol/1e8).toFixed(4):"0.0000");
+    const mw=(min&&min.workers)?min.workers:[];
+    const sh=mw.reduce((s,w)=>s+(w.shares_accepted||0),0);
+    const mRate=mw.reduce((s,w)=>s+(w.reported_hashrate_lps||0),0);
+    let air="0.00 CURA";
+    if(rew&&rew.entries){
+      const e=rew.entries.find(x=>x.address===addr);
+      if(e) air=Number(e.mainnet_reward_cura||0).toFixed(2)+" CURA";
     }
-    document.getElementById('mBal').textContent = bal;
-    document.getElementById('mShares').textContent = sh;
-    document.getElementById('mPct').textContent = 'Vitesse GPU : '+pct;
-    document.getElementById('mBlocks').textContent = blk + ' worker(s)';
-    document.getElementById('mAirdrop').textContent = air;
-    msg.innerHTML='<span style="color:#6ee7b7">✓ Adresse trouvée</span>';
-    cards.style.display='grid';
+    document.getElementById("mBal").textContent=bal;
+    document.getElementById("mShares").textContent=sh;
+    document.getElementById("mPct").textContent="Vitesse GPU : "+fmtRate(mRate);
+    document.getElementById("mBlocks").textContent=mw.length;
+    document.getElementById("mAirdrop").textContent=air;
+    msg.innerHTML="<span style=\"color:#0d9488;font-weight:700\">✓ Adresse trouvée</span>";
+    cards.style.display="grid";
   }catch(e){
-    msg.innerHTML='<span style="color:#fca5a5">Erreur de connexion au nœud. Réessaie dans quelques secondes.</span>';
-    cards.style.display='none';
+    msg.innerHTML="<span style=\"color:#dc2626\">Erreur de connexion au nœud.</span>";
+    cards.style.display="none";
   }
 }
-document.getElementById('btnLookup').onclick=lookupAddr;
-document.getElementById('addrIn').onkeydown=e=>{if(e.key==='Enter')lookupAddr();};
+document.getElementById("btnLookup").addEventListener("click",lookupAddr);
+document.getElementById("addrIn").addEventListener("keydown",e=>{if(e.key==="Enter")lookupAddr();});
 
 async function refresh(){
   try{
     const [info, stats, wk, blks] = await Promise.all([
-      fetch('/api/info').then(r=>{if(!r.ok)throw 0;return r.json();}),
-      fetch('/api/pool/stats').then(r=>{if(!r.ok)throw 0;return r.json();}),
-      fetch('/api/pool/workers').then(r=>{if(!r.ok)throw 0;return r.json();}),
-      fetch('/api/blocks?limit=12').then(r=>{if(!r.ok)throw 0;return r.json();})
+      fetch("/api/info").then(r=>{if(!r.ok)throw 0;return r.json();}),
+      fetch("/api/pool/stats").then(r=>{if(!r.ok)throw 0;return r.json();}),
+      fetch("/api/pool/workers").then(r=>{if(!r.ok)throw 0;return r.json();}),
+      fetch("/api/blocks?limit=12").then(r=>{if(!r.ok)throw 0;return r.json();})
     ]);
-    document.getElementById('errBox').style.display='none';
-    document.getElementById('pMode').textContent=(stats.mode||'pplns').toUpperCase();
+    document.getElementById("errBox").style.display="none";
+    document.getElementById("pMode").textContent=(stats.mode||"pplns").toUpperCase();
     const now=Date.now()/1000;
-    const list=(wk.workers||[]).map(w=>({...w, _active:(now-(w.last_seen||0))<180}));
+    const list=(wk.workers||[]).map(w=>({...w,_active:(now-(w.last_seen||0))<180}));
     const repSum=list.filter(w=>w._active).reduce((s,w)=>s+(w.reported_hashrate_lps||0),0);
-    document.getElementById('pHash').textContent=fmtRate(repSum||stats.est_pool_hashrate_lps||0);
-    document.getElementById('pHashSub').textContent='Vérifiée pool : '+fmtRate(stats.est_pool_hashrate_lps||0);
+    document.getElementById("pHash").textContent=fmtRate(repSum||stats.est_pool_hashrate_lps||0);
+    document.getElementById("pHashSub").textContent="Vérifiée pool : "+fmtRate(stats.est_pool_hashrate_lps||0);
     const act=list.filter(w=>w._active).length;
-    document.getElementById('pWorkers').textContent=act+' / '+list.length;
-    document.getElementById('pShares').textContent='Parts fenêtre : '+(stats.total_shares_window||0)+' / '+(stats.pplns_window||500);
-    document.getElementById('pHeight').textContent='#'+(info.height??0);
-    document.getElementById('pDiff').textContent='Difficulté : '+(info.difficulty??0).toLocaleString('fr-FR');
-    document.getElementById('pFee').textContent='Frais pool : '+((stats.fee_bps||100)/100).toFixed(1)+' %';
-    document.getElementById('wCount').textContent=act+' actif(s) sur '+list.length;
+    document.getElementById("pWorkers").textContent=act+" / "+list.length;
+    document.getElementById("pShares").textContent="Parts fenêtre : "+(stats.total_shares_window||0)+" / "+(stats.pplns_window||500);
+    document.getElementById("pHeight").textContent="#"+(info.height??0);
+    document.getElementById("pDiff").textContent="Difficulté : "+(info.difficulty??0).toLocaleString("fr-FR");
+    document.getElementById("pFee").textContent="Frais opérateur : "+((stats.fee_bps||100)/100).toFixed(1)+" %";
+    document.getElementById("wCount").textContent=act+" actif(s) sur "+list.length;
     if(!list.length){
-      document.getElementById('wBody').innerHTML='<tr><td colspan="5" class="muted">Aucun mineur connecté pour l'instant. Lance cura-miner ci-dessous !</td></tr>';
+      document.getElementById("wBody").innerHTML=`<tr><td colspan="5" class="muted">Aucun mineur connecté pour l'instant.</td></tr>`;
     }else{
-      document.getElementById('wBody').innerHTML=list.map(w=>`<tr>
-        <td><strong>${esc(w.worker)}</strong><div class="small muted">${esc((w.address||'').slice(0,18))}…</div></td>
-        <td>${w._active?'<span class="pill pill-g"><span class="sdot sdot-g"></span>Actif</span>':'<span class="pill pill-r"><span class="sdot sdot-r"></span>Inactif</span>'}</td>
+      document.getElementById("wBody").innerHTML=list.map(w=>`<tr>
+        <td><strong>${esc(w.worker)}</strong><div class="small muted mono">${esc((w.address||"").slice(0,22))}…</div></td>
+        <td>${w._active?`<span class="pill pill-g"><span class="sdot sdot-g"></span>Actif</span>`:`<span class="pill pill-r"><span class="sdot sdot-r"></span>Inactif</span>`}</td>
         <td><strong>${fmtRate(w.reported_hashrate_lps||0)}</strong><div class="small muted">Vérifiée : ${fmtRate(w.est_hashrate_lps||0)}</div></td>
-        <td><span style="color:#6ee7b7">${w.shares_accepted||0}</span> / <span style="color:${(w.shares_rejected||0)>0?'#fca5a5':'#94a3b8'}">${w.shares_rejected||0}</span></td>
+        <td><strong style="color:#16a34a">${w.shares_accepted||0}</strong> / <span class="muted">${w.shares_rejected||0}</span></td>
         <td class="muted">il y a ${fmtAgo(w.last_seen)}</td>
-      </tr>`).join('');
+      </tr>`).join("");
     }
     const bs=(blks.blocks||[]).slice(0,10);
     if(!bs.length){
-      document.getElementById('bBody').innerHTML='<tr><td colspan="5" class="muted">Aucun bloc miné pour l'instant.</td></tr>';
+      document.getElementById("bBody").innerHTML=`<tr><td colspan="5" class="muted">Aucun bloc miné pour l'instant.</td></tr>`;
     }else{
-      document.getElementById('bBody').innerHTML=bs.map(b=>`<tr>
+      document.getElementById("bBody").innerHTML=bs.map(b=>`<tr>
         <td><strong>#${b.height}</strong></td>
         <td class="muted">il y a ${fmtAgo(b.timestamp)}</td>
-        <td class="small" style="font-family:monospace">${esc((b.miner||'').slice(0,22))}…</td>
+        <td class="small mono">${esc((b.miner||"").slice(0,24))}…</td>
         <td><span class="pill pill-g">${Number(b.reward_cura??10).toFixed(1)} tCURA</span></td>
-        <td class="small">${esc(b.target_id||'--')} · <strong>${Number(b.affinity_kcal||0).toFixed(2)} kcal/mol</strong></td>
-      </tr>`).join('');
+        <td class="small mono muted">${esc((b.hash||"").slice(0,22))}…</td>
+      </tr>`).join("");
     }
   }catch(e){
-    document.getElementById('errBox').style.display='block';
+    document.getElementById("errBox").style.display="block";
   }
 }
 updateCmd(); refresh(); setInterval(refresh, 5000);
@@ -1160,235 +1497,443 @@ const EXPLORER_HTML: &str = r##"<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Explorer &amp; Molécules — CuraHash (CURA)</title>
+<title>Explorer Blockchain — CuraHash (CURA)</title>
 <style>
 :root{
-  --bg:#0b1120; --surface:#111a2e; --surface2:#16223a; --border:#233252;
-  --text:#f1f5f9; --muted:#94a3b8; --accent:#10b981; --accent-h:#059669;
-  --blue:#38bdf8; --amber:#f59e0b; --red:#ef4444; --radius:14px;
+  --bg:#f4f9fc; --surface:#ffffff; --surface2:#eef6fb; --border:#d7e6f2;
+  --text:#0b1f33; --muted:#526b84; --teal:#0d9488; --teal-dark:#0f766e;
+  --cyan:#0284c7; --indigo:#4f46e5; --amber:#d97706; --red:#dc2626;
+  --shadow:0 8px 28px rgba(11,31,51,.06); --radius:16px;
 }
 *{box-sizing:border-box}
-body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.55;background:var(--bg);color:var(--text)}
-a{color:var(--blue);text-decoration:none}
+body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.6;background:radial-gradient(1200px 500px at 85% -10%,rgba(2,132,199,.12),transparent 60%),radial-gradient(900px 450px at 10% 0%,rgba(13,148,136,.10),transparent 55%),var(--bg);color:var(--text)}
+a{color:var(--cyan);text-decoration:none}
 a:hover{text-decoration:underline}
-.wrap{max-width:1160px;margin:0 auto;padding:0 20px 64px}
-header{position:sticky;top:0;z-index:20;background:rgba(11,17,32,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
-.nav{max-width:1160px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;color:var(--text)}
-.brand .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
-.brand small{font-weight:600;font-size:12px;color:var(--accent);background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.3);padding:2px 8px;border-radius:999px}
-.links{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.wrap{max-width:1180px;margin:0 auto;padding:0 22px 72px}
+header{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+.nav{max-width:1180px;margin:0 auto;padding:14px 22px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;color:var(--text);letter-spacing:-.02em}
+.brand .logo-ring{width:28px;height:28px;border-radius:9px;background:linear-gradient(135deg,#0d9488,#0284c7);display:grid;place-items:center;color:#fff;font-size:14px;font-weight:900;box-shadow:0 4px 12px rgba(13,148,136,.3)}
+.brand small{font-weight:700;font-size:11px;color:var(--teal-dark);background:#ccfbf1;padding:3px 9px;border-radius:999px;letter-spacing:.03em;text-transform:uppercase}
+.links{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .links a{color:var(--muted);font-weight:600;font-size:14px;padding:8px 13px;border-radius:10px;transition:.15s}
-.links a:hover,.links a.active{color:var(--text);background:var(--surface2);text-decoration:none}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 18px;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer;border:1px solid transparent;transition:.15s;text-decoration:none}
-.btn-primary{background:var(--accent);color:#042015}
-.btn-primary:hover{background:#34d399;text-decoration:none}
-.btn-sec{background:var(--surface2);color:var(--text);border-color:var(--border)}
-.btn-sec:hover{border-color:var(--blue);text-decoration:none}
+.links a:hover{color:var(--text);background:var(--surface2);text-decoration:none}
+.links a.active{color:#fff;background:linear-gradient(135deg,#0d9488,#0284c7);box-shadow:0 4px 12px rgba(2,132,199,.22);text-decoration:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 20px;border-radius:11px;font-weight:700;font-size:14px;cursor:pointer;border:1px solid transparent;transition:.18s;text-decoration:none}
+.btn-primary{background:linear-gradient(135deg,#0d9488,#0284c7);color:#fff;box-shadow:0 6px 18px rgba(13,148,136,.25)}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(2,132,199,.32);text-decoration:none}
+.btn-sec{background:#fff;color:var(--text);border-color:var(--border)}
+.btn-sec:hover{border-color:var(--cyan);background:var(--surface2);text-decoration:none}
 .btn-sm{padding:6px 12px;font-size:13px;border-radius:8px}
-.hero{padding:48px 0 28px;max-width:780px}
-.status-pill{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#6ee7b7;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);padding:5px 12px;border-radius:999px;margin-bottom:16px}
-.status-pill .live{width:8px;height:8px;border-radius:50%;background:#10b981}
-h1{margin:0 0 12px;font-size:clamp(28px,4vw,42px);line-height:1.15;letter-spacing:-.02em}
-.lead{margin:0 0 24px;font-size:17px;color:var(--muted)}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:24px 0}
-.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px 20px}
-.kpi .lbl{font-size:13px;color:var(--muted);font-weight:600;margin-bottom:6px}
+.hero-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:36px;align-items:center;padding:48px 0 28px}
+@media(max-width:860px){.hero-grid{grid-template-columns:1fr;padding:30px 0 18px}}
+.status-pill{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--teal-dark);background:#ccfbf1;border:1px solid #99f6e4;padding:5px 14px;border-radius:999px;margin-bottom:16px}
+.status-pill .pulse{width:8px;height:8px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 4px rgba(13,148,136,.2)}
+h1{margin:0 0 14px;font-size:clamp(30px,4.2vw,46px);line-height:1.12;letter-spacing:-.03em;color:var(--text)}
+.grad-txt{background:linear-gradient(135deg,#0d9488,#0284c7,#4f46e5);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.lead{margin:0 0 26px;font-size:17px;color:var(--muted)}
+.hero-art{background:linear-gradient(145deg,#0b1f33,#0f3554 55%,#0d5c63);border-radius:22px;padding:24px;color:#e0f2fe;box-shadow:0 20px 50px rgba(11,31,51,.18);position:relative;overflow:hidden}
+.hero-art svg{width:100%;height:auto;display:block}
+.hero-caption{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12px;color:#99f6e4;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:24px 0}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px 22px;box-shadow:var(--shadow)}
+.kpi .lbl{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin-bottom:6px}
 .kpi .val{font-size:28px;font-weight:800;letter-spacing:-.02em;color:var(--text)}
-.kpi .sub{font-size:12px;color:var(--muted);margin-top:4px}
-.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin:24px 0}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin:24px 0}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:22px 24px;margin-bottom:18px}
-.card h2{margin:0 0 10px;font-size:19px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.card h3{margin:0 0 8px;font-size:16px}
+.kpi .sub{font-size:13px;color:var(--muted);margin-top:4px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin:24px 0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;margin:24px 0}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px 26px;margin-bottom:20px;box-shadow:var(--shadow)}
+.card h2{margin:0 0 10px;font-size:20px;letter-spacing:-.01em;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.card h3{margin:0 0 8px;font-size:17px}
 .muted{color:var(--muted)}
 .small{font-size:13px}
-.err-banner{display:none;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);color:#fca5a5;padding:12px 16px;border-radius:10px;margin:16px 0;font-size:14px}
-.tbl-wrap{overflow-x:auto;margin-top:10px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.err-banner{display:none;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px 16px;border-radius:12px;margin:16px 0;font-size:14px;font-weight:600}
+.tbl-wrap{overflow-x:auto;margin-top:12px}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:10px 12px;border-bottom:1px solid var(--border)}
-td{padding:12px;border-bottom:1px solid rgba(35,50,82,.55);vertical-align:middle}
+th{text-align:left;color:var(--muted);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:11px 12px;border-bottom:2px solid var(--border);background:var(--surface2)}
+td{padding:12px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:hover td{background:#f8fcff}
 tr:last-child td{border-bottom:none}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700}
-.pill-g{background:rgba(16,185,129,.14);color:#6ee7b7}
-.pill-r{background:rgba(239,68,68,.14);color:#fca5a5}
-.pill-b{background:rgba(56,189,248,.14);color:#7dd3fc}
-.pill-a{background:rgba(245,158,11,.14);color:#fcd34d}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.pill-g{background:#dcfce7;color:#166534}
+.pill-r{background:#fee2e2;color:#991b1b}
+.pill-b{background:#e0f2fe;color:#075985}
+.pill-a{background:#fef3c7;color:#92400e}
 .sdot{width:8px;height:8px;border-radius:50%;display:inline-block}
-.sdot-g{background:#10b981}
-.sdot-r{background:#ef4444}
+.sdot-g{background:#16a34a}
+.sdot-r{background:#dc2626}
 .input-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
-input[type=text]{flex:1;min-width:240px;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:11px 14px;border-radius:10px;font-size:14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-input[type=text]:focus{outline:none;border-color:var(--accent)}
-.cmd-box{background:#070c17;border:1px solid var(--border);border-radius:10px;padding:14px 16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:#e2e8f0;overflow-x:auto;margin:10px 0;white-space:pre-wrap;word-break:break-all}
-.tabs{display:flex;gap:8px;margin:10px 0}
-.tab{background:var(--bg);border:1px solid var(--border);color:var(--muted);padding:7px 14px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px}
-.tab.active{background:var(--surface2);color:var(--text);border-color:var(--accent)}
-.smiles{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#cbd5e1;background:var(--bg);padding:4px 8px;border-radius:6px;cursor:pointer;display:inline-block;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
-.smiles:hover{border:1px solid var(--blue)}
-details{margin-top:14px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 16px}
-summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--blue)}
-footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--border);color:var(--muted);font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+input[type=text],input[type=password],input[type=number],select{flex:1;min-width:220px;background:#fff;border:1.5px solid var(--border);color:var(--text);padding:11px 14px;border-radius:10px;font-size:14px}
+input:focus,select:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(13,148,136,.12)}
+.cmd-box{background:#0b1f33;color:#e0f2fe;border-radius:12px;padding:16px 18px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;overflow-x:auto;margin:12px 0;white-space:pre-wrap;word-break:break-all}
+.tabs{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+.tab{background:var(--surface2);border:1.5px solid var(--border);color:var(--muted);padding:8px 16px;border-radius:10px;cursor:pointer;font-weight:700;font-size:13px;transition:.15s}
+.tab.active{background:var(--teal);color:#fff;border-color:var(--teal)}
+.mode-box{border:2px solid var(--border);border-radius:14px;padding:16px;cursor:pointer;transition:.15s;background:#fff}
+.mode-box.active{border-color:var(--teal);background:#f0fdfa;box-shadow:0 6px 18px rgba(13,148,136,.12)}
+.smiles{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--text);background:var(--surface2);border:1px solid var(--border);padding:4px 8px;border-radius:6px;cursor:pointer;display:inline-block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+.smiles:hover{border-color:var(--cyan)}
+details{margin-top:14px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px 16px}
+summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--teal-dark)}
+footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--border);color:var(--muted);font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
 </style>
 </head>
 <body>
 <header><nav class="nav">
-  <a class="brand" href="/"><span class="dot"></span>CuraHash <small>Explorer</small></a>
+  <a class="brand" href="/"><span class="logo-ring">C</span>CuraHash <small>Testnet</small></a>
   <div class="links">
     <a href="/">Accueil</a>
-    <a href="/pool">Pool de Minage</a>
-    <a class="active" href="/explorer">Explorer &amp; Molécules</a>
+    <a href="/pool">Pool Solo / PPLNS</a>
+    <a class="active" href="/explorer">Explorer Crypto</a>
+    <a href="/science">Science & Labos</a>
     <a href="/wallet">Web Wallet</a>
   </div>
 </nav></header>
-
 <div class="wrap">
-  <div id="errBox" class="err-banner">Nœud injoignable — nouvelle tentative dans 5 s…</div>
+  <div id="errBox" class="err-banner">Nœud temporairement injoignable — nouvelle tentative dans 5 s…</div>
 
   <div style="padding:28px 0 8px">
-    <h1 style="margin:0 0 6px;font-size:30px">Explorer Blockchain &amp; Molécules Certifiées</h1>
-    <p class="muted" style="margin:0">Toutes les découvertes scientifiques et transactions sont publiques, vérifiables et téléchargeables librement (Standard FAIR).</p>
+    <h1 style="margin:0 0 6px;font-size:32px">Explorateur Blockchain CuraHash</h1>
+    <p class="muted" style="margin:0">Blocs, hash de transactions, soldes d'adresses et API prêtes pour les exchanges. <em>(Les molécules sont dans <a href="/science">Science &amp; Labos</a>.)</em></p>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="lbl">Hauteur de chaîne</div><div class="val" id="xHeight">--</div><div class="sub">Testnet (Chain ID 2)</div></div>
+    <div class="kpi"><div class="lbl">Difficulté réseau</div><div class="val" id="xDiff">--</div><div class="sub">Cible : 60 s / bloc</div></div>
+    <div class="kpi"><div class="lbl">Mempool</div><div class="val" id="xMem">--</div><div class="sub">Transactions en attente</div></div>
+    <div class="kpi"><div class="lbl">Pairs P2P</div><div class="val" id="xPeers">--</div><div class="sub">Nœuds synchronisés</div></div>
   </div>
 
   <div class="card">
-    <h2>Vérifier une adresse</h2>
+    <h2>Rechercher un bloc, un hash de transaction ou une adresse</h2>
     <div class="input-row">
-      <input type="text" id="addrIn" placeholder="cura1..." autocomplete="off">
-      <button class="btn btn-primary" id="btnAddr" type="button">Rechercher</button>
+      <input type="text" id="qIn" placeholder="Hauteur (ex: 44), Hash 64 hex (bloc ou tx), ou adresse cura1..." autocomplete="off">
+      <button class="btn btn-primary" id="btnSearch" type="button">Rechercher</button>
     </div>
-    <div id="addrMsg" class="small muted" style="margin-top:8px"></div>
-    <div id="addrRes" class="kpis" style="display:none;margin:12px 0 0">
-      <div class="kpi"><div class="lbl">Solde confirmé</div><div class="val" id="eBal">--</div><div class="sub">tCURA</div></div>
-      <div class="kpi"><div class="lbl">Transactions envoyées</div><div class="val" id="eNonce">--</div><div class="sub">Nonce du compte</div></div>
-    </div>
+    <div id="qMsg" class="small muted" style="margin-top:10px"></div>
+    <div id="qRes" style="display:none;margin-top:14px"></div>
   </div>
 
   <div class="card">
-    <h2>Télécharger les données (Laboratoires, Universités &amp; Écoles)</h2>
-    <div class="grid3" style="margin:12px 0 0">
-      <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px">
-        <div style="font-weight:700;margin-bottom:4px">Pack 3D Multi-SDF</div>
-        <div class="small muted" style="margin-bottom:10px">Toutes les poses 3D prêtes à ouvrir dans PyMOL, ChimeraX ou Schrödinger.</div>
-        <a class="btn btn-primary btn-sm" href="/api/certified.sdf">Télécharger .SDF</a>
-      </div>
-      <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px">
-        <div style="font-weight:700;margin-bottom:4px">Bundle FAIR JSON + BibTeX</div>
-        <div class="small muted" style="margin-bottom:10px">Pour publication scientifique : InChIKey, SHA256 des PDB, benchmark ChEMBL.</div>
-        <a class="btn btn-sec btn-sm" href="/api/certified/bundle.json">Télécharger JSON</a>
-      </div>
-      <div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px">
-        <div style="font-weight:700;margin-bottom:4px">Tableurs CSV</div>
-        <div class="small muted" style="margin-bottom:10px">Toutes les molécules découvertes et le snapshot des récompenses Testnet.</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <a class="btn btn-sec btn-sm" href="/api/discoveries.csv">Molécules CSV</a>
-          <a class="btn btn-sec btn-sm" href="/api/testnet/rewards.csv">Testnet CSV</a>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2><span>Molécules certifiées par AutoDock Vina 1.2.7</span><span class="pill pill-g" id="certMeta">Chargement…</span></h2>
-    <p class="small muted" style="margin:0 0 8px"><strong>Plus le score Vina est négatif, plus la liaison est forte.</strong> Cliquez sur un SMILES pour le copier. Chaque molécule inclut son fichier 3D <code>.SDF</code> et son analogue achetable le plus proche sur PubChem / ZINC20.</p>
+    <h2>Dernières Transactions &amp; Paiements Blocs</h2>
     <div class="tbl-wrap">
       <table>
-        <thead><tr>
-          <th>Statut</th>
-          <th>Cible (PDB)</th>
-          <th title="Score AutoDock Vina 1.2.7 — plus négatif = meilleure liaison">Score Vina</th>
-          <th>Famille &amp; SMILES (clic = copier)</th>
-          <th title="Filtres pharmaceutiques : PAINS (faux positifs), Brenk (toxicité), Veber/Lipinski (absorption orale)">Filtres Labo</th>
-          <th>Téléchargement &amp; Achat Labo</th>
-        </tr></thead>
-        <tbody id="certBody"><tr><td colspan="6" class="muted">Chargement des molécules certifiées…</td></tr></tbody>
+        <thead><tr><th>Hash Transaction</th><th>Type</th><th>De</th><th>Vers</th><th>Montant</th><th>Bloc / Conf.</th></tr></thead>
+        <tbody id="txBody"><tr><td colspan="6" class="muted">Chargement des transactions…</td></tr></tbody>
       </table>
     </div>
   </div>
 
   <div class="card">
-    <h2>Blocs récents de la blockchain</h2>
+    <h2>Derniers Blocs</h2>
     <div class="tbl-wrap">
       <table>
-        <thead><tr><th>Bloc</th><th>Il y a</th><th>Cible</th><th>Affinité PoUW</th><th>Transactions</th><th>Hash</th></tr></thead>
+        <thead><tr><th>Bloc</th><th>Âge</th><th>Hash du bloc</th><th>Mineur</th><th>Tx</th><th>Récompense</th></tr></thead>
         <tbody id="blkBody"><tr><td colspan="6" class="muted">Chargement des blocs…</td></tr></tbody>
       </table>
     </div>
   </div>
 
+  <div class="card">
+    <h2>Intégration Exchanges (API Standard CEX)</h2>
+    <p class="small muted" style="margin:0 0 10px">Tout exchange peut générer autant d'adresses Ed25519 <code>cura1...</code> qu'il veut hors-ligne et suivre automatiquement les dépôts, confirmations et retraits via le nœud :</p>
+    <div class="cmd-box" style="margin:0">GET  /api/address/validate/:address   &rarr; Valide le checksum Bech32m avant un retrait
+GET  /api/address/:address/txs        &rarr; Historique complet des dépôts/retraits + solde + nonce
+GET  /api/tx/:txid                    &rarr; Statut (confirmed/mempool) + nombre de confirmations
+GET  /api/block/:height_or_hash       &rarr; Bloc complet + Merkle root + toutes les transactions
+POST /rpc  (method: "sendtx")         &rarr; Diffusion de transaction signée CURAHASH_TX_V2</div>
+  </div>
+
   <footer>
-    <span>CuraHash Explorer — 100 % open-source &amp; vérifiable</span>
-    <span><a href="/api/certified">API Certifiées</a> · <a href="/api/blocks">API Blocs</a></span>
+    <span>CuraHash Block Explorer — 100 % transparent &amp; vérifiable</span>
+    <span><a href="/api/blocks">API Blocs</a> · <a href="/api/txs/recent">API Transactions</a></span>
   </footer>
 </div>
 <script>
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function fmtAgo(ts){if(!ts)return '--';const s=Math.max(0,Math.floor(Date.now()/1000-ts));if(s<60)return s+' s';if(s<3600)return Math.floor(s/60)+' min';if(s<86400)return Math.floor(s/3600)+' h';return Math.floor(s/86400)+' j';}
-window.copySmi=(el,s)=>{navigator.clipboard?.writeText(s);const prev=el.textContent;el.textContent='Copié ✓';setTimeout(()=>el.textContent=prev,1200);};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function fmtAgo(ts){if(!ts)return "--";const s=Math.max(0,Math.floor(Date.now()/1000-ts));if(s<60)return s+" s";if(s<3600)return Math.floor(s/60)+" min";if(s<86400)return Math.floor(s/3600)+" h";return Math.floor(s/86400)+" j";}
 
-document.getElementById('btnAddr').onclick=async()=>{
-  const addr=document.getElementById('addrIn').value.trim();
-  const msg=document.getElementById('addrMsg');
-  const box=document.getElementById('addrRes');
-  if(!addr.startsWith('cura1')||addr.length<20){msg.innerHTML='<span style="color:#fca5a5">Adresse invalide (doit commencer par cura1).</span>';box.style.display='none';return;}
-  msg.textContent='Chargement…';
+async function doSearch(){
+  const q=document.getElementById("qIn").value.trim();
+  const msg=document.getElementById("qMsg");
+  const box=document.getElementById("qRes");
+  if(!q){msg.textContent="Entre une hauteur de bloc, un hash ou une adresse cura1…";box.style.display="none";return;}
+  msg.textContent="Recherche en cours…"; box.style.display="none";
   try{
-    const r=await fetch('/api/account/'+encodeURIComponent(addr));
-    if(!r.ok){msg.innerHTML='<span style="color:#fca5a5">Adresse introuvable.</span>';box.style.display='none';return;}
-    const a=await r.json();
-    document.getElementById('eBal').textContent=(a.balance_mol/1e8).toFixed(4);
-    document.getElementById('eNonce').textContent=a.nonce??0;
-    msg.innerHTML='<span style="color:#6ee7b7">✓ Compte trouvé</span>';
-    box.style.display='grid';
-  }catch(e){msg.innerHTML='<span style="color:#fca5a5">Nœud injoignable.</span>';box.style.display='none';}
-};
+    if(q.startsWith("cura1")){
+      const r=await fetch("/api/address/"+encodeURIComponent(q)+"/txs");
+      const d=await r.json();
+      msg.innerHTML=`<span style="color:#0d9488;font-weight:700">✓ Adresse trouvée</span>`;
+      const rows=(d.transactions||[]).slice(0,15).map(t=>`<tr>
+        <td class="small mono">${esc(String(t.txid).slice(0,22))}…</td>
+        <td><span class="pill pill-b">${esc(t.type)}</span></td>
+        <td class="small mono">${esc(String(t.to||"").slice(0,22))}…</td>
+        <td><strong>${Number(t.amount_cura||0).toFixed(6)} tCURA</strong></td>
+        <td>#${t.block_height??"--"} (${t.confirmations??0} conf.)</td>
+      </tr>`).join("");
+      box.innerHTML=`<div class="kpis" style="margin:0 0 12px">
+        <div class="kpi"><div class="lbl">Solde confirmé</div><div class="val">${Number(d.balance_cura||0).toFixed(6)}</div><div class="sub">tCURA</div></div>
+        <div class="kpi"><div class="lbl">Nonce</div><div class="val">${d.nonce??0}</div><div class="sub">Tx envoyées</div></div>
+        <div class="kpi"><div class="lbl">Historique</div><div class="val">${d.count??0}</div><div class="sub">Entrées trouvées</div></div>
+      </div>`+(rows?`<div class="tbl-wrap"><table><thead><tr><th>Hash</th><th>Type</th><th>Vers</th><th>Montant</th><th>Bloc</th></tr></thead><tbody>${rows}</tbody></table></div>`:"");
+      box.style.display="block"; return;
+    }
+    if(/^[0-9]+$/.test(q)){
+      const r=await fetch("/api/block/"+encodeURIComponent(q));
+      if(!r.ok)throw new Error("Bloc introuvable");
+      const b=await r.json();
+      msg.innerHTML=`<span style="color:#0d9488;font-weight:700">✓ Bloc #${b.height} (${b.confirmations} confirmations)</span>`;
+      box.innerHTML=`<div class="cmd-box" style="margin:0">Hash        : ${esc(b.hash)}
+Prev Hash   : ${esc(b.prev_hash)}
+Merkle Root : ${esc(b.merkle_root)}
+Mineur      : ${esc(b.miner)}
+Difficulté  : ${b.difficulty} | Tx: ${b.tx_count} | Paiements: ${(b.coinbase_payouts||[]).length}</div>`;
+      box.style.display="block"; return;
+    }
+    // Try tx first, then block hash
+    let r=await fetch("/api/tx/"+encodeURIComponent(q));
+    if(r.ok){
+      const t=await r.json();
+      msg.innerHTML=`<span style="color:#0d9488;font-weight:700">✓ Transaction (${esc(t.status)}, ${t.confirmations} conf.)</span>`;
+      box.innerHTML=`<div class="cmd-box" style="margin:0">TxID    : ${esc(t.txid)}
+Type    : ${esc(t.type)} | Bloc #${t.block_height??"mempool"}
+De      : ${esc(t.from)}
+Vers    : ${esc(t.to)}
+Montant : ${Number(t.amount_cura||0).toFixed(8)} tCURA (Frais: ${Number(t.fee_cura||0).toFixed(6)})</div>`;
+      box.style.display="block"; return;
+    }
+    r=await fetch("/api/block/"+encodeURIComponent(q));
+    if(r.ok){
+      const b=await r.json();
+      msg.innerHTML=`<span style="color:#0d9488;font-weight:700">✓ Bloc #${b.height} (${b.confirmations} conf.)</span>`;
+      box.innerHTML=`<div class="cmd-box" style="margin:0">Hash: ${esc(b.hash)} | Mineur: ${esc(b.miner)} | Tx: ${b.tx_count}</div>`;
+      box.style.display="block"; return;
+    }
+    msg.innerHTML=`<span style="color:#dc2626">Aucun bloc, transaction ou adresse trouvé pour cette recherche.</span>`;
+  }catch(e){
+    msg.innerHTML=`<span style="color:#dc2626">Introuvable ou nœud injoignable.</span>`;
+  }
+}
+document.getElementById("btnSearch").addEventListener("click",doSearch);
+document.getElementById("qIn").addEventListener("keydown",e=>{if(e.key==="Enter")doSearch();});
 
 async function load(){
   try{
-    const [cert, blks] = await Promise.all([
-      fetch('/api/certified').then(r=>r.ok?r.json():{count:0,molecules:[]}),
-      fetch('/api/blocks?limit=15').then(r=>{if(!r.ok)throw 0;return r.json();})
+    const [info, blks, txs] = await Promise.all([
+      fetch("/api/info").then(r=>{if(!r.ok)throw 0;return r.json();}),
+      fetch("/api/blocks?limit=15").then(r=>{if(!r.ok)throw 0;return r.json();}),
+      fetch("/api/txs/recent").then(r=>{if(!r.ok)throw 0;return r.json();})
     ]);
-    document.getElementById('errBox').style.display='none';
-    const mols=cert.molecules||[];
-    document.getElementById('certMeta').textContent=(cert.lab_certified??0)+' certifiées / '+mols.length+' analysées';
-    if(!mols.length){
-      document.getElementById('certBody').innerHTML='<tr><td colspan="6" class="muted">Aucune molécule certifiée pour l'instant : les mineurs travaillent dessus.</td></tr>';
-    }else{
-      document.getElementById('certBody').innerHTML=mols.map(m=>{
-        const ok=m.lab_certified;
-        const badge=ok?'<span class="pill pill-g">✓ Certifiée</span>':'<span class="pill pill-a">Analysée</span>';
-        const filt=`${m.pains_clean?'✓':'✗'} PAINS · ${m.brenk_clean?'✓':'✗'} Brenk · ${m.veber_pass?'✓':'✗'} Veber`;
-        const pc=m.pubchem_url?`<a class="btn btn-sec btn-sm" target="_blank" rel="noopener" href="${esc(m.pubchem_url)}">PubChem #${m.pubchem_analog_cid}</a>`:'';
-        const zn=m.zinc20_search_url?`<a class="btn btn-sec btn-sm" target="_blank" rel="noopener" href="${esc(m.zinc20_search_url)}">ZINC20</a>`:'';
-        const nov=m.novel_entity?'<span class="pill pill-b" style="margin-left:6px">Nouvelle</span>':'';
-        return `<tr>
-          <td>${badge}</td>
-          <td><strong>${esc(m.pdb_id)}</strong><div class="small muted">${esc(m.target_id)}</div></td>
-          <td><strong style="color:#6ee7b7">${Number(m.vina_kcal).toFixed(2)} kcal/mol</strong><div class="small muted">QED ${Number(m.qed||0).toFixed(2)}</div></td>
-          <td><strong>${esc(m.scaffold)}</strong>${nov}<div style="margin-top:4px"><span class="smiles" title="Cliquer pour copier" onclick="copySmi(this,'${esc(m.smiles).replace(/'/g,"\\'")}')">${esc(m.smiles)}</span></div></td>
-          <td class="small">${filt}<div class="muted" style="font-family:monospace;font-size:11px">${esc(m.inchikey||'')}</div></td>
-          <td><div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn btn-primary btn-sm" href="${esc(m.sdf_url)}">.SDF 3D</a>${pc}${zn}</div></td>
-        </tr>`;
-      }).join('');
-    }
+    document.getElementById("errBox").style.display="none";
+    document.getElementById("xHeight").textContent="#"+(info.height??0);
+    document.getElementById("xDiff").textContent=(info.difficulty??0).toLocaleString("fr-FR");
+    document.getElementById("xMem").textContent=txs.mempool_count??0;
+    document.getElementById("xPeers").textContent=info.peers??0;
+    const tl=txs.transactions||[];
+    document.getElementById("txBody").innerHTML=tl.length?tl.map(t=>`<tr>
+      <td class="small mono">${esc(String(t.txid).slice(0,22))}…</td>
+      <td><span class="pill ${t.type==="Coinbase"?"pill-g":"pill-b"}">${esc(t.type)}</span></td>
+      <td class="small mono muted">${esc(String(t.from||"").slice(0,18))}</td>
+      <td class="small mono">${esc(String(t.to||"").slice(0,18))}…</td>
+      <td><strong>${Number(t.amount_cura||0).toFixed(4)} tCURA</strong></td>
+      <td class="small">#${t.block_height??"mempool"} · ${t.confirmations??0} conf.</td>
+    </tr>`).join(""):`<tr><td colspan="6" class="muted">Aucune transaction récente.</td></tr>`;
     const bs=blks.blocks||[];
-    if(!bs.length){
-      document.getElementById('blkBody').innerHTML='<tr><td colspan="6" class="muted">Aucun bloc pour l'instant.</td></tr>';
-    }else{
-      document.getElementById('blkBody').innerHTML=bs.map(b=>`<tr>
-        <td><strong>#${b.height}</strong></td>
-        <td class="muted">il y a ${fmtAgo(b.timestamp)}</td>
-        <td>${esc(b.target_id||'--')}</td>
-        <td><strong>${Number(b.affinity_kcal||0).toFixed(2)} kcal/mol</strong></td>
-        <td>${b.tx_count??0}</td>
-        <td class="small muted" style="font-family:monospace">${esc((b.hash||'').slice(0,16))}…</td>
-      </tr>`).join('');
-    }
+    document.getElementById("blkBody").innerHTML=bs.length?bs.map(b=>`<tr>
+      <td><strong>#${b.height}</strong></td>
+      <td class="muted">il y a ${fmtAgo(b.timestamp)}</td>
+      <td class="small mono">${esc((b.hash||"").slice(0,24))}…</td>
+      <td class="small mono muted">${esc((b.miner||"").slice(0,20))}…</td>
+      <td>${b.tx_count??0}</td>
+      <td><span class="pill pill-g">${Number(b.reward_cura??10).toFixed(1)} tCURA</span></td>
+    </tr>`).join(""):`<tr><td colspan="6" class="muted">Aucun bloc pour l'instant.</td></tr>`;
   }catch(e){
-    document.getElementById('errBox').style.display='block';
+    document.getElementById("errBox").style.display="block";
   }
 }
-load(); setInterval(load, 8000);
+load(); setInterval(load, 6000);
+</script>
+</body></html>"##;
+
+const SCIENCE_HTML: &str = r##"<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portail Science &amp; Labos — CuraHash (CURA)</title>
+<style>
+:root{
+  --bg:#f4f9fc; --surface:#ffffff; --surface2:#eef6fb; --border:#d7e6f2;
+  --text:#0b1f33; --muted:#526b84; --teal:#0d9488; --teal-dark:#0f766e;
+  --cyan:#0284c7; --indigo:#4f46e5; --amber:#d97706; --red:#dc2626;
+  --shadow:0 8px 28px rgba(11,31,51,.06); --radius:16px;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.6;background:radial-gradient(1200px 500px at 85% -10%,rgba(2,132,199,.12),transparent 60%),radial-gradient(900px 450px at 10% 0%,rgba(13,148,136,.10),transparent 55%),var(--bg);color:var(--text)}
+a{color:var(--cyan);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:1180px;margin:0 auto;padding:0 22px 72px}
+header{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+.nav{max-width:1180px;margin:0 auto;padding:14px 22px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;color:var(--text);letter-spacing:-.02em}
+.brand .logo-ring{width:28px;height:28px;border-radius:9px;background:linear-gradient(135deg,#0d9488,#0284c7);display:grid;place-items:center;color:#fff;font-size:14px;font-weight:900;box-shadow:0 4px 12px rgba(13,148,136,.3)}
+.brand small{font-weight:700;font-size:11px;color:var(--teal-dark);background:#ccfbf1;padding:3px 9px;border-radius:999px;letter-spacing:.03em;text-transform:uppercase}
+.links{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.links a{color:var(--muted);font-weight:600;font-size:14px;padding:8px 13px;border-radius:10px;transition:.15s}
+.links a:hover{color:var(--text);background:var(--surface2);text-decoration:none}
+.links a.active{color:#fff;background:linear-gradient(135deg,#0d9488,#0284c7);box-shadow:0 4px 12px rgba(2,132,199,.22);text-decoration:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 20px;border-radius:11px;font-weight:700;font-size:14px;cursor:pointer;border:1px solid transparent;transition:.18s;text-decoration:none}
+.btn-primary{background:linear-gradient(135deg,#0d9488,#0284c7);color:#fff;box-shadow:0 6px 18px rgba(13,148,136,.25)}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(2,132,199,.32);text-decoration:none}
+.btn-sec{background:#fff;color:var(--text);border-color:var(--border)}
+.btn-sec:hover{border-color:var(--cyan);background:var(--surface2);text-decoration:none}
+.btn-sm{padding:6px 12px;font-size:13px;border-radius:8px}
+.hero-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:36px;align-items:center;padding:48px 0 28px}
+@media(max-width:860px){.hero-grid{grid-template-columns:1fr;padding:30px 0 18px}}
+.status-pill{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--teal-dark);background:#ccfbf1;border:1px solid #99f6e4;padding:5px 14px;border-radius:999px;margin-bottom:16px}
+.status-pill .pulse{width:8px;height:8px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 4px rgba(13,148,136,.2)}
+h1{margin:0 0 14px;font-size:clamp(30px,4.2vw,46px);line-height:1.12;letter-spacing:-.03em;color:var(--text)}
+.grad-txt{background:linear-gradient(135deg,#0d9488,#0284c7,#4f46e5);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.lead{margin:0 0 26px;font-size:17px;color:var(--muted)}
+.hero-art{background:linear-gradient(145deg,#0b1f33,#0f3554 55%,#0d5c63);border-radius:22px;padding:24px;color:#e0f2fe;box-shadow:0 20px 50px rgba(11,31,51,.18);position:relative;overflow:hidden}
+.hero-art svg{width:100%;height:auto;display:block}
+.hero-caption{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12px;color:#99f6e4;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:24px 0}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px 22px;box-shadow:var(--shadow)}
+.kpi .lbl{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin-bottom:6px}
+.kpi .val{font-size:28px;font-weight:800;letter-spacing:-.02em;color:var(--text)}
+.kpi .sub{font-size:13px;color:var(--muted);margin-top:4px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin:24px 0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;margin:24px 0}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px 26px;margin-bottom:20px;box-shadow:var(--shadow)}
+.card h2{margin:0 0 10px;font-size:20px;letter-spacing:-.01em;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.card h3{margin:0 0 8px;font-size:17px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.err-banner{display:none;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px 16px;border-radius:12px;margin:16px 0;font-size:14px;font-weight:600}
+.tbl-wrap{overflow-x:auto;margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--muted);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:11px 12px;border-bottom:2px solid var(--border);background:var(--surface2)}
+td{padding:12px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:hover td{background:#f8fcff}
+tr:last-child td{border-bottom:none}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.pill-g{background:#dcfce7;color:#166534}
+.pill-r{background:#fee2e2;color:#991b1b}
+.pill-b{background:#e0f2fe;color:#075985}
+.pill-a{background:#fef3c7;color:#92400e}
+.sdot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.sdot-g{background:#16a34a}
+.sdot-r{background:#dc2626}
+.input-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+input[type=text],input[type=password],input[type=number],select{flex:1;min-width:220px;background:#fff;border:1.5px solid var(--border);color:var(--text);padding:11px 14px;border-radius:10px;font-size:14px}
+input:focus,select:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(13,148,136,.12)}
+.cmd-box{background:#0b1f33;color:#e0f2fe;border-radius:12px;padding:16px 18px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;overflow-x:auto;margin:12px 0;white-space:pre-wrap;word-break:break-all}
+.tabs{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+.tab{background:var(--surface2);border:1.5px solid var(--border);color:var(--muted);padding:8px 16px;border-radius:10px;cursor:pointer;font-weight:700;font-size:13px;transition:.15s}
+.tab.active{background:var(--teal);color:#fff;border-color:var(--teal)}
+.mode-box{border:2px solid var(--border);border-radius:14px;padding:16px;cursor:pointer;transition:.15s;background:#fff}
+.mode-box.active{border-color:var(--teal);background:#f0fdfa;box-shadow:0 6px 18px rgba(13,148,136,.12)}
+.smiles{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--text);background:var(--surface2);border:1px solid var(--border);padding:4px 8px;border-radius:6px;cursor:pointer;display:inline-block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+.smiles:hover{border-color:var(--cyan)}
+details{margin-top:14px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px 16px}
+summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--teal-dark)}
+footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--border);color:var(--muted);font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+</style>
+</head>
+<body>
+<header><nav class="nav">
+  <a class="brand" href="/"><span class="logo-ring">C</span>CuraHash <small>Testnet</small></a>
+  <div class="links">
+    <a href="/">Accueil</a>
+    <a href="/pool">Pool Solo / PPLNS</a>
+    <a href="/explorer">Explorer Crypto</a>
+    <a class="active" href="/science">Science & Labos</a>
+    <a href="/wallet">Web Wallet</a>
+  </div>
+</nav></header>
+<div class="wrap">
+  <div id="errBox" class="err-banner">Nœud temporairement injoignable — nouvelle tentative dans 5 s…</div>
+
+  <div style="padding:28px 0 8px">
+    <h1 style="margin:0 0 6px;font-size:32px">Portail Scientifique &amp; Laboratoires (FAIR)</h1>
+    <p class="muted" style="margin:0">Candidats moléculaires certifiés par AutoDock Vina 1.2.7, poses 3D <code>.SDF</code> pour PyMOL/ChimeraX et liens d'analogues achetables PubChem / ZINC20.</p>
+  </div>
+
+  <div class="grid3">
+    <div class="card">
+      <h3>Pack 3D Multi-SDF</h3>
+      <p class="small muted">Toutes les poses 3D certifiées dans un seul fichier prêt à ouvrir dans PyMOL, ChimeraX ou Schrödinger.</p>
+      <a class="btn btn-primary btn-sm" href="/api/certified.sdf">Télécharger .SDF</a>
+    </div>
+    <div class="card">
+      <h3>Bundle FAIR JSON + BibTeX</h3>
+      <p class="small muted">Manifeste complet : InChIKey, empreintes SHA256 des 5 cibles PDB OMS et benchmark ChEMBL ROC-AUC 1,000.</p>
+      <a class="btn btn-sec btn-sm" href="/api/certified/bundle.json">Télécharger JSON</a>
+    </div>
+    <div class="card">
+      <h3>Exports CSV &amp; Campagnes</h3>
+      <p class="small muted">Tableur CSV de toutes les découvertes, ou soumission d'une cible labo privée dans le Web Wallet.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn btn-sec btn-sm" href="/api/discoveries.csv">Export CSV</a>
+        <a class="btn btn-sec btn-sm" href="/wallet">Soumettre une cible</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span>Molécules certifiées AutoDock Vina 1.2.7</span><span class="pill pill-g" id="certMeta">Chargement…</span></h2>
+    <p class="small muted" style="margin:0 0 8px"><strong>Plus le score Vina est négatif, plus la liaison est forte.</strong> Clique sur un SMILES pour le copier.</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr>
+          <th>Statut</th>
+          <th>Cible PDB</th>
+          <th>Score Vina</th>
+          <th>Famille &amp; SMILES</th>
+          <th>Filtres Médicinaux</th>
+          <th>3D &amp; Achat Labo</th>
+        </tr></thead>
+        <tbody id="certBody"><tr><td colspan="6" class="muted">Chargement des molécules…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>
+    <span>CuraHash Open Science — Standard FAIR (CC0 / MIT)</span>
+    <span><a href="/api/certified.sdf">curahash_certified_3d.sdf</a> · <a href="/api/certified/bundle.json">bundle.json</a></span>
+  </footer>
+</div>
+<script>
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+window.copySmi=(el,s)=>{navigator.clipboard?.writeText(s);const p=el.textContent;el.textContent="Copié ✓";setTimeout(()=>el.textContent=p,1200);};
+async function load(){
+  try{
+    const cert=await fetch("/api/certified").then(r=>{if(!r.ok)throw 0;return r.json();});
+    document.getElementById("errBox").style.display="none";
+    const mols=cert.molecules||[];
+    document.getElementById("certMeta").textContent=(cert.lab_certified??0)+" certifiées / "+mols.length+" analysées";
+    document.getElementById("certBody").innerHTML=mols.length?mols.map(m=>{
+      const badge=m.lab_certified?`<span class="pill pill-g">✓ Certifiée</span>`:`<span class="pill pill-a">Analysée</span>`;
+      const filt=`${m.pains_clean?"✓":"✗"} PAINS · ${m.brenk_clean?"✓":"✗"} Brenk · ${m.veber_pass?"✓":"✗"} Veber`;
+      const pc=m.pubchem_url?`<a class="btn btn-sec btn-sm" target="_blank" rel="noopener" href="${esc(m.pubchem_url)}">PubChem #${m.pubchem_analog_cid}</a>`:"";
+      const zn=m.zinc20_search_url?`<a class="btn btn-sec btn-sm" target="_blank" rel="noopener" href="${esc(m.zinc20_search_url)}">ZINC20</a>`:"";
+      const nov=m.novel_entity?`<span class="pill pill-b" style="margin-left:6px">Nouvelle</span>`:"";
+      return `<tr>
+        <td>${badge}</td>
+        <td><strong>${esc(m.pdb_id)}</strong><div class="small muted">${esc(m.target_id)}</div></td>
+        <td><strong style="color:#0d9488">${Number(m.vina_kcal).toFixed(2)} kcal/mol</strong><div class="small muted">QED ${Number(m.qed||0).toFixed(2)}</div></td>
+        <td><strong>${esc(m.scaffold)}</strong>${nov}<div style="margin-top:4px"><span class="smiles" title="Cliquer pour copier" onclick="copySmi(this,decodeURIComponent('${encodeURIComponent(m.smiles||"")}'))">${esc(m.smiles)}</span></div></td>
+        <td class="small">${filt}<div class="muted mono" style="font-size:11px">${esc(m.inchikey||"")}</div></td>
+        <td><div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn btn-primary btn-sm" href="${esc(m.sdf_url)}">.SDF 3D</a>${pc}${zn}</div></td>
+      </tr>`;
+    }).join(""):`<tr><td colspan="6" class="muted">Aucune molécule certifiée pour l'instant.</td></tr>`;
+  }catch(e){
+    document.getElementById("errBox").style.display="block";
+  }
+}
+load();
 </script>
 </body></html>"##;
 
@@ -1396,29 +1941,84 @@ const WALLET_HTML: &str = r##"<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Web Wallet Non-Custodial — CuraHash (CURA)</title>
 <style>
-:root{--bg:#060a14;--card:#10192d;--line:#1e2c48;--text:#e6edf8;--muted:#8b9dc3;--accent:#22d3ee;--green:#10b981;--amber:#f59e0b;--red:#ef4444}
+:root{
+  --bg:#f4f9fc; --surface:#ffffff; --surface2:#eef6fb; --border:#d7e6f2;
+  --text:#0b1f33; --muted:#526b84; --teal:#0d9488; --teal-dark:#0f766e;
+  --cyan:#0284c7; --indigo:#4f46e5; --amber:#d97706; --red:#dc2626;
+  --shadow:0 8px 28px rgba(11,31,51,.06); --radius:16px;
+}
 *{box-sizing:border-box}
-body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.5}
-a{color:var(--accent);text-decoration:none}
-.nav{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;padding:14px 28px;background:rgba(6,10,20,.9);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;color:#fff}
-.brand .dot{width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green)}
-.links{display:flex;gap:8px;flex-wrap:wrap}
-.links a{padding:7px 14px;border-radius:8px;color:var(--muted);font-weight:600;font-size:14px}
-.links a:hover,.links a.active{background:rgba(34,211,238,.12);color:#fff}
-.links a.cta{background:linear-gradient(135deg,#06b6d4,#10b981);color:#04101d}
-.wrap{max-width:980px;margin:0 auto;padding:28px 20px 64px}
-.warn{background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.35);color:#a7f3d0;padding:12px 16px;border-radius:12px;font-size:13px;margin-bottom:18px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:18px}
-.card h2{margin:0 0 12px;font-size:17px}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
-label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
-input,select{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#070c18;color:#fff;font-family:ui-monospace,monospace;font-size:13px}
-.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
-button{padding:10px 16px;border-radius:10px;border:none;background:linear-gradient(135deg,#06b6d4,#10b981);color:#04101d;font-weight:700;cursor:pointer;font-size:13px}
-button.sec{background:#18243e;color:#e6edf8;border:1px solid var(--line)}
-.box{background:#070c18;border:1px solid var(--line);border-radius:10px;padding:12px;font-family:ui-monospace,monospace;font-size:12px;word-break:break-all;color:#a5f3fc;margin-top:8px}
-.msg{margin-top:10px;font-size:13px}
+body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:15px;line-height:1.6;background:radial-gradient(1200px 500px at 85% -10%,rgba(2,132,199,.12),transparent 60%),radial-gradient(900px 450px at 10% 0%,rgba(13,148,136,.10),transparent 55%),var(--bg);color:var(--text)}
+a{color:var(--cyan);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:1180px;margin:0 auto;padding:0 22px 72px}
+header{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+.nav{max-width:1180px;margin:0 auto;padding:14px 22px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;color:var(--text);letter-spacing:-.02em}
+.brand .logo-ring{width:28px;height:28px;border-radius:9px;background:linear-gradient(135deg,#0d9488,#0284c7);display:grid;place-items:center;color:#fff;font-size:14px;font-weight:900;box-shadow:0 4px 12px rgba(13,148,136,.3)}
+.brand small{font-weight:700;font-size:11px;color:var(--teal-dark);background:#ccfbf1;padding:3px 9px;border-radius:999px;letter-spacing:.03em;text-transform:uppercase}
+.links{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.links a{color:var(--muted);font-weight:600;font-size:14px;padding:8px 13px;border-radius:10px;transition:.15s}
+.links a:hover{color:var(--text);background:var(--surface2);text-decoration:none}
+.links a.active{color:#fff;background:linear-gradient(135deg,#0d9488,#0284c7);box-shadow:0 4px 12px rgba(2,132,199,.22);text-decoration:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 20px;border-radius:11px;font-weight:700;font-size:14px;cursor:pointer;border:1px solid transparent;transition:.18s;text-decoration:none}
+.btn-primary{background:linear-gradient(135deg,#0d9488,#0284c7);color:#fff;box-shadow:0 6px 18px rgba(13,148,136,.25)}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(2,132,199,.32);text-decoration:none}
+.btn-sec{background:#fff;color:var(--text);border-color:var(--border)}
+.btn-sec:hover{border-color:var(--cyan);background:var(--surface2);text-decoration:none}
+.btn-sm{padding:6px 12px;font-size:13px;border-radius:8px}
+.hero-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:36px;align-items:center;padding:48px 0 28px}
+@media(max-width:860px){.hero-grid{grid-template-columns:1fr;padding:30px 0 18px}}
+.status-pill{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--teal-dark);background:#ccfbf1;border:1px solid #99f6e4;padding:5px 14px;border-radius:999px;margin-bottom:16px}
+.status-pill .pulse{width:8px;height:8px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 4px rgba(13,148,136,.2)}
+h1{margin:0 0 14px;font-size:clamp(30px,4.2vw,46px);line-height:1.12;letter-spacing:-.03em;color:var(--text)}
+.grad-txt{background:linear-gradient(135deg,#0d9488,#0284c7,#4f46e5);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.lead{margin:0 0 26px;font-size:17px;color:var(--muted)}
+.hero-art{background:linear-gradient(145deg,#0b1f33,#0f3554 55%,#0d5c63);border-radius:22px;padding:24px;color:#e0f2fe;box-shadow:0 20px 50px rgba(11,31,51,.18);position:relative;overflow:hidden}
+.hero-art svg{width:100%;height:auto;display:block}
+.hero-caption{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:12px;color:#99f6e4;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:24px 0}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px 22px;box-shadow:var(--shadow)}
+.kpi .lbl{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;margin-bottom:6px}
+.kpi .val{font-size:28px;font-weight:800;letter-spacing:-.02em;color:var(--text)}
+.kpi .sub{font-size:13px;color:var(--muted);margin-top:4px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin:24px 0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;margin:24px 0}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px 26px;margin-bottom:20px;box-shadow:var(--shadow)}
+.card h2{margin:0 0 10px;font-size:20px;letter-spacing:-.01em;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.card h3{margin:0 0 8px;font-size:17px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.err-banner{display:none;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px 16px;border-radius:12px;margin:16px 0;font-size:14px;font-weight:600}
+.tbl-wrap{overflow-x:auto;margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--muted);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:11px 12px;border-bottom:2px solid var(--border);background:var(--surface2)}
+td{padding:12px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:hover td{background:#f8fcff}
+tr:last-child td{border-bottom:none}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.pill-g{background:#dcfce7;color:#166534}
+.pill-r{background:#fee2e2;color:#991b1b}
+.pill-b{background:#e0f2fe;color:#075985}
+.pill-a{background:#fef3c7;color:#92400e}
+.sdot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.sdot-g{background:#16a34a}
+.sdot-r{background:#dc2626}
+.input-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+input[type=text],input[type=password],input[type=number],select{flex:1;min-width:220px;background:#fff;border:1.5px solid var(--border);color:var(--text);padding:11px 14px;border-radius:10px;font-size:14px}
+input:focus,select:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(13,148,136,.12)}
+.cmd-box{background:#0b1f33;color:#e0f2fe;border-radius:12px;padding:16px 18px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;overflow-x:auto;margin:12px 0;white-space:pre-wrap;word-break:break-all}
+.tabs{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+.tab{background:var(--surface2);border:1.5px solid var(--border);color:var(--muted);padding:8px 16px;border-radius:10px;cursor:pointer;font-weight:700;font-size:13px;transition:.15s}
+.tab.active{background:var(--teal);color:#fff;border-color:var(--teal)}
+.mode-box{border:2px solid var(--border);border-radius:14px;padding:16px;cursor:pointer;transition:.15s;background:#fff}
+.mode-box.active{border-color:var(--teal);background:#f0fdfa;box-shadow:0 6px 18px rgba(13,148,136,.12)}
+.smiles{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--text);background:var(--surface2);border:1px solid var(--border);padding:4px 8px;border-radius:6px;cursor:pointer;display:inline-block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+.smiles:hover{border-color:var(--cyan)}
+details{margin-top:14px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px 16px}
+summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--teal-dark)}
+footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--border);color:var(--muted);font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
 </style></head><body>
 <nav class="nav">
   <div class="brand"><span class="dot"></span>CuraHash <span style="color:var(--accent)">WEB WALLET</span></div>
@@ -1568,6 +2168,96 @@ function concatBytes(arrs){let n=0;for(const a of arrs)n+=a.length;const o=new U
 
 let W=null; // { keyPair, pubHex, address, nonce, chainId }
 
+
+const LS_KS_KEY = "curahash_saved_keystore_v1";
+const SS_PK_KEY = "curahash_session_pkcs8_v1";
+const SS_PUB_KEY = "curahash_session_pub_v1";
+
+async function saveSessionUnlocked(kp, pubHex) {
+  try {
+    const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", kp.privateKey));
+    sessionStorage.setItem(SS_PK_KEY, toHex(pkcs8));
+    sessionStorage.setItem(SS_PUB_KEY, pubHex);
+  } catch (e) {}
+}
+
+function lockWallet() {
+  sessionStorage.removeItem(SS_PK_KEY);
+  sessionStorage.removeItem(SS_PUB_KEY);
+  W = null;
+  location.reload();
+}
+
+function forgetWallet() {
+  if (!confirm("Effacer le wallet mémorisé de ce navigateur ? Assure-toi d'avoir exporté ton fichier .json avant !")) return;
+  localStorage.removeItem(LS_KS_KEY);
+  sessionStorage.removeItem(SS_PK_KEY);
+  sessionStorage.removeItem(SS_PUB_KEY);
+  location.reload();
+}
+
+async function unlockSavedKeystore() {
+  const raw = localStorage.getItem(LS_KS_KEY);
+  if (!raw) return;
+  const pw = document.getElementById("savedPw")?.value || prompt("Mot de passe de ton wallet mémorisé :");
+  if (!pw) return;
+  try {
+    const ks = JSON.parse(raw);
+    const baseKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
+    const aesKey = await crypto.subtle.deriveKey({name:"PBKDF2", salt:fromHex(ks.salt_hex), iterations:200000, hash:"SHA-256"}, baseKey, {name:"AES-GCM", length:256}, false, ["decrypt"]);
+    const pkcs8 = await crypto.subtle.decrypt({name:"AES-GCM", iv:fromHex(ks.iv_hex)}, aesKey, fromHex(ks.ct_hex));
+    const priv = await crypto.subtle.importKey("pkcs8", pkcs8, "Ed25519", true, ["sign"]);
+    const pub = await crypto.subtle.importKey("raw", fromHex(ks.pubkey_hex), "Ed25519", true, ["verify"]);
+    await loadKeyPair({privateKey:priv, publicKey:pub});
+    document.getElementById("wMsg").innerHTML = `<span style="color:#0d9488;font-weight:700">✓ Wallet déverrouillé et mémorisé pour cette session !</span>`;
+  } catch (e) {
+    document.getElementById("wMsg").innerHTML = `<span style="color:#dc2626">Mot de passe incorrect.</span>`;
+  }
+}
+
+async function saveEncryptedToBrowser(pw) {
+  if (!W || !pw || pw.length < 8) return null;
+  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", W.keyPair.privateKey));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const baseKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
+  const aesKey = await crypto.subtle.deriveKey({name:"PBKDF2", salt, iterations:200000, hash:"SHA-256"}, baseKey, {name:"AES-GCM", length:256}, false, ["encrypt"]);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM", iv}, aesKey, pkcs8));
+  const obj = {version:1, address:W.address, pubkey_hex:W.pubHex, kdf:"pbkdf2-sha256-200k", salt_hex:toHex(salt), iv_hex:toHex(iv), ct_hex:toHex(ct)};
+  localStorage.setItem(LS_KS_KEY, JSON.stringify(obj));
+  return obj;
+}
+
+window.addEventListener("DOMContentLoaded", async () => {
+  // 1. Auto-restore unlocked wallet during active browser session (no password prompt!)
+  const spk = sessionStorage.getItem(SS_PK_KEY);
+  const spub = sessionStorage.getItem(SS_PUB_KEY);
+  if (spk && spub) {
+    try {
+      const priv = await crypto.subtle.importKey("pkcs8", fromHex(spk), "Ed25519", true, ["sign"]);
+      const pub = await crypto.subtle.importKey("raw", fromHex(spub), "Ed25519", true, ["verify"]);
+      await loadKeyPair({privateKey:priv, publicKey:pub});
+      document.getElementById("wMsg").innerHTML = `<span style="color:#0d9488;font-weight:700">✓ Wallet restauré automatiquement (session active). <button class="btn btn-sec btn-sm" onclick="lockWallet()" style="margin-left:8px">Verrouiller</button> <button class="btn btn-sec btn-sm" onclick="forgetWallet()">Changer</button></span>`;
+      return;
+    } catch (e) {}
+  }
+  // 2. Otherwise if keystore is saved in localStorage, show 1-click password unlock (no JSON re-upload!)
+  const saved = localStorage.getItem(LS_KS_KEY);
+  if (saved) {
+    try {
+      const ks = JSON.parse(saved);
+      document.getElementById("wMsg").innerHTML = `<div style="padding:12px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;margin-top:8px">
+        <div style="font-weight:700;color:#0f766e;margin-bottom:6px">Wallet mémorisé dans ce navigateur : <span class="mono">${ks.address}</span></div>
+        <div class="input-row" style="margin-top:6px">
+          <input type="password" id="savedPw" placeholder="Entre ton mot de passe (plus besoin du fichier .json)" onkeydown="if(event.key==='Enter')unlockSavedKeystore()">
+          <button class="btn btn-primary btn-sm" type="button" onclick="unlockSavedKeystore()">Déverrouiller</button>
+          <button class="btn btn-sec btn-sm" type="button" onclick="forgetWallet()">Oublier</button>
+        </div>
+      </div>`;
+    } catch (e) {}
+  }
+});
+
 async function loadKeyPair(kp){
   const rawPub=new Uint8Array(await crypto.subtle.exportKey('raw',kp.publicKey));
   const addr=b32EncodeBech32m('cura',blake3(rawPub).slice(0,20));
@@ -1577,6 +2267,7 @@ async function loadKeyPair(kp){
   document.getElementById('sendCard').style.display='block';
   document.getElementById('voteCard').style.display='block';
   document.getElementById('labCard').style.display='block';
+  await saveSessionUnlocked(kp, W.pubHex);
   await refreshBal();
 }
 
@@ -1611,7 +2302,9 @@ async function exportKeystore(){
   const baseKey=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
   const aesKey=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:200000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['encrypt']);
   const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},aesKey,pkcs8));
-  const blob=new Blob([JSON.stringify({version:1,address:W.address,pubkey_hex:W.pubHex,kdf:'pbkdf2-sha256-200k',salt_hex:toHex(salt),iv_hex:toHex(iv),ct_hex:toHex(ct)},null,2)],{type:'application/json'});
+  const ksObj={version:1,address:W.address,pubkey_hex:W.pubHex,kdf:'pbkdf2-sha256-200k',salt_hex:toHex(salt),iv_hex:toHex(iv),ct_hex:toHex(ct)};
+  localStorage.setItem(LS_KS_KEY, JSON.stringify(ksObj));
+  const blob=new Blob([JSON.stringify(ksObj,null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`curahash_wallet_${W.address.slice(0,12)}.json`;a.click();
 }
 
@@ -1626,6 +2319,7 @@ async function importKeystore(ev){
     const pkcs8=await crypto.subtle.decrypt({name:'AES-GCM',iv:fromHex(ks.iv_hex)},aesKey,fromHex(ks.ct_hex));
     const priv=await crypto.subtle.importKey('pkcs8',pkcs8,'Ed25519',true,['sign']);
     const pub=await crypto.subtle.importKey('raw',fromHex(ks.pubkey_hex),'Ed25519',true,['verify']);
+    localStorage.setItem(LS_KS_KEY, JSON.stringify(ks));
     await loadKeyPair({privateKey:priv,publicKey:pub});
     document.getElementById('wMsg').innerHTML='<span style="color:#6ee7b7">Keystore déchiffré localement avec succès !</span>';
   }catch(e){
