@@ -347,19 +347,9 @@ async fn dispatch_rpc(
                 c.accept_block(block.clone())?
             };
             {
+                // SOLO blocks pay 100% directly to the finder and must NEVER inject shares into the PPLNS window.
                 let mut pool = st.pool.write().await;
                 pool.blocks_found += 1;
-                let _ = pool.record_share(
-                    &block.header.miner_address,
-                    worker,
-                    block.header.prev_hash,
-                    block.header.nonce,
-                    &block.header.target_id,
-                    block.header.difficulty,
-                    cand.affinity_mkcal,
-                    reported_lps,
-                    block.header.difficulty,
-                );
             }
             let hash = block.header.block_hash_hex();
             let height = block.header.height;
