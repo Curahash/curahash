@@ -844,6 +844,17 @@ const MINER_HTML: &str = r###"<!doctype html>
     </div>
   </div>
 
+  <div id="mUpdBanner" style="display:none;margin-bottom:16px;border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.08)" class="ch-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div>
+        <span class="ch-badge ch-badge-red" style="margin-right:8px">⚠ Mise à jour du mineur recommandée</span>
+        <span class="small">Un de vos workers a un taux de shares rejetés élevé (ancienne version de <span class="mono">cura-miner</span>). Téléchargez la dernière archive (<span class="mono">v1.0.0-testnet</span>) pour passer à <strong>0 % de rejet</strong> :</span>
+      </div>
+      <a class="ch-btn ch-btn-primary ch-btn-sm" href="/downloads/curahash-linux-x86_64.tar.gz">Télécharger la MAJ (.tar.gz)</a>
+    </div>
+    <div class="ch-code-box" style="margin-top:10px">curl -fsSL https://curahash.be/downloads/curahash-linux-x86_64.tar.gz | tar -xz<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(this.parentNode.childNodes[0].textContent,this)">Copier</button></div>
+  </div>
+
   <div class="ch-kpi-grid">
     <div class="ch-kpi"><div class="ch-kpi-lbl">Solde Confirmé</div><div class="ch-kpi-val c-green" id="mBal">—</div><div class="ch-kpi-sub" id="mTnShare">Part Testnet —</div></div>
     <div class="ch-kpi"><div class="ch-kpi-lbl">Hashrate Personnel</div><div class="ch-kpi-val c-cyan" id="mHash">—</div><div class="ch-kpi-sub" id="mWCount">—</div></div>
@@ -1138,12 +1149,18 @@ async function loadMiner(){
     document.getElementById('mShares').textContent = totalAcc.toLocaleString();
     document.getElementById('mRej').textContent = 'Rejets : ' + totalRej.toLocaleString();
 
+    let anyNeedsUpd = false;
     document.getElementById('mWBody').innerHTML = ws.map(w=>{
       const isSolo = String(w.mode||'').toLowerCase() === 'solo';
       const online = (now - Number(w.last_seen||0)) < 300;
       const hr = online ? Number(w.reported_hashrate_lps || w.est_hashrate_lps || 0) : 0;
+      const acc = Number(w.shares_accepted||0), rej = Number(w.shares_rejected||0);
+      const rejPct = (acc + rej) > 0 ? (rej / (acc + rej)) * 100 : 0;
+      const needsUpd = rej >= 5 && rejPct >= 2.0;
+      if(needsUpd) anyNeedsUpd = true;
+      const updBadge = needsUpd ? ' <a href="/downloads/curahash-linux-x86_64.tar.gz" class="ch-badge ch-badge-red">⚠ MAJ requise</a>' : (w.miner_version ? ` <span class="ch-badge">${w.miner_version}</span>` : ' <span class="ch-badge ch-badge-green">À jour</span>');
       return `<tr>
-        <td class="mono"><strong>${w.worker||'rig'}</strong> ${online?'<span class="ch-badge ch-badge-green">En ligne</span>':'<span class="ch-badge">Hors ligne</span>'}</td>
+        <td class="mono"><strong>${w.worker||'rig'}</strong> ${online?'<span class="ch-badge ch-badge-green">En ligne</span>':'<span class="ch-badge">Hors ligne</span>'}${updBadge}</td>
         <td>${isSolo?'<span class="ch-badge ch-badge-amber">SOLO</span>':'<span class="ch-badge ch-badge-cyan">PPLNS</span>'}</td>
         <td class="mono c-cyan">${chFmtHash(hr)}</td>
         <td class="mono">${isSolo?'<span class="ch-badge ch-badge-amber">Réseau (SOLO)</span>':Number(w.current_share_diff||w.share_difficulty||64).toLocaleString()}</td>
@@ -1151,6 +1168,8 @@ async function loadMiner(){
         <td class="muted">${chAgo(w.last_seen)}</td>
       </tr>`;
     }).join('') || '<tr><td colspan="6" class="muted">Aucun worker enregistré pour cette adresse.</td></tr>';
+    const ub = document.getElementById('mUpdBanner');
+    if(ub) ub.style.display = anyNeedsUpd ? 'block' : 'none';
 
     const pays = (txs.transactions || []).filter(t => t.to === curAddr);
     document.getElementById('mPBody').innerHTML = pays.slice(0,25).map(p=>`<tr class="clickable" onclick="location.href='/explorer?q=${p.block_height}'">
@@ -2443,8 +2462,12 @@ function renderWorkers(){
     const diffTxt = isSolo ? '<span class="ch-badge ch-badge-amber">Réseau (SOLO)</span>' : Number(w.current_share_diff||w.share_difficulty||64).toLocaleString();
     const mBadge = isSolo ? '<span class="ch-badge ch-badge-amber">SOLO</span>' : '<span class="ch-badge ch-badge-cyan">PPLNS</span>';
     const rej = Number(w.shares_rejected||0);
+    const acc = Number(w.shares_accepted||0);
+    const rejPct = (acc + rej) > 0 ? (rej / (acc + rej)) * 100 : 0;
+    const needsUpd = rej >= 5 && rejPct >= 2.0;
+    const verTxt = w.miner_version ? `<span class="ch-badge">${w.miner_version}</span>` : (needsUpd ? '<a href="/downloads/curahash-linux-x86_64.tar.gz" class="ch-badge ch-badge-red" title="Ancienne version détectée (rejets élevés) — Cliquer pour télécharger la dernière archive">⚠ MAJ requise</a>' : '<span class="ch-badge ch-badge-green">À jour</span>');
     return `<tr>
-      <td class="mono"><strong>${w.worker||'rig'}</strong></td>
+      <td class="mono"><strong>${w.worker||'rig'}</strong> ${verTxt}</td>
       <td class="mono"><a href="/miner?addr=${encodeURIComponent(w.address||'')}">${chShort(w.address,12,6)}</a></td>
       <td>${mBadge}</td>
       <td class="mono c-cyan">${chFmtHash(hr)}</td>
