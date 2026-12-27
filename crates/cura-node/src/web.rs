@@ -1079,38 +1079,55 @@ async function loadMiner(){
   if(!curAddr) return;
   document.getElementById('mAddrDisplay').textContent = curAddr;
   try {
-    const [d, tn] = await Promise.all([
+    const [d, tn, txs, pw] = await Promise.all([
       fetch('/api/pool/miner/' + encodeURIComponent(curAddr)).then(r=>r.json()),
       fetch('/api/testnet/rewards').then(r=>r.json()).catch(()=>({participants:[]})),
+      fetch('/api/address/' + encodeURIComponent(curAddr) + '/txs').then(r=>r.json()).catch(()=>({transactions:[]})),
+      fetch('/api/pool/workers').then(r=>r.json()).catch(()=>({workers:[]})),
     ]);
-    document.getElementById('mBal').textContent = Number(d.balance_cura||0).toFixed(4) + ' tCURA';
-    const me = (tn.participants||[]).find(p=>p.address===curAddr);
-    document.getElementById('mTnShare').textContent = me ? `Part Mainnet ≈ ${Number(me.est_mainnet_cura||0).toFixed(1)} CURA (${Number(me.share_pct||0).toFixed(2)} %)` : 'Part Testnet au prorata';
-    document.getElementById('mHash').textContent = chFmtHash(d.est_hashrate_lps||d.hashrate_lps||0);
+    const now = Math.floor(Date.now()/1000);
     const ws = d.workers || [];
-    document.getElementById('mWCount').textContent = ws.length + ' worker(s) actif(s)';
-    const pct = Number(d.pplns_share_pct||0);
+    const onlineWs = ws.filter(w => (now - Number(w.last_seen||0)) < 300);
+    const hashWs = onlineWs.length ? onlineWs : ws;
+    const totalHash = hashWs.reduce((s,w)=> s + Number(w.reported_hashrate_lps || w.est_hashrate_lps || 0), 0);
+    const totalAcc = ws.reduce((s,w)=> s + Number(w.shares_accepted||0), 0);
+    const totalRej = ws.reduce((s,w)=> s + Number(w.shares_rejected||0), 0);
+    const bal = d.confirmed_balance_mol != null ? Number(d.confirmed_balance_mol)/1e8 : Number(txs.balance_cura || 0);
+
+    // Compute live PPLNS share % from active PPLNS workers
+    const allPplns = (pw.workers||[]).filter(w => String(w.mode||'').toLowerCase()!=='solo' && (now - Number(w.last_seen||0)) < 300);
+    const totPplnsH = allPplns.reduce((s,w)=> s + Number(w.reported_hashrate_lps || w.est_hashrate_lps || 0), 0);
+    const myPplnsH = onlineWs.filter(w => String(w.mode||'').toLowerCase()!=='solo').reduce((s,w)=> s + Number(w.reported_hashrate_lps || w.est_hashrate_lps || 0), 0);
+    const pct = totPplnsH > 0 ? Math.min(100, (myPplnsH / totPplnsH) * 100) : 0;
+
+    document.getElementById('mBal').textContent = bal.toFixed(4) + ' tCURA';
+    const me = (tn.participants||[]).find(p=>p.address===curAddr);
+    document.getElementById('mTnShare').textContent = me ? `Part Mainnet ≈ ${Number(me.est_mainnet_cura||0).toLocaleString(undefined,{maximumFractionDigits:0})} CURA (${Number(me.share_pct||0).toFixed(2)} %)` : 'Part Testnet au prorata';
+    document.getElementById('mHash').textContent = chFmtHash(totalHash);
+    document.getElementById('mWCount').textContent = `${onlineWs.length} en ligne / ${ws.length} worker(s)`;
     document.getElementById('mPplns').textContent = pct.toFixed(2) + ' %';
     document.getElementById('mEstBlk').textContent = `≈ ${(pct/100*9.8).toFixed(3)} CURA / bloc PPLNS`;
-    document.getElementById('mShares').textContent = Number(d.shares_accepted||0).toLocaleString();
-    document.getElementById('mRej').textContent = 'Rejets : ' + Number(d.shares_rejected||0);
+    document.getElementById('mShares').textContent = totalAcc.toLocaleString();
+    document.getElementById('mRej').textContent = 'Rejets : ' + totalRej.toLocaleString();
 
     document.getElementById('mWBody').innerHTML = ws.map(w=>{
       const isSolo = String(w.mode||'').toLowerCase() === 'solo';
+      const online = (now - Number(w.last_seen||0)) < 300;
+      const hr = online ? Number(w.reported_hashrate_lps || w.est_hashrate_lps || 0) : 0;
       return `<tr>
-        <td class="mono"><strong>${w.worker||'rig'}</strong></td>
+        <td class="mono"><strong>${w.worker||'rig'}</strong> ${online?'<span class="ch-badge ch-badge-green">En ligne</span>':'<span class="ch-badge">Hors ligne</span>'}</td>
         <td>${isSolo?'<span class="ch-badge ch-badge-amber">SOLO</span>':'<span class="ch-badge ch-badge-cyan">PPLNS</span>'}</td>
-        <td class="mono c-cyan">${chFmtHash(w.est_hashrate_lps||w.reported_hashrate_lps||0)}</td>
+        <td class="mono c-cyan">${chFmtHash(hr)}</td>
         <td class="mono">${isSolo?'<span class="ch-badge ch-badge-amber">Réseau (SOLO)</span>':Number(w.current_share_diff||w.share_difficulty||64).toLocaleString()}</td>
         <td class="mono"><span class="c-green">${Number(w.shares_accepted||0).toLocaleString()}</span> / ${Number(w.shares_rejected||0)}</td>
         <td class="muted">${chAgo(w.last_seen)}</td>
       </tr>`;
-    }).join('') || '<tr><td colspan="6" class="muted">Aucun worker actif actuellement.</td></tr>';
+    }).join('') || '<tr><td colspan="6" class="muted">Aucun worker enregistré pour cette adresse.</td></tr>';
 
-    const pays = d.recent_payouts || [];
-    document.getElementById('mPBody').innerHTML = pays.slice(0,25).map(p=>`<tr>
-      <td class="mono"><a href="/blocks?h=${p.height}">#${p.height}</a></td>
-      <td><span class="ch-badge ch-badge-teal">Coinbase</span></td>
+    const pays = (txs.transactions || []).filter(t => t.to === curAddr);
+    document.getElementById('mPBody').innerHTML = pays.slice(0,25).map(p=>`<tr class="clickable" onclick="location.href='/explorer?q=${p.block_height}'">
+      <td class="mono"><a href="/explorer?q=${p.block_height}">#${p.block_height}</a></td>
+      <td><span class="ch-badge ch-badge-teal">${p.type||'Coinbase'}</span></td>
       <td class="mono c-green">+${Number(p.amount_cura||0).toFixed(4)} CURA</td>
       <td class="muted">${chAgo(p.timestamp)}</td>
     </tr>`).join('') || '<tr><td colspan="4" class="muted">Aucun paiement récent enregistré.</td></tr>';
