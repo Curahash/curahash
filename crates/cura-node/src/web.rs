@@ -273,9 +273,6 @@ async fn dispatch_rpc(
                 let c = st.chain.read().await;
                 if block.header.height != c.height() + 1 || block.header.prev_hash != c.tip().block_hash() {
                     // Normal stale share right after a new block is found: do not penalize as invalid reject
-                    if block.header.height < c.height() {
-                        st.pool.write().await.record_reject(address, worker);
-                    }
                     return Err(anyhow::anyhow!("stale work"));
                 }
                 let camp = c
@@ -1724,7 +1721,7 @@ async function refreshPool(){
     document.getElementById('errBox').style.display='none';
     const lt=document.getElementById('liveTxt');
     if(lt){lt.textContent='LIVE · '+new Date().toLocaleTimeString();const lb=document.getElementById('liveBadge');lb.classList.add('flash-upd');setTimeout(()=>lb.classList.remove('flash-upd'),450);}
-    lastInfo=info; lastWorkers=wks.workers||[];
+    lastInfo=info; const nowSec=Date.now()/1000; lastWorkers=(wks.workers||[]).filter(w=>(nowSec-(w.last_seen||0))<180);
     const totH=lastWorkers.reduce((s,w)=>s+(w.reported_hashrate_lps||0),0);
     hashHist.push(totH); if(hashHist.length>40)hashHist.shift(); drawChart();
     const uniq=new Set(lastWorkers.map(w=>w.address)).size;

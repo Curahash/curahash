@@ -9,7 +9,7 @@ use cura_core::PayoutOutput;
 use serde::{Deserialize, Serialize};
 
 const MAX_SEEN_SHARES: usize = 50_000;
-const MAX_ISSUED_TEMPLATES: usize = 128;
+const MAX_ISSUED_TEMPLATES: usize = 512;
 const MAX_WORKERS: usize = 4096;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
