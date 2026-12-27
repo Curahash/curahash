@@ -48,6 +48,7 @@ pub struct WorkerStats {
     pub est_hashrate_lps: f64,
     /// Self-reported GPU telemetry (ligands/s), displayed separately from verified rate.
     pub reported_hashrate_lps: f64,
+    pub mode: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -126,6 +127,33 @@ impl BuiltinPool {
     }
 
     /// Record an issued PPLNS work template merkle root so submitted blocks cannot redirect coinbase payouts.
+    /// Register or refresh a worker on getwork/submitblock so both SOLO and PPLNS workers appear live.
+    pub fn record_worker_heartbeat(&mut self, address: &str, worker: &str, mode: &str, reported_lps: f64) {
+        let now = now_secs();
+        let key = format!("{address}.{worker}");
+        let base_diff = self.share_difficulty;
+        let w = self.workers.entry(key).or_insert_with(|| WorkerStats {
+            address: address.to_string(),
+            worker: worker.to_string(),
+            shares_accepted: 0,
+            shares_rejected: 0,
+            best_affinity_mkcal: 0,
+            last_seen: now,
+            current_share_diff: base_diff,
+            prev_share_diff: base_diff,
+            prev_diff_until: 0,
+            last_vardiff_ts: now,
+            est_hashrate_lps: 0.0,
+            reported_hashrate_lps: 0.0,
+            mode: mode.to_string(),
+        });
+        w.last_seen = now;
+        w.mode = mode.to_string();
+        if reported_lps.is_finite() && reported_lps > 0.0 {
+            w.reported_hashrate_lps = reported_lps;
+        }
+    }
+
     pub fn register_template(&mut self, merkle_root: [u8; 32], payouts: Vec<PayoutOutput>) {
         if self.issued_templates.contains_key(&merkle_root) {
             return;
@@ -246,6 +274,7 @@ impl BuiltinPool {
             last_vardiff_ts: 0,
             est_hashrate_lps: 0.0,
             reported_hashrate_lps: 0.0,
+            mode: "pplns".to_string(),
         });
         entry.shares_accepted += 1;
         if entry.shares_accepted == 1 || affinity_mkcal < entry.best_affinity_mkcal {

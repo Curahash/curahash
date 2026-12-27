@@ -242,6 +242,9 @@ async fn dispatch_rpc(
             };
             let share_diff = {
                 let mut p = st.pool.write().await;
+                let mode_str = if pool_mode == crate::PoolMode::Solo { "solo" } else { "pplns" };
+                let rep_lps = params["hashrate_lps"].as_f64().unwrap_or(0.0);
+                p.record_worker_heartbeat(miner_address, worker, mode_str, rep_lps);
                 p.register_template(header.merkle_root, final_payouts.clone());
                 p.worker_share_difficulty(miner_address, worker, header.difficulty)
             };
@@ -338,6 +341,7 @@ async fn dispatch_rpc(
             let block: Block = serde_json::from_value(params["block"].clone())?;
             let worker = params["worker"].as_str().unwrap_or("solo");
             let reported_lps = params["hashrate_lps"].as_f64().unwrap_or(0.0);
+            st.pool.write().await.record_worker_heartbeat(&block.header.miner_address, worker, "solo", reported_lps);
             let cand = {
                 let mut c = st.chain.write().await;
                 c.accept_block(block.clone())?
@@ -1710,10 +1714,12 @@ async function lookupMine(silent){
   localStorage.setItem('curahash_my_addr', a);
   document.getElementById('myDash').style.display='block';
   try{
-    const [acc, txs]=await Promise.all([
+    const [acc, txs, wksNow]=await Promise.all([
       fetch('/api/account/'+encodeURIComponent(a)).then(r=>r.json()),
-      fetch('/api/address/'+encodeURIComponent(a)+'/txs?limit=8').then(r=>r.json()).catch(()=>({txs:[]}))
+      fetch('/api/address/'+encodeURIComponent(a)+'/txs?limit=8').then(r=>r.json()).catch(()=>({txs:[]})),
+      lastWorkers.length?Promise.resolve({workers:lastWorkers}):fetch('/api/pool/workers').then(r=>r.json()).catch(()=>({workers:[]}))
     ]);
+    if(!lastWorkers.length && wksNow.workers){const ns=Date.now()/1000;lastWorkers=wksNow.workers.filter(w=>(ns-(w.last_seen||0))<180);}
     document.getElementById('myBal').textContent=Number(acc.balance_cura||0).toFixed(4)+' tCURA';
     document.getElementById('myAir').textContent='Part Testnet : '+Number(acc.testnet_share_pct||0).toFixed(2)+' %';
     const mine=lastWorkers.filter(w=>w.address===a);
@@ -1729,7 +1735,7 @@ async function lookupMine(silent){
     document.getElementById('myEstBlk').textContent='~'+(10*0.99*pct/100).toFixed(3)+' tCURA / bloc';
     document.getElementById('myShares').textContent=accS+' / '+rejS;
     document.getElementById('myBestAff').textContent=bestA?(bestA/1000).toFixed(3)+' kcal/mol':'En attente…';
-    document.getElementById('myWkBody').innerHTML=mine.length?mine.map(w=>`<tr><td class="mono"><strong>${w.worker}</strong></td><td>${fmtH(w.reported_hashrate_lps)}</td><td><span class="pill pill-g">${w.shares_accepted}</span> <span class="pill ${w.shares_rejected?'pill-r':'pill-b'}">${w.shares_rejected}</span></td><td><span class="sdot sdot-g"></span> Actif</td></tr>`).join(''):'<tr><td colspan="4" class="muted">Aucun worker actif sur cette adresse.</td></tr>';
+    document.getElementById('myWkBody').innerHTML=mine.length?mine.map(w=>`<tr><td class="mono"><strong>${w.worker}</strong> <span class="pill ${(w.mode==='solo')?'pill-a':'pill-b'}">${(w.mode||'pplns').toUpperCase()}</span></td><td>${fmtH(w.reported_hashrate_lps)}</td><td><span class="pill pill-g">${w.shares_accepted}</span> <span class="pill ${w.shares_rejected?'pill-r':'pill-b'}">${w.shares_rejected}</span></td><td><span class="sdot sdot-g"></span> Actif</td></tr>`).join(''):'<tr><td colspan="4" class="muted">Aucun worker actif sur cette adresse.</td></tr>';
     const plist=(txs.txs||txs.items||[]).slice(0,8);
     document.getElementById('myPayBody').innerHTML=plist.length?plist.map(t=>`<tr><td class="mono">#${t.height||'—'}</td><td><span class="pill pill-g">${t.kind||'PPLNS'}</span></td><td class="mono" style="color:#34d399">+${Number(t.amount_cura||0).toFixed(4)} tCURA</td></tr>`).join(''):'<tr><td colspan="3" class="muted">Paiements affichés dès le prochain bloc.</td></tr>';
   }catch(e){ if(!silent) console.error(e); }
@@ -1760,7 +1766,7 @@ async function refreshPool(){
     document.getElementById('wkBadge').textContent=lastWorkers.length+' actif(s)';
     document.getElementById('wkBody').innerHTML=lastWorkers.length?lastWorkers.map(w=>{
       const ok=w.shares_accepted||0, rj=w.shares_rejected||0;
-      return `<tr><td><span class="sdot sdot-g"></span></td><td class="mono"><strong>${w.worker}</strong></td><td class="mono"><a href="javascript:void(0)" onclick="document.getElementById('addrLookup').value='${w.address}';lookupMine()">${shortA(w.address)}</a></td><td><strong>${fmtH(w.reported_hashrate_lps)}</strong></td><td class="mono">${w.current_share_diff}</td><td><span class="pill pill-g">${ok}</span> <span class="pill ${rj?'pill-r':'pill-b'}">${rj}</span></td><td class="mono" style="color:#2dd4bf">${((w.best_affinity_mkcal||0)/1000).toFixed(3)} kcal/mol</td></tr>`;
+      return `<tr><td><span class="sdot sdot-g"></span></td><td class="mono"><strong>${w.worker}</strong> <span class="pill ${(w.mode==='solo')?'pill-a':'pill-b'}">${(w.mode||'pplns').toUpperCase()}</span></td><td class="mono"><a href="javascript:void(0)" onclick="document.getElementById('addrLookup').value='${w.address}';lookupMine()">${shortA(w.address)}</a></td><td><strong>${fmtH(w.reported_hashrate_lps)}</strong></td><td class="mono">${w.current_share_diff}</td><td><span class="pill pill-g">${ok}</span> <span class="pill ${rj?'pill-r':'pill-b'}">${rj}</span></td><td class="mono" style="color:#2dd4bf">${((w.best_affinity_mkcal||0)/1000).toFixed(3)} kcal/mol</td></tr>`;
     }).join(''):'<tr><td colspan="7" class="muted">Aucun worker connecté.</td></tr>';
     if(document.getElementById('addrLookup').value.trim()) lookupMine(true);
   }catch(e){
