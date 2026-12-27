@@ -322,16 +322,24 @@ async fn main() -> Result<()> {
         let poll_addr = cli.address.clone();
         let poll_worker = cli.worker.clone();
         let poll_mode = if cli.solo { "solo" } else { "pplns" };
+        let poll_total = Arc::clone(&total_screened);
         let poll_job = Arc::clone(&current_job);
         let refresh_notify = Arc::new(tokio::sync::Notify::new());
         let poll_notify = Arc::clone(&refresh_notify);
         tokio::spawn(async move {
+            let mut last_cnt = poll_total.load(Ordering::Relaxed);
+            let mut last_t = Instant::now();
             loop {
+                let cur_cnt = poll_total.load(Ordering::Relaxed);
+                let dt = last_t.elapsed().as_secs_f64().max(0.05);
+                let cur_lps = if cur_cnt >= last_cnt { ((cur_cnt - last_cnt) as f64) / dt } else { 0.0 };
+                last_cnt = cur_cnt;
+                last_t = Instant::now();
                 match rpc_call(
                     &poll_client,
                     &poll_node,
                     "getwork",
-                    serde_json::json!({ "address": poll_addr, "worker": poll_worker, "mode": poll_mode }),
+                    serde_json::json!({ "address": poll_addr, "worker": poll_worker, "mode": poll_mode, "hashrate_lps": cur_lps }),
                 )
                 .await
                 {

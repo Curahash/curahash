@@ -1731,13 +1731,14 @@ async function lookupMine(silent){
     const bestA=mine.length?Math.min(...mine.map(w=>w.best_affinity_mkcal||0)):0;
     document.getElementById('myHash').textContent=fmtH(myH);
     document.getElementById('myWkCnt').textContent=mine.length+' worker(s) connecté(s)';
-    document.getElementById('mySharePct').textContent=pct.toFixed(1)+' %';
-    document.getElementById('myEstBlk').textContent='~'+(10*0.99*pct/100).toFixed(3)+' tCURA / bloc';
+    const allSolo=mine.length>0 && mine.every(w=>w.mode==='solo');
+    document.getElementById('mySharePct').textContent=allSolo?'SOLO (100 %)':(pct.toFixed(1)+' %');
+    document.getElementById('myEstBlk').textContent=allSolo?'10.000 tCURA / bloc trouvé':('~'+(10*0.99*pct/100).toFixed(3)+' tCURA / bloc');
     document.getElementById('myShares').textContent=accS+' / '+rejS;
     document.getElementById('myBestAff').textContent=bestA?(bestA/1000).toFixed(3)+' kcal/mol':'En attente…';
     document.getElementById('myWkBody').innerHTML=mine.length?mine.map(w=>`<tr><td class="mono"><strong>${w.worker}</strong> <span class="pill ${(w.mode==='solo')?'pill-a':'pill-b'}">${(w.mode||'pplns').toUpperCase()}</span></td><td>${fmtH(w.reported_hashrate_lps)}</td><td><span class="pill pill-g">${w.shares_accepted}</span> <span class="pill ${w.shares_rejected?'pill-r':'pill-b'}">${w.shares_rejected}</span></td><td><span class="sdot sdot-g"></span> Actif</td></tr>`).join(''):'<tr><td colspan="4" class="muted">Aucun worker actif sur cette adresse.</td></tr>';
-    const plist=(txs.txs||txs.items||[]).slice(0,8);
-    document.getElementById('myPayBody').innerHTML=plist.length?plist.map(t=>`<tr><td class="mono">#${t.height||'—'}</td><td><span class="pill pill-g">${t.kind||'PPLNS'}</span></td><td class="mono" style="color:#34d399">+${Number(t.amount_cura||0).toFixed(4)} tCURA</td></tr>`).join(''):'<tr><td colspan="3" class="muted">Paiements affichés dès le prochain bloc.</td></tr>';
+    const plist=(txs.transactions||txs.txs||txs.items||[]).slice(0,10);
+    document.getElementById('myPayBody').innerHTML=plist.length?plist.map(t=>`<tr><td class="mono">#${t.block_height||t.height||'—'}</td><td><span class="pill pill-g">${t.type||t.kind||'Coinbase'}</span></td><td class="mono" style="color:#34d399">+${Number(t.amount_cura||0).toFixed(4)} tCURA</td></tr>`).join(''):'<tr><td colspan="3" class="muted">Paiements affichés dès le prochain bloc.</td></tr>';
   }catch(e){ if(!silent) console.error(e); }
 }
 function clearLookup(){localStorage.removeItem('curahash_my_addr');document.getElementById('addrLookup').value='';document.getElementById('myDash').style.display='none';}
