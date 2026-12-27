@@ -1611,6 +1611,7 @@ const SITE_HTML: &str = r###"<!doctype html>
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>CuraHash — Decentralized Computing for Scientific Discovery</title>
 <link rel="stylesheet" href="/theme.css">
+<script src="/3dmol-min.js" defer></script>
 </head>
 <body>
 <header class="ch-header">
@@ -1949,13 +1950,37 @@ let heroViewer = null, heroLoaded = false;
 function initHero3D(mol){
   if(heroLoaded || !mol) return;
   const sdfUrl = mol.sdf_url || (mol.sdf_file ? '/api/certified/' + encodeURIComponent(mol.sdf_file) : '');
+  const pdb = (mol.pdb_id || mol.pdb || '').toUpperCase();
   if(!sdfUrl) return;
-  heroLoaded = true;
   const el = document.getElementById('hero3d');
-  document.getElementById('heroMolLabel').textContent = (mol.pdb_id || mol.pdb || mol.target_id || 'PDB') + ' · ' + (mol.scaffold || 'Ligand 3D');
+  document.getElementById('heroMolLabel').textContent = (pdb || mol.target_id || 'PDB') + ' · ' + (mol.scaffold || 'Ligand 3D');
   document.getElementById('heroMolScore').textContent = mol.vina_kcal != null ? Number(mol.vina_kcal).toFixed(2) + ' kcal/mol' : 'Vina 3D';
-  fetch(sdfUrl).then(r=>r.text()).then(sdf=>{
-    heroViewer = window.chMol3D(el, sdf, {spin: true, style: 'stick'});
+  heroLoaded = true;
+
+  Promise.all([
+    fetch(sdfUrl).then(r=>r.text()),
+    pdb ? fetch('/pdb/' + encodeURIComponent(pdb) + '.pdb').then(r=>r.ok?r.text():'').catch(()=>'') : Promise.resolve('')
+  ]).then(([sdf, pdbTxt])=>{
+    const try3dmol = () => {
+      if(typeof $3Dmol !== 'undefined'){
+        el.innerHTML = '';
+        heroViewer = $3Dmol.createViewer(el, {backgroundColor: '#0A1220'});
+        if(pdbTxt){
+          const pm = heroViewer.addModel(pdbTxt, 'pdb');
+          pm.setStyle({}, {cartoon: {color: 'spectrum', opacity: 0.72}});
+        }
+        const lm = heroViewer.addModel(sdf, 'sdf');
+        lm.setStyle({elem:'H'}, {});
+        lm.setStyle({not:{elem:'H'}}, {stick: {radius: 0.22, colorscheme: 'cyanCarbon'}, sphere: {scale: 0.30, colorscheme: 'cyanCarbon'}});
+        heroViewer.zoomTo(pdbTxt ? {model: 1} : {});
+        heroViewer.zoom(pdbTxt ? 0.55 : 1.05);
+        heroViewer.render();
+        heroViewer.spin('y', 0.4);
+      } else {
+        heroViewer = window.chMol3D(el, sdf, {spin: true, style: 'stick'});
+      }
+    };
+    if(typeof $3Dmol === 'undefined') setTimeout(try3dmol, 350); else try3dmol();
   }).catch(()=>{});
 }
 
@@ -2082,7 +2107,7 @@ const POOL_HTML: &str = r###"<!doctype html>
           <button class="ch-tab active" onclick="setTf('1h',this)">1H</button>
           <button class="ch-tab" onclick="setTf('24h',this)">24H</button>
           <button class="ch-tab" onclick="setTf('7d',this)">7J</button>
-          <button class="ch-tab" onclick="setTf('30d',this)">30J</button>
+          <button class="ch-tab" onclick="setTf('diff',this)">Difficulté</button>
         </div>
       </div>
       <div class="ch-chart-wrap" id="poolChart"></div>
@@ -2439,6 +2464,32 @@ function renderWorkers(){
 
 function renderChart(){
   const el = document.getElementById('poolChart');
+  if(curTf === 'diff'){
+    const blks = curBlocks.slice(0, 25).reverse().filter(b=>Number(b.difficulty||0)>0);
+    if(blks.length < 2){
+      el.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%" class="muted small">Collecte de la difficulté…</div>';
+      return;
+    }
+    const W=600, H=210, padL=68, padR=14, padT=14, padB=24;
+    const vals = blks.map(b=>Number(b.difficulty||0));
+    const maxV = Math.max(...vals, 1), minV = Math.min(...vals) * 0.9;
+    const span = Math.max(maxV - minV, 1);
+    const X = i => padL + (i/(blks.length-1))*(W-padL-padR);
+    const Y = v => H-padB - ((v-minV)/span)*(H-padT-padB);
+    const poly = blks.map((b,i)=>`${X(i).toFixed(1)},${Y(Number(b.difficulty)).toFixed(1)}`).join(' ');
+    const area = `${X(0).toFixed(1)},${H-padB} ` + poly + ` ${X(blks.length-1).toFixed(1)},${H-padB}`;
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+      <defs><linearGradient id="chDiffArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#9B7CFF" stop-opacity="0.32"/><stop offset="100%" stop-color="#9B7CFF" stop-opacity="0.0"/></linearGradient></defs>
+      <line x1="${padL}" y1="${padT}" x2="${W-padR}" y2="${padT}" stroke="#22324B" stroke-dasharray="3 3"/>
+      <line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#22324B"/>
+      <polygon points="${area}" fill="url(#chDiffArea)"/>
+      <polyline points="${poly}" fill="none" stroke="#9B7CFF" stroke-width="2.2"/>
+      <text x="6" y="${padT+8}" fill="#8B9BB2" font-size="10" font-family="JetBrains Mono">${(maxV/1e6).toFixed(1)}M</text>
+      <text x="6" y="${H-padB}" fill="#8B9BB2" font-size="10" font-family="JetBrains Mono">${(minV/1e6).toFixed(1)}M</text>
+    </svg>`;
+    document.getElementById('chartSub').textContent = `Évolution Difficulté LWMA (${blks.length} blocs · Pic ${(maxV/1e6).toFixed(2)}M)`;
+    return;
+  }
   const now = Date.now()/1000;
   const winSec = curTf==='1h'?3600 : curTf==='24h'?86400 : curTf==='7d'?604800 : 2592000;
   const pts = hrHistory.filter(p=>p.t >= now - winSec);
@@ -3389,6 +3440,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>Scientific Research Explorer (3D AutoDock Vina 1.2.7 &amp; RDKit) — CuraHash</title>
 <link rel="stylesheet" href="/theme.css">
+<script src="/3dmol-min.js" defer></script>
 </head>
 <body>
 <header class="ch-header">
@@ -3448,10 +3500,14 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
         </div>
       </div>
       <div class="ch-mol-bar">
-        <span class="mono" id="v3dTitle">Visualiseur 3D Interactif (glisser = pivoter · molette = zoom)</span>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button class="ch-btn ch-btn-sm" onclick="set3dStyle('stick')">Stick+Sphere</button>
-          <button class="ch-btn ch-btn-sm" onclick="set3dStyle('surface')">Surface 3D</button>
+        <span class="mono" id="v3dTitle">Visualiseur 3D WebGL (3Dmol.js · Protéine PDB + Ligand)</span>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button class="ch-btn ch-btn-sm" onclick="set3dStyle('cartoon')">Cartoon</button>
+          <button class="ch-btn ch-btn-sm" onclick="set3dStyle('surface')">Surface</button>
+          <button class="ch-btn ch-btn-sm" onclick="set3dStyle('stick')">Sticks</button>
+          <button class="ch-btn ch-btn-sm" onclick="set3dStyle('ballstick')">Ball &amp; Stick</button>
+          <button class="ch-btn ch-btn-sm" onclick="set3dStyle('sphere')">Spheres</button>
+          <button class="ch-btn ch-btn-teal ch-btn-sm" id="btnProtToggle" onclick="toggleProtein()">Protéine PDB: ON</button>
           <button class="ch-btn ch-btn-sm" onclick="toggleSpin()">Rotation</button>
           <button class="ch-btn ch-btn-sm" onclick="reset3d()">Reset</button>
         </div>
@@ -3503,6 +3559,45 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     <span class="small muted">Rotation déterministe sur chaque bloc CuraHash</span>
   </div>
   <div class="ch-grid-3" id="scCamps"></div>
+
+  <!-- Scientific Evidence & Reproducibility Section -->
+  <section class="ch-card" style="margin-top:22px">
+    <div class="ch-card-head">
+      <h2 class="ch-card-title">Scientific Evidence — Méthodologie, Cibles PDB &amp; Reproductibilité</h2>
+      <span class="ch-badge ch-badge-purple">Open Science · FAIR</span>
+    </div>
+    <div class="ch-grid-2" style="margin-bottom:14px">
+      <div class="ch-step-card">
+        <div class="ch-step-num c-cyan">PROTOCOLE &amp; LOGICIELS</div>
+        <h3>Pipeline déterministe vérifiable</h3>
+        <p class="small muted">1. Criblage déterministe <strong>MolHash-V2 (1,07 Md combinaisons)</strong> lié au consensus PoUW.<br>
+        2. Conformères 3D &amp; filtres médicinaux <strong>RDKit 2026.09.3</strong> (PAINS, Brenk, Lipinski, Veber, QED, TPSA).<br>
+        3. Recertification 3D indépendante par <strong>AutoDock Vina 1.2.7</strong> sur les structures cristallographiques RCSB PDB officielles.</p>
+      </div>
+      <div class="ch-step-card">
+        <div class="ch-step-num c-purple">VALIDATION STATISTIQUE &amp; LIMITES</div>
+        <h3>Contexte ChEMBL &amp; contrôle négatif</h3>
+        <p class="small muted">Les benchmarks internes contre des composés actifs ChEMBL et leurres physico-chimiques (<em>decoys</em>) servent uniquement à calibrer la fonction de score. Un <strong>ROC-AUC élevé sur un petit échantillon ciblé</strong> reflète une séparation sur ce jeu de calibration, <strong>pas une généralisation universelle ni une preuve clinique</strong>. Toute molécule candidate reste un résultat <em>in silico</em> devant être synthétisé et testé en laboratoire (<em>wet-lab</em>).</p>
+      </div>
+    </div>
+    <div class="ch-table-wrap">
+      <table class="ch-table">
+        <thead><tr><th>PDB ID</th><th>Structure Cristallographique (RCSB PDB)</th><th>Fichier 3D Local</th><th>Source Officielle</th></tr></thead>
+        <tbody>
+          <tr><td class="mono"><strong>1VQQ</strong></td><td>Ribosome 50S / cible antibactérienne</td><td><a class="ch-btn ch-btn-sm" href="/pdb/1VQQ.pdb">1VQQ.pdb</a></td><td><a href="https://www.rcsb.org/structure/1VQQ" target="_blank" rel="noopener">RCSB 1VQQ ↗</a></td></tr>
+          <tr><td class="mono"><strong>2FOM</strong></td><td>Protéase NS2B-NS3 (Flavivirus / Dengue)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/2FOM.pdb">2FOM.pdb</a></td><td><a href="https://www.rcsb.org/structure/2FOM" target="_blank" rel="noopener">RCSB 2FOM ↗</a></td></tr>
+          <tr><td class="mono"><strong>3IUT</strong></td><td>Enzyme cible antimicrobienne (RCSB 3IUT)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/3IUT.pdb">3IUT.pdb</a></td><td><a href="https://www.rcsb.org/structure/3IUT" target="_blank" rel="noopener">RCSB 3IUT ↗</a></td></tr>
+          <tr><td class="mono"><strong>3QGT</strong></td><td>Cible bactérienne à haute priorité (RCSB 3QGT)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/3QGT.pdb">3QGT.pdb</a></td><td><a href="https://www.rcsb.org/structure/3QGT" target="_blank" rel="noopener">RCSB 3QGT ↗</a></td></tr>
+          <tr><td class="mono"><strong>3UE3</strong></td><td>Cible enzymatique pathogène (RCSB 3UE3)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/3UE3.pdb">3UE3.pdb</a></td><td><a href="https://www.rcsb.org/structure/3UE3" target="_blank" rel="noopener">RCSB 3UE3 ↗</a></td></tr>
+          <tr><td class="mono"><strong>3UHM</strong></td><td>Cible structurale validée (RCSB 3UHM)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/3UHM.pdb">3UHM.pdb</a></td><td><a href="https://www.rcsb.org/structure/3UHM" target="_blank" rel="noopener">RCSB 3UHM ↗</a></td></tr>
+          <tr><td class="mono"><strong>4K4O</strong></td><td>Cible protéique antibactérienne (RCSB 4K4O)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/4K4O.pdb">4K4O.pdb</a></td><td><a href="https://www.rcsb.org/structure/4K4O" target="_blank" rel="noopener">RCSB 4K4O ↗</a></td></tr>
+          <tr><td class="mono"><strong>4TZK</strong></td><td>InhA — <em>Mycobacterium tuberculosis</em> (Tuberculose)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/4TZK.pdb">4TZK.pdb</a></td><td><a href="https://www.rcsb.org/structure/4TZK" target="_blank" rel="noopener">RCSB 4TZK ↗</a></td></tr>
+          <tr><td class="mono"><strong>5E1L</strong></td><td>Cible protéique validée (RCSB 5E1L)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/5E1L.pdb">5E1L.pdb</a></td><td><a href="https://www.rcsb.org/structure/5E1L" target="_blank" rel="noopener">RCSB 5E1L ↗</a></td></tr>
+          <tr><td class="mono"><strong>6LU7</strong></td><td>Protéase principale Mpro (SARS-CoV-2)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/6LU7.pdb">6LU7.pdb</a></td><td><a href="https://www.rcsb.org/structure/6LU7" target="_blank" rel="noopener">RCSB 6LU7 ↗</a></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
 </main>
 
 <footer class="ch-footer">
@@ -3720,7 +3815,9 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
 })();
 </script>
 <script>
-let allMols = [], scFilter = 'all', sciViewer = null, sciSpin = true, sciCurStyle = 'stick';
+let allMols = [], scFilter = 'all', sciViewer = null, sciSpin = true, sciCurStyle = 'ballstick', showProt = true;
+let curSdfTxt = '', curPdbTxt = '';
+const pdbCache = {};
 
 function setScFilter(f, btn){
   scFilter = f;
@@ -3729,36 +3826,108 @@ function setScFilter(f, btn){
   renderMols();
 }
 
-function set3dStyle(st){ sciCurStyle = st; if(sciViewer) sciViewer.setStyle(st); }
-function toggleSpin(){ sciSpin = !sciSpin; if(sciViewer) sciViewer.toggleSpin(); }
-function reset3d(){ if(sciViewer) sciViewer.reset(); }
+function apply3dStyle(){
+  if(!sciViewer || typeof $3Dmol === 'undefined') return;
+  sciViewer.removeAllSurfaces();
+  const hasProt = showProt && curPdbTxt;
+  if(hasProt){
+    const pm = sciViewer.getModel(0);
+    if(pm){
+      if(sciCurStyle === 'surface'){
+        pm.setStyle({}, {cartoon: {color: '#3185FF', opacity: 0.45}});
+        sciViewer.addSurface($3Dmol.SurfaceType.VDW, {opacity: 0.28, color: '#3185FF'}, {model: 0});
+      } else {
+        pm.setStyle({}, {cartoon: {color: 'spectrum', opacity: 0.72}});
+      }
+    }
+  }
+  const lm = sciViewer.getModel(hasProt ? 1 : 0);
+  if(lm){
+    lm.setStyle({elem:'H'}, {});
+    if(sciCurStyle === 'stick'){
+      lm.setStyle({not:{elem:'H'}}, {stick: {radius: 0.20, colorscheme: 'cyanCarbon'}});
+    } else if(sciCurStyle === 'sphere'){
+      lm.setStyle({not:{elem:'H'}}, {sphere: {scale: 0.75, colorscheme: 'cyanCarbon'}});
+    } else if(sciCurStyle === 'surface'){
+      lm.setStyle({not:{elem:'H'}}, {stick: {radius: 0.18, colorscheme: 'cyanCarbon'}});
+      sciViewer.addSurface($3Dmol.SurfaceType.VDW, {opacity: 0.36, color: '#35D9E8'}, {model: hasProt ? 1 : 0});
+    } else {
+      lm.setStyle({not:{elem:'H'}}, {stick: {radius: 0.18, colorscheme: 'cyanCarbon'}, sphere: {scale: 0.30, colorscheme: 'cyanCarbon'}});
+    }
+  }
+  sciViewer.render();
+}
+
+function renderSci3D(){
+  const el = document.getElementById('sci3d');
+  if(!curSdfTxt) return;
+  if(typeof $3Dmol !== 'undefined'){
+    el.innerHTML = '';
+    sciViewer = $3Dmol.createViewer(el, {backgroundColor: '#0A1220'});
+    if(showProt && curPdbTxt) sciViewer.addModel(curPdbTxt, 'pdb');
+    sciViewer.addModel(curSdfTxt, 'sdf');
+    apply3dStyle();
+    sciViewer.zoomTo(showProt && curPdbTxt ? {model: 1} : {});
+    sciViewer.zoom(showProt && curPdbTxt ? 0.65 : 1.05);
+    sciViewer.render();
+    sciViewer.spin(sciSpin ? 'y' : false, 0.45);
+  } else {
+    if(sciViewer && sciViewer.destroy) sciViewer.destroy();
+    sciViewer = window.chMol3D(el, curSdfTxt, {spin: sciSpin, style: sciCurStyle === 'surface' ? 'surface' : 'stick'});
+  }
+}
+
+function set3dStyle(st){
+  sciCurStyle = st;
+  if(typeof $3Dmol !== 'undefined' && sciViewer) apply3dStyle();
+  else if(sciViewer && sciViewer.setStyle) sciViewer.setStyle(st==='surface'?'surface':'stick');
+}
+function toggleProtein(){
+  showProt = !showProt;
+  const b = document.getElementById('btnProtToggle');
+  if(b) b.textContent = 'Protéine PDB: ' + (showProt ? 'ON' : 'OFF');
+  renderSci3D();
+}
+function toggleSpin(){
+  sciSpin = !sciSpin;
+  if(typeof $3Dmol !== 'undefined' && sciViewer) sciViewer.spin(sciSpin ? 'y' : false, 0.45);
+  else if(sciViewer && sciViewer.toggleSpin) sciViewer.toggleSpin();
+}
+function reset3d(){
+  if(typeof $3Dmol !== 'undefined' && sciViewer){ sciViewer.zoomTo(); sciViewer.render(); }
+  else if(sciViewer && sciViewer.reset) sciViewer.reset();
+}
 
 function selectMol(idx){
   const m = allMols[idx]; if(!m) return;
-  const pdb = m.pdb_id || m.pdb || m.target_id || 'PDB';
+  const pdb = (m.pdb_id || m.pdb || '').toUpperCase();
   const sdfUrl = m.sdf_url || (m.sdf_file ? '/api/certified/' + encodeURIComponent(m.sdf_file) : '');
-  document.getElementById('v3dTitle').textContent = pdb + ' · ' + (m.scaffold||m.family||'Ligand 3D');
-  document.getElementById('v3dSub').textContent = (m.scaffold||m.family||'Candidat') + ' (' + pdb + ')';
+  document.getElementById('v3dTitle').textContent = (pdb||m.target_id||'PDB') + ' · ' + (m.scaffold||m.family||'Ligand 3D');
+  document.getElementById('v3dSub').textContent = (m.scaffold||m.family||'Candidat') + ' (' + (pdb||m.target_id||'') + ')';
   const bdg = document.getElementById('v3dBadge');
   bdg.textContent = m.lab_certified ? 'Certifiée Vina' : 'Analysée';
   bdg.className = 'ch-badge ' + (m.lab_certified ? 'ch-badge-green' : '');
 
   const sdfBtn = sdfUrl ? `<a class="ch-btn ch-btn-teal ch-btn-sm" href="${sdfUrl}">.SDF 3D</a>` : '';
+  const pdbBtn = pdb ? `<a class="ch-btn ch-btn-sm" href="/pdb/${encodeURIComponent(pdb)}.pdb">.PDB Protéine</a>` : '';
   document.getElementById('v3dKv').innerHTML = `
     <div class="k">Score Vina 1.2.7</div><div class="v mono c-cyan"><strong>${m.vina_kcal!=null?Number(m.vina_kcal).toFixed(3)+' kcal/mol':'N/A'}</strong></div>
+    <div class="k">Ligand Hash</div><div class="v mono small">${chShort(m.ligand_hash,14,10)}</div>
     <div class="k">SMILES</div><div class="v mono small">${m.smiles||'—'}</div>
     <div class="k">InChIKey</div><div class="v mono small">${m.inchikey||'—'}</div>
-    <div class="k">Propriétés</div><div class="v mono small">MW ${m.mw_da!=null?Number(m.mw_da).toFixed(1)+' Da':'—'} · LogP ${m.logp!=null?Number(m.logp).toFixed(2):'—'}</div>
+    <div class="k">Propriétés</div><div class="v mono small">MW ${m.mw_da!=null?Number(m.mw_da).toFixed(1)+' Da':'—'} · LogP ${m.logp!=null?Number(m.logp).toFixed(2):'—'} · QED ${m.qed!=null?Number(m.qed).toFixed(3):'—'}</div>
     <div class="k">Filtres RDKit</div><div class="v small">PAINS=${m.pains_clean?'0 (OK)':'Alerte'} · Brenk=${m.brenk_clean?'0 (OK)':'Alerte'} · Lipinski=${m.lipinski?'OK':'Non'} · Veber=${m.veber?'OK':'Non'}</div>
-    <div class="k">Liens</div><div class="v" style="display:flex;gap:8px;flex-wrap:wrap">${sdfBtn} <a class="ch-btn ch-btn-sm" href="https://www.rcsb.org/structure/${pdb}" target="_blank" rel="noopener">RCSB PDB</a> <a class="ch-btn ch-btn-sm" href="https://pubchem.ncbi.nlm.nih.gov/#query=${encodeURIComponent(m.inchikey||m.smiles||'')}" target="_blank" rel="noopener">PubChem</a></div>`;
+    <div class="k">Logiciels</div><div class="v mono small">AutoDock Vina 1.2.7 · RDKit ${m.rdkit_version||'2026.09.3'}</div>
+    <div class="k">Données 3D</div><div class="v" style="display:flex;gap:6px;flex-wrap:wrap">${sdfBtn} ${pdbBtn} <a class="ch-btn ch-btn-sm" href="https://www.rcsb.org/structure/${pdb}" target="_blank" rel="noopener">RCSB PDB</a> <a class="ch-btn ch-btn-sm" href="https://pubchem.ncbi.nlm.nih.gov/#query=${encodeURIComponent(m.inchikey||m.smiles||'')}" target="_blank" rel="noopener">PubChem</a></div>`;
 
-  const bib = `@misc{curahash_${pdb.toLowerCase()}_${idx}, title={CuraHash In-Silico Candidate ${m.scaffold||''} for PDB ${pdb}}, howpublished={https://curahash.be/science}, note={AutoDock Vina 1.2.7 score ${m.vina_kcal} kcal/mol, InChIKey ${m.inchikey||'N/A'}}}`;
+  const bib = `@misc{curahash_${(pdb||'pdb').toLowerCase()}_${idx}, title={CuraHash In-Silico Candidate ${m.scaffold||''} for PDB ${pdb}}, howpublished={https://curahash.be/science}, note={AutoDock Vina 1.2.7 score ${m.vina_kcal} kcal/mol, InChIKey ${m.inchikey||'N/A'}}}`;
   document.getElementById('v3dBib').innerHTML = bib + `<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(this.parentNode.childNodes[0].textContent,this)">Copier</button>`;
 
   if(sdfUrl){
-    fetch(sdfUrl).then(r=>r.text()).then(sdf=>{
-      if(sciViewer) sciViewer.destroy();
-      sciViewer = window.chMol3D(document.getElementById('sci3d'), sdf, {spin: sciSpin, style: sciCurStyle});
+    const pdbProm = !pdb ? Promise.resolve('') : (pdbCache[pdb] !== undefined ? Promise.resolve(pdbCache[pdb]) : fetch('/pdb/' + encodeURIComponent(pdb) + '.pdb').then(r=>r.ok?r.text():'').then(t=>pdbCache[pdb]=t).catch(()=>''));
+    Promise.all([fetch(sdfUrl).then(r=>r.text()), pdbProm]).then(([sdf, pdbTxt])=>{
+      curSdfTxt = sdf; curPdbTxt = pdbTxt;
+      if(typeof $3Dmol === 'undefined') setTimeout(renderSci3D, 350); else renderSci3D();
     }).catch(()=>{});
   }
 }
