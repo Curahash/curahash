@@ -3282,7 +3282,11 @@ const I18N_JS: &str = r##"(function(){
     return out;
   }
 
+  let mo = null;
+  let moTimer = null;
+
   function applyLang(lang){
+    if(mo) mo.disconnect();
     applying = true;
     curLang = lang;
     localStorage.setItem("curahash_lang", lang);
@@ -3307,6 +3311,7 @@ const I18N_JS: &str = r##"(function(){
       if(el.getAttribute("placeholder") !== next) el.setAttribute("placeholder", next);
     });
     applying = false;
+    if(mo && curLang === "en") mo.observe(document.body, {childList:true, subtree:true});
   }
 
   function init(){
@@ -3315,11 +3320,12 @@ const I18N_JS: &str = r##"(function(){
       btn.onclick = (e)=>{ e.preventDefault(); applyLang(curLang === "fr" ? "en" : "fr"); };
       btn.textContent = (curLang === "fr") ? "EN" : "FR";
     }
-    if(curLang === "en") applyLang("en");
-    const mo = new MutationObserver(()=>{
-      if(!applying && curLang === "en") applyLang("en");
+    mo = new MutationObserver(()=>{
+      if(applying || curLang !== "en") return;
+      if(moTimer) clearTimeout(moTimer);
+      moTimer = setTimeout(()=>{ moTimer = null; if(curLang === "en") applyLang("en"); }, 180);
     });
-    mo.observe(document.body, {childList:true, subtree:true, characterData:true});
+    if(curLang === "en") applyLang("en");
   }
 
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
