@@ -37,6 +37,13 @@ pub struct WorkerStats {
     pub best_affinity_mkcal: i32,
     pub last_seen: u64,
     pub current_share_diff: u64,
+    /// Previous VarDiff kept valid during a 30s Stratum-style grace window for in-flight shares.
+    #[serde(skip)]
+    pub prev_share_diff: u64,
+    #[serde(skip)]
+    pub prev_diff_until: u64,
+    #[serde(skip)]
+    pub last_vardiff_ts: u64,
     /// Server-verified effective hashrate derived from accepted PoUW work (ligands/s).
     pub est_hashrate_lps: f64,
     /// Self-reported GPU telemetry (ligands/s), displayed separately from verified rate.
@@ -165,6 +172,27 @@ impl BuiltinPool {
         d.max(self.share_difficulty).min(net_diff.max(self.share_difficulty))
     }
 
+    /// Return the minimum difficulty accepted for an incoming share from this worker,
+    /// honoring a 30s Stratum-style grace window for in-flight shares after VarDiff increases.
+    pub fn worker_accept_difficulty(&self, address: &str, worker: &str, net_diff: u64) -> u64 {
+        let cur = self.worker_share_difficulty(address, worker, net_diff);
+        let wname = sanitize_worker_name(worker);
+        let key = format!("{address}.{wname}");
+        let now = now_secs();
+        let d = self
+            .workers
+            .get(&key)
+            .map(|w| {
+                if w.prev_share_diff > 0 && now <= w.prev_diff_until {
+                    cur.min(w.prev_share_diff)
+                } else {
+                    cur
+                }
+            })
+            .unwrap_or(cur);
+        d.max(self.share_difficulty).min(net_diff.max(self.share_difficulty))
+    }
+
     pub fn record_share(
         &mut self,
         address: &str,
@@ -213,6 +241,9 @@ impl BuiltinPool {
             best_affinity_mkcal: 0,
             last_seen: now,
             current_share_diff: base_diff,
+            prev_share_diff: base_diff,
+            prev_diff_until: now + 30,
+            last_vardiff_ts: 0,
             est_hashrate_lps: 0.0,
             reported_hashrate_lps: 0.0,
         });
@@ -268,13 +299,31 @@ impl BuiltinPool {
                 // Each share of difficulty D represents ~D * 64 expected PoUW evaluations (accounting for affinity pass rate)
                 let verified_lps = ((work as f64) * 64.0) / span;
                 w.est_hashrate_lps = verified_lps;
-                // VarDiff: target ~1 share every 8-12s (5-15 shares/min)
+                // VarDiff: retarget at most once every 10s, targeting ~1 share every 8-12s,
+                // keeping prev_share_diff valid for 30s so in-flight GPU shares are not rejected.
                 let shares_per_min = (count as f64) * 60.0 / span;
-                if shares_per_min > 12.0 {
-                    w.current_share_diff = (w.current_share_diff.saturating_mul(2))
-                        .min(net_diff.max(self.share_difficulty));
-                } else if shares_per_min < 2.0 && w.current_share_diff > self.share_difficulty {
-                    w.current_share_diff = (w.current_share_diff / 2).max(self.share_difficulty);
+                if now.saturating_sub(w.last_vardiff_ts) >= 10 {
+                    let old_d = w.current_share_diff;
+                    let mut new_d = old_d;
+                    if shares_per_min > 12.0 {
+                        let ratio = (shares_per_min / 6.0).clamp(2.0, 8.0) as u64;
+                        new_d = (old_d.saturating_mul(ratio))
+                            .min(net_diff.max(self.share_difficulty));
+                    } else if shares_per_min < 2.0 && old_d > self.share_difficulty {
+                        new_d = (old_d / 2).max(self.share_difficulty);
+                    }
+                    if new_d != old_d {
+                        if new_d > old_d {
+                            w.prev_share_diff = if now <= w.prev_diff_until && w.prev_share_diff > 0 {
+                                w.prev_share_diff.min(old_d)
+                            } else {
+                                old_d
+                            };
+                            w.prev_diff_until = now + 30;
+                        }
+                        w.current_share_diff = new_d;
+                        w.last_vardiff_ts = now;
+                    }
                 }
             } else if now.saturating_sub(w.last_seen) > 120 {
                 w.est_hashrate_lps = 0.0;

@@ -261,7 +261,7 @@ async fn dispatch_rpc(
                 .pool
                 .read()
                 .await
-                .worker_share_difficulty(address, worker, block.header.difficulty);
+                .worker_accept_difficulty(address, worker, block.header.difficulty);
             let (is_valid_share, is_valid_block, cand, net_diff) = {
                 let c = st.chain.read().await;
                 if block.header.height != c.height() + 1 || block.header.prev_hash != c.tip().block_hash() {
