@@ -965,6 +965,65 @@ const MINER_HTML: &str = r###"<!doctype html>
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
 
+  // Bilingual FR / EN switcher (instant, zero-freeze, reversible)
+  const CH_EN = {
+    "Accueil":"Home","Minage":"Mining","Blocs":"Blocks","Explorateur":"Explorer","Science":"Science","Wallet":"Wallet",
+    "Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate","Mineurs / Workers":"Miners / Workers",
+    "Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
+    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
+    "Pot de Listing (2 %)":"Listing Treasury (2%)","Mes Stats":"My Stats","Afficher":"Show",
+    "Évolution du Hashrate":"Hashrate Evolution","Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)",
+    "Difficulté":"Difficulty","Données réelles":"Real live data",
+    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Minage SOLO Direct":"Direct SOLO Mining",
+    "Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee","100 % du bloc · 0 % frais":"100% of block · 0% fee",
+    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
+    "Workers Connectés":"Connected Workers","Derniers Blocs Validés":"Latest Validated Blocks",
+    "Dernières Molécules Certifiées":"Latest Certified Molecules","Tous les blocs →":"All blocks →","Portail Science →":"Science Portal →",
+    "Comment fonctionne le Proof-of-Useful-Work CuraHash":"How CuraHash Proof-of-Useful-Work Works",
+    "Puissance de calcul distribuée":"Distributed Computing Power","Docking moléculaire déterministe":"Deterministic Molecular Docking",
+    "Résultats ouverts et vérifiables":"Open & Verifiable Results","Statistiques Mineur":"Miner Statistics",
+    "Solde Confirmé":"Confirmed Balance","Hashrate Personnel":"Personal Hashrate","Part PPLNS (500)":"PPLNS Share (500)",
+    "Shares Acceptés":"Accepted Shares","Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool",
+    "Paiements & Blocs Récents":"Recent Payouts & Blocks","En ligne":"Online","Hors ligne":"Offline",
+    "À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed","Réseau (SOLO)":"Network (SOLO)",
+    "Copier":"Copy","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer",
+    "Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
+    "Toutes":"All","Certifiées uniquement":"Certified only","Voir 3D":"View 3D","Certifiée":"Certified","Analysée":"Analyzed",
+    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets",
+    "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
+    "Détails & Contexte de Docking":"Docking Details & Context","Rotation":"Spin","Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON",
+    "Dernière activité":"Last seen","Adresse":"Address","Mode":"Mode","Diff Share":"Share Diff","Shares OK / Rej":"Shares OK / Rej",
+    "Rechercher":"Search","Fermer ✕":"Close ✕","← Précédent":"← Prev","Suivant →":"Next →"
+  };
+  const CH_ORIG = new WeakMap();
+  function applyChLang(lang){
+    document.documentElement.lang = lang;
+    localStorage.setItem('cura_lang', lang);
+    document.querySelectorAll('.ch-lang-btn').forEach(b=> b.classList.toggle('active', b.getAttribute('data-lang')===lang));
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while((n = w.nextNode())){
+      if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
+      if(!CH_ORIG.has(n)) CH_ORIG.set(n, n.nodeValue);
+      const orig = CH_ORIG.get(n);
+      if(lang === 'fr'){
+        if(n.nodeValue !== orig) n.nodeValue = orig;
+      } else {
+        const trimmed = orig.trim();
+        if(CH_EN[trimmed]){
+          n.nodeValue = orig.replace(trimmed, CH_EN[trimmed]);
+        }
+      }
+    }
+  }
+  window.__chSetLang = applyChLang;
+  const savedLang = localStorage.getItem('cura_lang') || 'fr';
+  if(savedLang === 'en'){
+    setTimeout(()=>applyChLang('en'), 120);
+    setTimeout(()=>applyChLang('en'), 1200);
+  }
+
   // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
   window.chMol3D = function(container, sdfText, opts){
     opts = opts || {};
@@ -1826,6 +1885,65 @@ const SITE_HTML: &str = r###"<!doctype html>
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
 
+  // Bilingual FR / EN switcher (instant, zero-freeze, reversible)
+  const CH_EN = {
+    "Accueil":"Home","Minage":"Mining","Blocs":"Blocks","Explorateur":"Explorer","Science":"Science","Wallet":"Wallet",
+    "Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate","Mineurs / Workers":"Miners / Workers",
+    "Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
+    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
+    "Pot de Listing (2 %)":"Listing Treasury (2%)","Mes Stats":"My Stats","Afficher":"Show",
+    "Évolution du Hashrate":"Hashrate Evolution","Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)",
+    "Difficulté":"Difficulty","Données réelles":"Real live data",
+    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Minage SOLO Direct":"Direct SOLO Mining",
+    "Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee","100 % du bloc · 0 % frais":"100% of block · 0% fee",
+    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
+    "Workers Connectés":"Connected Workers","Derniers Blocs Validés":"Latest Validated Blocks",
+    "Dernières Molécules Certifiées":"Latest Certified Molecules","Tous les blocs →":"All blocks →","Portail Science →":"Science Portal →",
+    "Comment fonctionne le Proof-of-Useful-Work CuraHash":"How CuraHash Proof-of-Useful-Work Works",
+    "Puissance de calcul distribuée":"Distributed Computing Power","Docking moléculaire déterministe":"Deterministic Molecular Docking",
+    "Résultats ouverts et vérifiables":"Open & Verifiable Results","Statistiques Mineur":"Miner Statistics",
+    "Solde Confirmé":"Confirmed Balance","Hashrate Personnel":"Personal Hashrate","Part PPLNS (500)":"PPLNS Share (500)",
+    "Shares Acceptés":"Accepted Shares","Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool",
+    "Paiements & Blocs Récents":"Recent Payouts & Blocks","En ligne":"Online","Hors ligne":"Offline",
+    "À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed","Réseau (SOLO)":"Network (SOLO)",
+    "Copier":"Copy","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer",
+    "Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
+    "Toutes":"All","Certifiées uniquement":"Certified only","Voir 3D":"View 3D","Certifiée":"Certified","Analysée":"Analyzed",
+    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets",
+    "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
+    "Détails & Contexte de Docking":"Docking Details & Context","Rotation":"Spin","Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON",
+    "Dernière activité":"Last seen","Adresse":"Address","Mode":"Mode","Diff Share":"Share Diff","Shares OK / Rej":"Shares OK / Rej",
+    "Rechercher":"Search","Fermer ✕":"Close ✕","← Précédent":"← Prev","Suivant →":"Next →"
+  };
+  const CH_ORIG = new WeakMap();
+  function applyChLang(lang){
+    document.documentElement.lang = lang;
+    localStorage.setItem('cura_lang', lang);
+    document.querySelectorAll('.ch-lang-btn').forEach(b=> b.classList.toggle('active', b.getAttribute('data-lang')===lang));
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while((n = w.nextNode())){
+      if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
+      if(!CH_ORIG.has(n)) CH_ORIG.set(n, n.nodeValue);
+      const orig = CH_ORIG.get(n);
+      if(lang === 'fr'){
+        if(n.nodeValue !== orig) n.nodeValue = orig;
+      } else {
+        const trimmed = orig.trim();
+        if(CH_EN[trimmed]){
+          n.nodeValue = orig.replace(trimmed, CH_EN[trimmed]);
+        }
+      }
+    }
+  }
+  window.__chSetLang = applyChLang;
+  const savedLang = localStorage.getItem('cura_lang') || 'fr';
+  if(savedLang === 'en'){
+    setTimeout(()=>applyChLang('en'), 120);
+    setTimeout(()=>applyChLang('en'), 1200);
+  }
+
   // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
   window.chMol3D = function(container, sdfText, opts){
     opts = opts || {};
@@ -2289,6 +2407,65 @@ const POOL_HTML: &str = r###"<!doctype html>
     const el = document.getElementById('chNavHeight');
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
+
+  // Bilingual FR / EN switcher (instant, zero-freeze, reversible)
+  const CH_EN = {
+    "Accueil":"Home","Minage":"Mining","Blocs":"Blocks","Explorateur":"Explorer","Science":"Science","Wallet":"Wallet",
+    "Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate","Mineurs / Workers":"Miners / Workers",
+    "Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
+    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
+    "Pot de Listing (2 %)":"Listing Treasury (2%)","Mes Stats":"My Stats","Afficher":"Show",
+    "Évolution du Hashrate":"Hashrate Evolution","Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)",
+    "Difficulté":"Difficulty","Données réelles":"Real live data",
+    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Minage SOLO Direct":"Direct SOLO Mining",
+    "Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee","100 % du bloc · 0 % frais":"100% of block · 0% fee",
+    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
+    "Workers Connectés":"Connected Workers","Derniers Blocs Validés":"Latest Validated Blocks",
+    "Dernières Molécules Certifiées":"Latest Certified Molecules","Tous les blocs →":"All blocks →","Portail Science →":"Science Portal →",
+    "Comment fonctionne le Proof-of-Useful-Work CuraHash":"How CuraHash Proof-of-Useful-Work Works",
+    "Puissance de calcul distribuée":"Distributed Computing Power","Docking moléculaire déterministe":"Deterministic Molecular Docking",
+    "Résultats ouverts et vérifiables":"Open & Verifiable Results","Statistiques Mineur":"Miner Statistics",
+    "Solde Confirmé":"Confirmed Balance","Hashrate Personnel":"Personal Hashrate","Part PPLNS (500)":"PPLNS Share (500)",
+    "Shares Acceptés":"Accepted Shares","Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool",
+    "Paiements & Blocs Récents":"Recent Payouts & Blocks","En ligne":"Online","Hors ligne":"Offline",
+    "À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed","Réseau (SOLO)":"Network (SOLO)",
+    "Copier":"Copy","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer",
+    "Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
+    "Toutes":"All","Certifiées uniquement":"Certified only","Voir 3D":"View 3D","Certifiée":"Certified","Analysée":"Analyzed",
+    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets",
+    "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
+    "Détails & Contexte de Docking":"Docking Details & Context","Rotation":"Spin","Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON",
+    "Dernière activité":"Last seen","Adresse":"Address","Mode":"Mode","Diff Share":"Share Diff","Shares OK / Rej":"Shares OK / Rej",
+    "Rechercher":"Search","Fermer ✕":"Close ✕","← Précédent":"← Prev","Suivant →":"Next →"
+  };
+  const CH_ORIG = new WeakMap();
+  function applyChLang(lang){
+    document.documentElement.lang = lang;
+    localStorage.setItem('cura_lang', lang);
+    document.querySelectorAll('.ch-lang-btn').forEach(b=> b.classList.toggle('active', b.getAttribute('data-lang')===lang));
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while((n = w.nextNode())){
+      if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
+      if(!CH_ORIG.has(n)) CH_ORIG.set(n, n.nodeValue);
+      const orig = CH_ORIG.get(n);
+      if(lang === 'fr'){
+        if(n.nodeValue !== orig) n.nodeValue = orig;
+      } else {
+        const trimmed = orig.trim();
+        if(CH_EN[trimmed]){
+          n.nodeValue = orig.replace(trimmed, CH_EN[trimmed]);
+        }
+      }
+    }
+  }
+  window.__chSetLang = applyChLang;
+  const savedLang = localStorage.getItem('cura_lang') || 'fr';
+  if(savedLang === 'en'){
+    setTimeout(()=>applyChLang('en'), 120);
+    setTimeout(()=>applyChLang('en'), 1200);
+  }
 
   // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
   window.chMol3D = function(container, sdfText, opts){
@@ -2807,6 +2984,65 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
 
+  // Bilingual FR / EN switcher (instant, zero-freeze, reversible)
+  const CH_EN = {
+    "Accueil":"Home","Minage":"Mining","Blocs":"Blocks","Explorateur":"Explorer","Science":"Science","Wallet":"Wallet",
+    "Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate","Mineurs / Workers":"Miners / Workers",
+    "Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
+    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
+    "Pot de Listing (2 %)":"Listing Treasury (2%)","Mes Stats":"My Stats","Afficher":"Show",
+    "Évolution du Hashrate":"Hashrate Evolution","Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)",
+    "Difficulté":"Difficulty","Données réelles":"Real live data",
+    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Minage SOLO Direct":"Direct SOLO Mining",
+    "Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee","100 % du bloc · 0 % frais":"100% of block · 0% fee",
+    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
+    "Workers Connectés":"Connected Workers","Derniers Blocs Validés":"Latest Validated Blocks",
+    "Dernières Molécules Certifiées":"Latest Certified Molecules","Tous les blocs →":"All blocks →","Portail Science →":"Science Portal →",
+    "Comment fonctionne le Proof-of-Useful-Work CuraHash":"How CuraHash Proof-of-Useful-Work Works",
+    "Puissance de calcul distribuée":"Distributed Computing Power","Docking moléculaire déterministe":"Deterministic Molecular Docking",
+    "Résultats ouverts et vérifiables":"Open & Verifiable Results","Statistiques Mineur":"Miner Statistics",
+    "Solde Confirmé":"Confirmed Balance","Hashrate Personnel":"Personal Hashrate","Part PPLNS (500)":"PPLNS Share (500)",
+    "Shares Acceptés":"Accepted Shares","Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool",
+    "Paiements & Blocs Récents":"Recent Payouts & Blocks","En ligne":"Online","Hors ligne":"Offline",
+    "À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed","Réseau (SOLO)":"Network (SOLO)",
+    "Copier":"Copy","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer",
+    "Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
+    "Toutes":"All","Certifiées uniquement":"Certified only","Voir 3D":"View 3D","Certifiée":"Certified","Analysée":"Analyzed",
+    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets",
+    "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
+    "Détails & Contexte de Docking":"Docking Details & Context","Rotation":"Spin","Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON",
+    "Dernière activité":"Last seen","Adresse":"Address","Mode":"Mode","Diff Share":"Share Diff","Shares OK / Rej":"Shares OK / Rej",
+    "Rechercher":"Search","Fermer ✕":"Close ✕","← Précédent":"← Prev","Suivant →":"Next →"
+  };
+  const CH_ORIG = new WeakMap();
+  function applyChLang(lang){
+    document.documentElement.lang = lang;
+    localStorage.setItem('cura_lang', lang);
+    document.querySelectorAll('.ch-lang-btn').forEach(b=> b.classList.toggle('active', b.getAttribute('data-lang')===lang));
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while((n = w.nextNode())){
+      if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
+      if(!CH_ORIG.has(n)) CH_ORIG.set(n, n.nodeValue);
+      const orig = CH_ORIG.get(n);
+      if(lang === 'fr'){
+        if(n.nodeValue !== orig) n.nodeValue = orig;
+      } else {
+        const trimmed = orig.trim();
+        if(CH_EN[trimmed]){
+          n.nodeValue = orig.replace(trimmed, CH_EN[trimmed]);
+        }
+      }
+    }
+  }
+  window.__chSetLang = applyChLang;
+  const savedLang = localStorage.getItem('cura_lang') || 'fr';
+  if(savedLang === 'en'){
+    setTimeout(()=>applyChLang('en'), 120);
+    setTimeout(()=>applyChLang('en'), 1200);
+  }
+
   // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
   window.chMol3D = function(container, sdfText, opts){
     opts = opts || {};
@@ -3195,6 +3431,65 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
     const el = document.getElementById('chNavHeight');
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
+
+  // Bilingual FR / EN switcher (instant, zero-freeze, reversible)
+  const CH_EN = {
+    "Accueil":"Home","Minage":"Mining","Blocs":"Blocks","Explorateur":"Explorer","Science":"Science","Wallet":"Wallet",
+    "Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate","Mineurs / Workers":"Miners / Workers",
+    "Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
+    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
+    "Pot de Listing (2 %)":"Listing Treasury (2%)","Mes Stats":"My Stats","Afficher":"Show",
+    "Évolution du Hashrate":"Hashrate Evolution","Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)",
+    "Difficulté":"Difficulty","Données réelles":"Real live data",
+    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Minage SOLO Direct":"Direct SOLO Mining",
+    "Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee","100 % du bloc · 0 % frais":"100% of block · 0% fee",
+    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
+    "Workers Connectés":"Connected Workers","Derniers Blocs Validés":"Latest Validated Blocks",
+    "Dernières Molécules Certifiées":"Latest Certified Molecules","Tous les blocs →":"All blocks →","Portail Science →":"Science Portal →",
+    "Comment fonctionne le Proof-of-Useful-Work CuraHash":"How CuraHash Proof-of-Useful-Work Works",
+    "Puissance de calcul distribuée":"Distributed Computing Power","Docking moléculaire déterministe":"Deterministic Molecular Docking",
+    "Résultats ouverts et vérifiables":"Open & Verifiable Results","Statistiques Mineur":"Miner Statistics",
+    "Solde Confirmé":"Confirmed Balance","Hashrate Personnel":"Personal Hashrate","Part PPLNS (500)":"PPLNS Share (500)",
+    "Shares Acceptés":"Accepted Shares","Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool",
+    "Paiements & Blocs Récents":"Recent Payouts & Blocks","En ligne":"Online","Hors ligne":"Offline",
+    "À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed","Réseau (SOLO)":"Network (SOLO)",
+    "Copier":"Copy","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer",
+    "Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
+    "Toutes":"All","Certifiées uniquement":"Certified only","Voir 3D":"View 3D","Certifiée":"Certified","Analysée":"Analyzed",
+    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets",
+    "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
+    "Détails & Contexte de Docking":"Docking Details & Context","Rotation":"Spin","Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON",
+    "Dernière activité":"Last seen","Adresse":"Address","Mode":"Mode","Diff Share":"Share Diff","Shares OK / Rej":"Shares OK / Rej",
+    "Rechercher":"Search","Fermer ✕":"Close ✕","← Précédent":"← Prev","Suivant →":"Next →"
+  };
+  const CH_ORIG = new WeakMap();
+  function applyChLang(lang){
+    document.documentElement.lang = lang;
+    localStorage.setItem('cura_lang', lang);
+    document.querySelectorAll('.ch-lang-btn').forEach(b=> b.classList.toggle('active', b.getAttribute('data-lang')===lang));
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while((n = w.nextNode())){
+      if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
+      if(!CH_ORIG.has(n)) CH_ORIG.set(n, n.nodeValue);
+      const orig = CH_ORIG.get(n);
+      if(lang === 'fr'){
+        if(n.nodeValue !== orig) n.nodeValue = orig;
+      } else {
+        const trimmed = orig.trim();
+        if(CH_EN[trimmed]){
+          n.nodeValue = orig.replace(trimmed, CH_EN[trimmed]);
+        }
+      }
+    }
+  }
+  window.__chSetLang = applyChLang;
+  const savedLang = localStorage.getItem('cura_lang') || 'fr';
+  if(savedLang === 'en'){
+    setTimeout(()=>applyChLang('en'), 120);
+    setTimeout(()=>applyChLang('en'), 1200);
+  }
 
   // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
   window.chMol3D = function(container, sdfText, opts){
@@ -3695,6 +3990,65 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     const el = document.getElementById('chNavHeight');
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
+
+  // Bilingual FR / EN switcher (instant, zero-freeze, reversible)
+  const CH_EN = {
+    "Accueil":"Home","Minage":"Mining","Blocs":"Blocks","Explorateur":"Explorer","Science":"Science","Wallet":"Wallet",
+    "Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate","Mineurs / Workers":"Miners / Workers",
+    "Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
+    "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
+    "Pot de Listing (2 %)":"Listing Treasury (2%)","Mes Stats":"My Stats","Afficher":"Show",
+    "Évolution du Hashrate":"Hashrate Evolution","Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)",
+    "Difficulté":"Difficulty","Données réelles":"Real live data",
+    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Minage SOLO Direct":"Direct SOLO Mining",
+    "Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee","100 % du bloc · 0 % frais":"100% of block · 0% fee",
+    "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
+    "Workers Connectés":"Connected Workers","Derniers Blocs Validés":"Latest Validated Blocks",
+    "Dernières Molécules Certifiées":"Latest Certified Molecules","Tous les blocs →":"All blocks →","Portail Science →":"Science Portal →",
+    "Comment fonctionne le Proof-of-Useful-Work CuraHash":"How CuraHash Proof-of-Useful-Work Works",
+    "Puissance de calcul distribuée":"Distributed Computing Power","Docking moléculaire déterministe":"Deterministic Molecular Docking",
+    "Résultats ouverts et vérifiables":"Open & Verifiable Results","Statistiques Mineur":"Miner Statistics",
+    "Solde Confirmé":"Confirmed Balance","Hashrate Personnel":"Personal Hashrate","Part PPLNS (500)":"PPLNS Share (500)",
+    "Shares Acceptés":"Accepted Shares","Mes Workers":"My Workers","← Retour à la Pool":"← Back to Pool",
+    "Paiements & Blocs Récents":"Recent Payouts & Blocks","En ligne":"Online","Hors ligne":"Offline",
+    "À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed","Réseau (SOLO)":"Network (SOLO)",
+    "Copier":"Copy","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "Blocs Minés":"Mined Blocks","Explorateur Blockchain":"Blockchain Explorer",
+    "Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)":"Molecular Catalog (Click any row to inspect in 3D)",
+    "Toutes":"All","Certifiées uniquement":"Certified only","Voir 3D":"View 3D","Certifiée":"Certified","Analysée":"Analyzed",
+    "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets",
+    "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
+    "Détails & Contexte de Docking":"Docking Details & Context","Rotation":"Spin","Protéine PDB: OFF":"PDB Protein: OFF","Protéine PDB: ON":"PDB Protein: ON",
+    "Dernière activité":"Last seen","Adresse":"Address","Mode":"Mode","Diff Share":"Share Diff","Shares OK / Rej":"Shares OK / Rej",
+    "Rechercher":"Search","Fermer ✕":"Close ✕","← Précédent":"← Prev","Suivant →":"Next →"
+  };
+  const CH_ORIG = new WeakMap();
+  function applyChLang(lang){
+    document.documentElement.lang = lang;
+    localStorage.setItem('cura_lang', lang);
+    document.querySelectorAll('.ch-lang-btn').forEach(b=> b.classList.toggle('active', b.getAttribute('data-lang')===lang));
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while((n = w.nextNode())){
+      if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
+      if(!CH_ORIG.has(n)) CH_ORIG.set(n, n.nodeValue);
+      const orig = CH_ORIG.get(n);
+      if(lang === 'fr'){
+        if(n.nodeValue !== orig) n.nodeValue = orig;
+      } else {
+        const trimmed = orig.trim();
+        if(CH_EN[trimmed]){
+          n.nodeValue = orig.replace(trimmed, CH_EN[trimmed]);
+        }
+      }
+    }
+  }
+  window.__chSetLang = applyChLang;
+  const savedLang = localStorage.getItem('cura_lang') || 'fr';
+  if(savedLang === 'en'){
+    setTimeout(()=>applyChLang('en'), 120);
+    setTimeout(()=>applyChLang('en'), 1200);
+  }
 
   // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
   window.chMol3D = function(container, sdfText, opts){
