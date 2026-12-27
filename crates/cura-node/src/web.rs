@@ -3056,12 +3056,12 @@ async function createWallet(){
     // NEVER overwrite previous wallets — always append to vault!
     const pwEl=document.getElementById('vaultPw'); const pw=(pwEl && pwEl.value && pwEl.value.length>=8) ? pwEl.value : prompt('Choisis un mot de passe (>= 8 caractères) pour chiffrer ce nouveau wallet dans ton coffre (ou Annuler pour garder en mémoire locale) :');
     let ks=null;
-    if(pw && pw.length>=8){
-      ks=await encryptKeyPair(kp, pubHex, addr, pw);
-      upsertVaultEntry({address:addr, pubkey_hex:pubHex, keystore:ks, created_at:Date.now()});
-    }else{
-      upsertVaultEntry({address:addr, pubkey_hex:pubHex, pkcs8_hex:toHex(pkcs8), created_at:Date.now()});
+    if(!pw || pw.length<8){
+      document.getElementById('wMsg').innerHTML='<span style="color:#f87171">Mot de passe obligatoire (minimum 8 caractères) pour chiffrer ton wallet en AES-256-GCM.</span>';
+      return;
     }
+    ks=await encryptKeyPair(kp, pubHex, addr, pw);
+    upsertVaultEntry({address:addr, pubkey_hex:pubHex, keystore:ks, created_at:Date.now()});
     await loadKeyPair(kp);
     document.getElementById('wMsg').innerHTML='<span style="color:#34d399;font-weight:700">✓ Nouveau wallet ajouté à ta liste (tes anciens wallets sont intacts !) — clique sur « Télécharger .json » pour le sauvegarder.</span>';
   }catch(e){
