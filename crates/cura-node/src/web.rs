@@ -456,7 +456,27 @@ async fn api_blocks(State(st): State<Arc<AppState>>) -> impl IntoResponse {
             })
         })
         .collect();
-    Json(serde_json::json!({ "blocks": recent }))
+    let mut total_pplns: u64 = 0;
+    let mut total_solo: u64 = 0;
+    let mut last_pplns = serde_json::Value::Null;
+    let mut last_solo = serde_json::Value::Null;
+    for b in c.blocks.iter().skip(1) {
+        if b.coinbase_payouts.len() > 1 {
+            total_pplns += 1;
+            last_pplns = serde_json::json!({ "height": b.header.height, "target_id": b.header.target_id });
+        } else {
+            total_solo += 1;
+            last_solo = serde_json::json!({ "height": b.header.height, "target_id": b.header.target_id });
+        }
+    }
+    Json(serde_json::json!({
+        "blocks": recent,
+        "total_blocks": total_pplns + total_solo,
+        "total_pplns": total_pplns,
+        "total_solo": total_solo,
+        "last_pplns": last_pplns,
+        "last_solo": last_solo,
+    }))
 }
 
 async fn api_campaigns(State(st): State<Arc<AppState>>) -> impl IntoResponse {
@@ -1682,12 +1702,30 @@ footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--border);color
     </div>
   </section>
 
+  <!-- TESTNET END / MAINNET LAUNCH BANNER -->
+  <section class="card" style="border-color:rgba(52,211,153,.38);background:linear-gradient(135deg,rgba(16,185,129,.09),rgba(13,22,40,.96))">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+      <div>
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#34d399">Fin du Testnet &amp; Passage Mainnet</div>
+        <div style="font-size:15px;font-weight:700;color:#fff;margin-top:3px">Objectif : 20 000 blocs · ou 27 janvier 2027 (1 mois)</div>
+        <div class="muted small" style="margin-top:2px">1 % du Mainnet (210 000 CURA) redistribué au prorata des tCURA au snapshot final (annoncé 72 h à l'avance).</div>
+      </div>
+      <div style="text-align:right;min-width:210px">
+        <div class="mono" style="font-size:20px;font-weight:800;color:#34d399" id="tnProgVal">— / 20 000 blocs</div>
+        <div class="muted small" id="tnProgSub">Compte à rebours : —</div>
+      </div>
+    </div>
+    <div style="margin-top:10px;height:7px;border-radius:999px;background:#070d19;border:1px solid rgba(52,211,153,.28);overflow:hidden">
+      <div id="tnProgBar" style="height:100%;width:1%;background:linear-gradient(90deg,#10b981,#34d399);transition:width .4s"></div>
+    </div>
+  </section>
+
   <!-- PPLNS VS SOLO BLOCKS BREAKDOWN -->
   <section class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
       <div>
         <h2 style="margin:0">Blocs Trouvés : PPLNS vs SOLO</h2>
-        <div class="muted small" style="margin-top:3px">Répartition temps réel sur les derniers blocs de la blockchain (1 paiement = SOLO · multi-paiements = PPLNS)</div>
+        <div class="muted small" style="margin-top:3px">Compteur total exact depuis le bloc #1 (1 paiement = SOLO · multi-paiements = PPLNS)</div>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <div class="kpi" style="min-width:155px;padding:10px 14px;background:#081120;border-color:rgba(56,189,248,.3)"><div class="lbl">Blocs PPLNS</div><div class="val" id="blkPplnsCnt" style="color:#38bdf8;font-size:22px">—</div><div class="sub" id="blkPplnsLast">Dernier : —</div></div>
@@ -1838,13 +1876,25 @@ async function refreshPool(){
   try{
     const [info, wks, tr, blksRes]=await Promise.all([fetch('/api/info').then(r=>r.json()), fetch('/api/pool/workers').then(r=>r.json()), fetch('/api/treasury').then(r=>r.json()).catch(()=>null), fetch('/api/blocks?limit=200').then(r=>r.json()).catch(()=>({blocks:[]}))]);
     const bList=(blksRes&&blksRes.blocks)||[];
-    const pplnsB=bList.filter(b=>(b.payouts||0)>1);
-    const soloB=bList.filter(b=>(b.payouts||0)<=1);
+    const totP=(blksRes&&typeof blksRes.total_pplns==='number')?blksRes.total_pplns:bList.filter(b=>(b.payouts||0)>1).length;
+    const totS=(blksRes&&typeof blksRes.total_solo==='number')?blksRes.total_solo:bList.filter(b=>(b.payouts||0)<=1).length;
+    const lp=(blksRes&&blksRes.last_pplns)||null;
+    const ls=(blksRes&&blksRes.last_solo)||null;
     if(document.getElementById('blkPplnsCnt')){
-      document.getElementById('blkPplnsCnt').textContent=String(pplnsB.length);
-      document.getElementById('blkSoloCnt').textContent=String(soloB.length);
-      document.getElementById('blkPplnsLast').textContent=pplnsB.length?('Dernier : #'+pplnsB[0].height+' · '+pplnsB[0].target_id):'Aucun bloc';
-      document.getElementById('blkSoloLast').textContent=soloB.length?('Dernier : #'+soloB[0].height+' · '+soloB[0].target_id):'Aucun bloc SOLO';
+      document.getElementById('blkPplnsCnt').textContent=String(totP);
+      document.getElementById('blkSoloCnt').textContent=String(totS);
+      document.getElementById('blkPplnsLast').textContent=lp?('Dernier : #'+lp.height+' · '+lp.target_id):'Aucun bloc';
+      document.getElementById('blkSoloLast').textContent=ls?('Dernier : #'+ls.height+' · '+ls.target_id):'Aucun bloc SOLO';
+    }
+    if(document.getElementById('tnProgVal')){
+      const h=Number(info.height||0), goal=20000, pct=Math.min(100, h*100/goal);
+      document.getElementById('tnProgVal').textContent=h.toLocaleString()+' / 20 000 blocs ('+pct.toFixed(2)+' %)';
+      const endMs=Date.UTC(2027,0,27,20,0,0), rem=Math.max(0, endMs-Date.now());
+      const d=Math.floor(rem/86400000), hr=Math.floor((rem%86400000)/3600000);
+      document.getElementById('tnProgSub').textContent='Échéance max : 27 janv. 2027 (J-'+d+' · '+hr+' h)';
+      document.getElementById('tnProgBar').style.width=Math.max(1.5, pct)+'%';
+    }
+    if(document.getElementById('blkModeStrip')){
       document.getElementById('blkModeStrip').innerHTML=bList.slice(0,18).map(b=>{
         const isS=(b.payouts||0)<=1;
         return `<span class="pill ${isS?'pill-a':'pill-b'}" title="${escH(b.miner||'')}">#${b.height} ${isS?'SOLO':'PPLNS'}</span>`;
@@ -2734,7 +2784,7 @@ label{display:block;font-size:13px;font-weight:600;color:#94a3b8;margin-top:10px
       </div>
       <div class="grid2" style="margin-top:14px">
         <div class="box">Solde: <strong id="wBal" style="color:#6ee7b7">0.00000000 CURA</strong><br>Nonce: <span id="wNonce">0</span> · Chain ID: <span id="wChain">2</span></div>
-        <div class="box">Part actuelle du Testnet :<br><strong id="wPct" style="color:#fcd34d">0.00 %</strong><br><span style="font-size:11px;color:#94a3b8">1 % de la totalité Mainnet redistribué au prorata au snapshot final</span></div>
+        <div class="box">Part actuelle du Testnet :<br><strong id="wPct" style="color:#fcd34d">0.00 %</strong><br><span style="font-size:11px;color:#94a3b8">1 % du Mainnet redistribué au prorata · Fin du Testnet : 20 000 blocs ou 27 janv. 2027</span></div>
       </div>
     </div>
     <div class="msg" id="wMsg"></div>
@@ -3245,13 +3295,17 @@ const I18N_JS: &str = r##"(function(){
     ["Objectif :","Goal:"],
     ["Part Testnet :","Testnet Share:"],
     ["Blocs Trouvés : PPLNS vs SOLO","Blocks Found: PPLNS vs SOLO"],
+    ["Fin du Testnet & Passage Mainnet","Testnet End & Mainnet Launch"],
+    ["Objectif : 20 000 blocs · ou 27 janvier 2027 (1 mois)","Target: 20,000 blocks · or Jan 27, 2027 (1 month)"],
+    ["Échéance max :","Max deadline:"],
+    ["Compteur total exact depuis le bloc #1 (1 paiement = SOLO · multi-paiements = PPLNS)","Exact total count since block #1 (1 payout = SOLO · multi-payout = PPLNS)"],
     ["Blocs PPLNS","PPLNS Blocks"],
     ["Blocs SOLO","SOLO Blocks"],
     ["Dernier :","Latest:"],
     ["Aucun bloc SOLO","No SOLO blocks yet"],
     ["Frais 2 % (Pot de Listing)","2% Fee (Listing Treasury)"],
     ["Part actuelle du Testnet :","Current Testnet Share:"],
-    ["1 % de la totalité Mainnet redistribué au prorata au snapshot final","1% of total Mainnet supply redistributed pro-rata at final snapshot"],
+    ["1 % du Mainnet redistribué au prorata · Fin du Testnet : 20 000 blocs ou 27 janv. 2027","1% of total Mainnet supply redistributed pro-rata at final snapshot"],
     ["worker(s) connecté(s)","connected worker(s)"],
     ["actif(s)","active"],
     ["nœud(s)","node(s)"],
