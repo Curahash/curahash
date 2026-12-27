@@ -1007,7 +1007,7 @@ const MINER_HTML: &str = r###"<!doctype html>
     "(via votre propre":"(via your own","connecté en P2P) afin de renforcer et décentraliser le réseau CuraHash.":"connected over P2P) to strengthen and decentralize the CuraHash network.",
     "Minez en SOLO directement sur votre nœud local (":"Mine SOLO directly on your local node (",
     "Binaires officiels (Linux x86_64 CUDA/OpenCL/CPU) :":"Official binaries (Linux x86_64 CUDA/OpenCL/CPU):",
-    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)","Télécharger cura-node (GitHub) ↗":"Download cura-node (GitHub) ↗",
     "Workers Connectés":"Connected Workers","Worker ↕":"Worker ↕","Adresse ↕":"Address ↕","Mode":"Mode",
     "Hashrate ↕":"Hashrate ↕","Diff Share":"Share Diff","Shares OK / Rej ↕":"Shares OK / Rej ↕","Dernière activité":"Last seen",
     "Réseau (SOLO)":"Network (SOLO)","À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed",
@@ -2069,7 +2069,7 @@ const SITE_HTML: &str = r###"<!doctype html>
     "(via votre propre":"(via your own","connecté en P2P) afin de renforcer et décentraliser le réseau CuraHash.":"connected over P2P) to strengthen and decentralize the CuraHash network.",
     "Minez en SOLO directement sur votre nœud local (":"Mine SOLO directly on your local node (",
     "Binaires officiels (Linux x86_64 CUDA/OpenCL/CPU) :":"Official binaries (Linux x86_64 CUDA/OpenCL/CPU):",
-    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)","Télécharger cura-node (GitHub) ↗":"Download cura-node (GitHub) ↗",
     "Workers Connectés":"Connected Workers","Worker ↕":"Worker ↕","Adresse ↕":"Address ↕","Mode":"Mode",
     "Hashrate ↕":"Hashrate ↕","Diff Share":"Share Diff","Shares OK / Rej ↕":"Shares OK / Rej ↕","Dernière activité":"Last seen",
     "Réseau (SOLO)":"Network (SOLO)","À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed",
@@ -2557,8 +2557,9 @@ const POOL_HTML: &str = r###"<!doctype html>
         <h3 class="ch-card-title">Minage SOLO Direct</h3>
         <span class="ch-badge ch-badge-amber">100 % du bloc · 0 % frais</span>
       </div>
-      <div style="margin:0 0 10px;padding:8px 10px;border-radius:8px;border:1px solid rgba(245,158,11,.35);background:rgba(245,158,11,.08);font-size:12px;color:#FDE68A">
-        <strong>Info Réseau :</strong> le minage <strong>SOLO</strong> va prochainement passer <strong>en local sur votre propre PC</strong> (via votre propre <span class="mono">cura-node</span> connecté en P2P) afin de renforcer et décentraliser le réseau CuraHash.
+      <div style="margin:0 0 10px;padding:8px 10px;border-radius:8px;border:1px solid rgba(245,158,11,.35);background:rgba(245,158,11,.08);font-size:12px;color:#FDE68A;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <span><strong>Info Réseau :</strong> le minage <strong>SOLO</strong> va prochainement passer <strong>en local sur votre propre PC</strong> (via votre propre <span class="mono">cura-node</span> connecté en P2P) afin de renforcer et décentraliser le réseau CuraHash.</span>
+        <a class="ch-btn ch-btn-teal ch-btn-sm" href="https://github.com/Curahash/curahash/releases" target="_blank" rel="noopener">Télécharger cura-node (GitHub) ↗</a>
       </div>
       <p class="small muted" style="margin:0 0 8px">Minez en SOLO directement sur votre nœud local (<span class="mono">./cura-node --peers 94.104.195.130:8350</span>) :</p>
       <div class="ch-code-box" id="cmdSolo">./cura-miner --node http://127.0.0.1:8352 --address VOTRE_ADRESSE_CURA1 --worker solo01 --gpu --solo<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(this.parentNode.childNodes[0].textContent,this)">Copier</button></div>
@@ -2734,7 +2735,7 @@ const POOL_HTML: &str = r###"<!doctype html>
     "(via votre propre":"(via your own","connecté en P2P) afin de renforcer et décentraliser le réseau CuraHash.":"connected over P2P) to strengthen and decentralize the CuraHash network.",
     "Minez en SOLO directement sur votre nœud local (":"Mine SOLO directly on your local node (",
     "Binaires officiels (Linux x86_64 CUDA/OpenCL/CPU) :":"Official binaries (Linux x86_64 CUDA/OpenCL/CPU):",
-    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)","Télécharger cura-node (GitHub) ↗":"Download cura-node (GitHub) ↗",
     "Workers Connectés":"Connected Workers","Worker ↕":"Worker ↕","Adresse ↕":"Address ↕","Mode":"Mode",
     "Hashrate ↕":"Hashrate ↕","Diff Share":"Share Diff","Shares OK / Rej ↕":"Shares OK / Rej ↕","Dernière activité":"Last seen",
     "Réseau (SOLO)":"Network (SOLO)","À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed",
@@ -3453,7 +3454,7 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
     "(via votre propre":"(via your own","connecté en P2P) afin de renforcer et décentraliser le réseau CuraHash.":"connected over P2P) to strengthen and decentralize the CuraHash network.",
     "Minez en SOLO directement sur votre nœud local (":"Mine SOLO directly on your local node (",
     "Binaires officiels (Linux x86_64 CUDA/OpenCL/CPU) :":"Official binaries (Linux x86_64 CUDA/OpenCL/CPU):",
-    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)","Télécharger cura-node (GitHub) ↗":"Download cura-node (GitHub) ↗",
     "Workers Connectés":"Connected Workers","Worker ↕":"Worker ↕","Adresse ↕":"Address ↕","Mode":"Mode",
     "Hashrate ↕":"Hashrate ↕","Diff Share":"Share Diff","Shares OK / Rej ↕":"Shares OK / Rej ↕","Dernière activité":"Last seen",
     "Réseau (SOLO)":"Network (SOLO)","À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed",
@@ -4043,7 +4044,7 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
     "(via votre propre":"(via your own","connecté en P2P) afin de renforcer et décentraliser le réseau CuraHash.":"connected over P2P) to strengthen and decentralize the CuraHash network.",
     "Minez en SOLO directement sur votre nœud local (":"Mine SOLO directly on your local node (",
     "Binaires officiels (Linux x86_64 CUDA/OpenCL/CPU) :":"Official binaries (Linux x86_64 CUDA/OpenCL/CPU):",
-    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)","Télécharger cura-node (GitHub) ↗":"Download cura-node (GitHub) ↗",
     "Workers Connectés":"Connected Workers","Worker ↕":"Worker ↕","Adresse ↕":"Address ↕","Mode":"Mode",
     "Hashrate ↕":"Hashrate ↕","Diff Share":"Share Diff","Shares OK / Rej ↕":"Shares OK / Rej ↕","Dernière activité":"Last seen",
     "Réseau (SOLO)":"Network (SOLO)","À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed",
@@ -4744,7 +4745,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     "(via votre propre":"(via your own","connecté en P2P) afin de renforcer et décentraliser le réseau CuraHash.":"connected over P2P) to strengthen and decentralize the CuraHash network.",
     "Minez en SOLO directement sur votre nœud local (":"Mine SOLO directly on your local node (",
     "Binaires officiels (Linux x86_64 CUDA/OpenCL/CPU) :":"Official binaries (Linux x86_64 CUDA/OpenCL/CPU):",
-    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)",
+    "· Port P2P":"· P2P Port","Télécharger cura-miner (.tar.gz)":"Download cura-miner (.tar.gz)","Télécharger cura-node (GitHub) ↗":"Download cura-node (GitHub) ↗",
     "Workers Connectés":"Connected Workers","Worker ↕":"Worker ↕","Adresse ↕":"Address ↕","Mode":"Mode",
     "Hashrate ↕":"Hashrate ↕","Diff Share":"Share Diff","Shares OK / Rej ↕":"Shares OK / Rej ↕","Dernière activité":"Last seen",
     "Réseau (SOLO)":"Network (SOLO)","À jour":"Up to date","⚠ MAJ requise":"⚠ Update needed",
