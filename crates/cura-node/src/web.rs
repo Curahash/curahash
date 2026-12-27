@@ -311,11 +311,11 @@ async fn dispatch_rpc(
                 block.header.ligand_hash = cand.ligand_hash;
                 block.candidate = Some(cand.clone());
                 let mut c = st.chain.write().await;
-                if c.accept_block(block.clone()).is_ok() {
+                match c.accept_block(block.clone()) { Err(e) => { tracing::warn!("pool accept_block rejected height={}: {e}", block.header.height); } Ok(_) => {
                     block_accepted = true;
                     st.pool.write().await.blocks_found += 1;
                     st.p2p.broadcast(P2pMsg::NewBlock { block });
-                }
+                } }
             }
 
             Ok(serde_json::json!({
