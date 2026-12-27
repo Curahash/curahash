@@ -2587,6 +2587,24 @@ input:focus,select:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 
 details{margin-top:14px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px 16px}
 summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--teal-dark)}
 footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--border);color:var(--muted);font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+
+input,textarea,select{width:100%;background:#081120 !important;border:1.5px solid #1e3557 !important;color:#f1f5f9 !important;padding:11px 14px;border-radius:10px;font-size:14px;font-family:inherit}
+input::placeholder,textarea::placeholder{color:#64748b}
+input:focus,textarea:focus,select:focus{outline:none;border-color:#2dd4bf !important;box-shadow:0 0 0 3px rgba(45,212,191,.18)}
+input[type=file]{padding:8px;cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 18px;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer;border:1px solid rgba(45,212,191,.35);background:linear-gradient(135deg,#0d9488,#0284c7);color:#f8fafc;transition:.16s}
+button:hover{filter:brightness(1.12);transform:translateY(-1px)}
+button.sec{background:#13233d !important;color:#e2e8f0 !important;border:1px solid #26426b !important}
+button.sec:hover{background:#1c3256 !important;border-color:#38bdf8 !important}
+button.danger{background:rgba(239,68,68,.18) !important;color:#fca5a5 !important;border:1px solid rgba(248,113,113,.45) !important}
+button.danger:hover{background:rgba(239,68,68,.32) !important}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.box{background:#081120;border:1px solid #1e3557;border-radius:10px;padding:12px 14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:#e2e8f0;word-break:break-all;margin-top:6px}
+.warn{background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.38);color:#fde68a;padding:14px 16px;border-radius:12px;margin:18px 0;font-size:13.5px}
+label{display:block;font-size:13px;font-weight:600;color:#94a3b8;margin-top:10px;margin-bottom:4px}
+.msg{margin-top:12px;font-size:14px}
+.vault-item{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;background:#081120;border:1.5px solid #1e3557;border-radius:12px;margin-top:8px}
+.vault-item.active{border-color:#2dd4bf;background:rgba(20,184,166,.12)}
 </style></head><body>
 <nav class="nav">
   <div class="brand"><span class="dot"></span>CuraHash <span style="color:var(--accent)">WEB WALLET</span></div>
@@ -2600,8 +2618,14 @@ footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--border);color
 <div class="wrap">
   <div class="warn"><strong>100 % Non-Custodial (côté navigateur) :</strong> ta clé privée Ed25519 est générée et signée localement via WebCrypto + BLAKE3 + Bech32m. <strong>Aucune clé privée ne quitte jamais ton navigateur.</strong> Sauvegarde ton fichier keystore chiffré avant de fermer l'onglet.</div>
 
+  <div class="card" id="vaultCard">
+    <h2>Mes Wallets enregistrés <span class="pill pill-b" id="vaultCount">0</span></h2>
+    <p class="muted small" style="margin-top:0">Créer un nouveau wallet <strong>ajoute</strong> un wallet à cette liste sans jamais effacer les précédents. Télécharge le fichier <code>.json</code> de chaque wallet pour ta sauvegarde.</p>
+    <div id="vaultList"><div class="muted small">Aucun wallet enregistré pour l'instant.</div></div>
+  </div>
+
   <div class="card">
-    <h2>1. Créer ou Importer un Wallet CuraHash</h2>
+    <h2>1. Ajouter ou Importer un Wallet CuraHash</h2>
     <div class="row">
       <button onclick="createWallet()">Créer un nouveau wallet (cura1...)</button>
       <button class="sec" onclick="document.getElementById('ksFile').click()">Importer un Keystore (.json)</button>
@@ -2663,6 +2687,13 @@ footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--border);color
           <option value="TARGET-001">TARGET-001 — MRSA PBP2a (1VQQ)</option>
           <option value="TARGET-002">TARGET-002 — MDR-TB InhA (4TZK)</option>
           <option value="TARGET-003">TARGET-003 — Malaria PfDHFR (3QGT)</option>
+          <option value="TARGET-004">TARGET-004 — A. baumannii PBP3 (3UE3)</option>
+          <option value="TARGET-005">TARGET-005 — P. aeruginosa LpxC (3UHM)</option>
+          <option value="TARGET-006">TARGET-006 — K. pneumoniae KPC-2 (5E1L)</option>
+          <option value="TARGET-007">TARGET-007 — E. coli DNA Gyrase B (4K4O)</option>
+          <option value="TARGET-008">TARGET-008 — SARS-CoV-2 Mpro (6LU7)</option>
+          <option value="TARGET-009">TARGET-009 — Dengue NS2B-NS3 (2FOM)</option>
+          <option value="TARGET-010">TARGET-010 — T. cruzi Cruzain (3IUT)</option>
         </select>
       </div>
       <div><label>Poids du vote (CURA)</label><input id="voteAmt" type="number" step="0.1" value="1.0"></div>
@@ -2743,8 +2774,158 @@ let W=null; // { keyPair, pubHex, address, nonce, chainId }
 
 
 const LS_KS_KEY = "curahash_saved_keystore_v1";
+const LS_VAULT_KEY = "curahash_wallets_vault_v2";
 const SS_PK_KEY = "curahash_session_pkcs8_v1";
 const SS_PUB_KEY = "curahash_session_pub_v1";
+
+function fromHex(h){const o=new Uint8Array(h.length/2);for(let i=0;i<o.length;i++)o[i]=parseInt(h.slice(i*2,i*2+2),16);return o;}
+
+function getVault(){
+  let list=[];
+  try{ list=JSON.parse(localStorage.getItem(LS_VAULT_KEY)||"[]"); }catch(e){ list=[]; }
+  // Auto-migrate any legacy single keystore without losing it
+  try{
+    const legacy=localStorage.getItem(LS_KS_KEY);
+    if(legacy){
+      const ks=JSON.parse(legacy);
+      if(ks && ks.address && !list.some(x=>x.address===ks.address)){
+        list.push({address:ks.address, pubkey_hex:ks.pubkey_hex, label:"Wallet principal", keystore:ks, created_at:Date.now()});
+        localStorage.setItem(LS_VAULT_KEY, JSON.stringify(list));
+      }
+    }
+  }catch(e){}
+  return list;
+}
+
+function saveVault(list){
+  localStorage.setItem(LS_VAULT_KEY, JSON.stringify(list));
+  renderVault();
+}
+
+function upsertVaultEntry(entry){
+  const list=getVault();
+  const idx=list.findIndex(x=>x.address===entry.address);
+  if(idx>=0){
+    list[idx]={...list[idx], ...entry};
+  }else{
+    list.push(entry);
+  }
+  saveVault(list);
+}
+
+function downloadJsonObj(obj, addr){
+  const blob=new Blob([JSON.stringify(obj,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=`curahash_wallet_${addr.slice(0,14)}.json`;
+  a.click();
+}
+
+async function encryptKeyPair(kp, pubHex, address, pw){
+  const pkcs8=new Uint8Array(await crypto.subtle.exportKey('pkcs8',kp.privateKey));
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const baseKey=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  const aesKey=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:200000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['encrypt']);
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},aesKey,pkcs8));
+  return {version:1,address,pubkey_hex:pubHex,kdf:'pbkdf2-sha256-200k',salt_hex:toHex(salt),iv_hex:toHex(iv),ct_hex:toHex(ct)};
+}
+
+async function decryptKeystore(ks, pw){
+  const baseKey=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  const aesKey=await crypto.subtle.deriveKey({name:'PBKDF2',salt:fromHex(ks.salt_hex),iterations:200000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['decrypt']);
+  const pkcs8=await crypto.subtle.decrypt({name:'AES-GCM',iv:fromHex(ks.iv_hex)},aesKey,fromHex(ks.ct_hex));
+  const priv=await crypto.subtle.importKey('pkcs8',pkcs8,'Ed25519',true,['sign']);
+  const pub=await crypto.subtle.importKey('raw',fromHex(ks.pubkey_hex),'Ed25519',true,['verify']);
+  return {privateKey:priv, publicKey:pub};
+}
+
+function renderVault(){
+  const list=getVault();
+  const cnt=document.getElementById("vaultCount");
+  if(cnt) cnt.textContent=String(list.length);
+  const el=document.getElementById("vaultList");
+  if(!el) return;
+  if(!list.length){
+    el.innerHTML='<div class="muted small">Aucun wallet enregistré pour l\'instant.</div>';
+    return;
+  }
+  el.innerHTML=list.map((w,i)=>{
+    const isAct=W && W.address===w.address;
+    const badge=isAct?'<span class="pill pill-g">● Actif</span>':'<span class="pill pill-b">Enregistré</span>';
+    const ksTag=w.keystore?'<span class="pill pill-g">JSON chiffré ✓</span>':'<span class="pill pill-a">Non chiffré</span>';
+    return `<div class="vault-item ${isAct?'active':''}">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong>Wallet #${i+1}</strong> ${badge} ${ksTag}</div>
+        <div class="mono small" style="color:#94a3b8;margin-top:4px">${w.address}</div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        ${isAct?'':`<button type="button" class="btn-sm" onclick="activateVaultWallet('${w.address}')">Ouvrir</button>`}
+        <button type="button" class="sec btn-sm" onclick="navigator.clipboard.writeText('${w.address}')">Copier</button>
+        <button type="button" class="sec btn-sm" onclick="downloadVaultWallet('${w.address}')">Télécharger .json</button>
+        <button type="button" class="danger btn-sm" onclick="deleteVaultWallet('${w.address}')">Supprimer</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+async function activateVaultWallet(addr){
+  const list=getVault();
+  const item=list.find(x=>x.address===addr);
+  if(!item) return;
+  if(item.pkcs8_hex){
+    const priv=await crypto.subtle.importKey('pkcs8',fromHex(item.pkcs8_hex),'Ed25519',true,['sign']);
+    const pub=await crypto.subtle.importKey('raw',fromHex(item.pubkey_hex),'Ed25519',true,['verify']);
+    await loadKeyPair({privateKey:priv,publicKey:pub});
+    document.getElementById('wMsg').innerHTML='<span style="color:#34d399;font-weight:700">✓ Wallet activé : '+addr+'</span>';
+    return;
+  }
+  if(item.keystore){
+    const pw=prompt('Mot de passe du wallet '+addr.slice(0,16)+'… :');
+    if(!pw) return;
+    try{
+      const kp=await decryptKeystore(item.keystore, pw);
+      await loadKeyPair(kp);
+      document.getElementById('wMsg').innerHTML='<span style="color:#34d399;font-weight:700">✓ Wallet déverrouillé : '+addr+'</span>';
+    }catch(e){
+      document.getElementById('wMsg').innerHTML='<span style="color:#f87171">Mot de passe incorrect pour ce wallet.</span>';
+    }
+  }
+}
+
+async function downloadVaultWallet(addr){
+  const list=getVault();
+  const item=list.find(x=>x.address===addr);
+  if(!item) return;
+  if(item.keystore){
+    downloadJsonObj(item.keystore, addr);
+    return;
+  }
+  if(item.pkcs8_hex){
+    const pw=prompt('Choisis un mot de passe (>= 8 caractères) pour chiffrer et télécharger le .json de '+addr.slice(0,16)+'… :');
+    if(!pw||pw.length<8){alert('Mot de passe trop court (8 caractères min).');return;}
+    const priv=await crypto.subtle.importKey('pkcs8',fromHex(item.pkcs8_hex),'Ed25519',true,['sign']);
+    const pub=await crypto.subtle.importKey('raw',fromHex(item.pubkey_hex),'Ed25519',true,['verify']);
+    const ks=await encryptKeyPair({privateKey:priv,publicKey:pub}, item.pubkey_hex, addr, pw);
+    upsertVaultEntry({address:addr, pubkey_hex:item.pubkey_hex, keystore:ks});
+    downloadJsonObj(ks, addr);
+  }
+}
+
+function deleteVaultWallet(addr){
+  if(!confirm("Supprimer UNIQUEMENT le wallet "+addr+" de ce navigateur ? Assure-toi d'avoir téléchargé son fichier .json avant !")) return;
+  const list=getVault().filter(x=>x.address!==addr);
+  saveVault(list);
+  if(W && W.address===addr){
+    sessionStorage.removeItem(SS_PK_KEY);
+    sessionStorage.removeItem(SS_PUB_KEY);
+    W=null;
+    document.getElementById('walletBox').style.display='none';
+    document.getElementById('sendCard').style.display='none';
+    document.getElementById('voteCard').style.display='none';
+    document.getElementById('labCard').style.display='none';
+  }
+}
 
 async function saveSessionUnlocked(kp, pubHex) {
   try {
@@ -2761,48 +2942,8 @@ function lockWallet() {
   location.reload();
 }
 
-function forgetWallet() {
-  if (!confirm("Effacer le wallet mémorisé de ce navigateur ? Assure-toi d'avoir exporté ton fichier .json avant !")) return;
-  localStorage.removeItem(LS_KS_KEY);
-  sessionStorage.removeItem(SS_PK_KEY);
-  sessionStorage.removeItem(SS_PUB_KEY);
-  location.reload();
-}
-
-async function unlockSavedKeystore() {
-  const raw = localStorage.getItem(LS_KS_KEY);
-  if (!raw) return;
-  const pw = document.getElementById("savedPw")?.value || prompt("Mot de passe de ton wallet mémorisé :");
-  if (!pw) return;
-  try {
-    const ks = JSON.parse(raw);
-    const baseKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
-    const aesKey = await crypto.subtle.deriveKey({name:"PBKDF2", salt:fromHex(ks.salt_hex), iterations:200000, hash:"SHA-256"}, baseKey, {name:"AES-GCM", length:256}, false, ["decrypt"]);
-    const pkcs8 = await crypto.subtle.decrypt({name:"AES-GCM", iv:fromHex(ks.iv_hex)}, aesKey, fromHex(ks.ct_hex));
-    const priv = await crypto.subtle.importKey("pkcs8", pkcs8, "Ed25519", true, ["sign"]);
-    const pub = await crypto.subtle.importKey("raw", fromHex(ks.pubkey_hex), "Ed25519", true, ["verify"]);
-    await loadKeyPair({privateKey:priv, publicKey:pub});
-    document.getElementById("wMsg").innerHTML = `<span style="color:#0d9488;font-weight:700">✓ Wallet déverrouillé et mémorisé pour cette session !</span>`;
-  } catch (e) {
-    document.getElementById("wMsg").innerHTML = `<span style="color:#dc2626">Mot de passe incorrect.</span>`;
-  }
-}
-
-async function saveEncryptedToBrowser(pw) {
-  if (!W || !pw || pw.length < 8) return null;
-  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", W.keyPair.privateKey));
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const baseKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
-  const aesKey = await crypto.subtle.deriveKey({name:"PBKDF2", salt, iterations:200000, hash:"SHA-256"}, baseKey, {name:"AES-GCM", length:256}, false, ["encrypt"]);
-  const ct = new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM", iv}, aesKey, pkcs8));
-  const obj = {version:1, address:W.address, pubkey_hex:W.pubHex, kdf:"pbkdf2-sha256-200k", salt_hex:toHex(salt), iv_hex:toHex(iv), ct_hex:toHex(ct)};
-  localStorage.setItem(LS_KS_KEY, JSON.stringify(obj));
-  return obj;
-}
-
 window.addEventListener("DOMContentLoaded", async () => {
-  // 1. Auto-restore unlocked wallet during active browser session (no password prompt!)
+  renderVault();
   const spk = sessionStorage.getItem(SS_PK_KEY);
   const spub = sessionStorage.getItem(SS_PUB_KEY);
   if (spk && spub) {
@@ -2810,23 +2951,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       const priv = await crypto.subtle.importKey("pkcs8", fromHex(spk), "Ed25519", true, ["sign"]);
       const pub = await crypto.subtle.importKey("raw", fromHex(spub), "Ed25519", true, ["verify"]);
       await loadKeyPair({privateKey:priv, publicKey:pub});
-      document.getElementById("wMsg").innerHTML = `<span style="color:#0d9488;font-weight:700">✓ Wallet restauré automatiquement (session active). <button class="btn btn-sec btn-sm" onclick="lockWallet()" style="margin-left:8px">Verrouiller</button> <button class="btn btn-sec btn-sm" onclick="forgetWallet()">Changer</button></span>`;
       return;
-    } catch (e) {}
-  }
-  // 2. Otherwise if keystore is saved in localStorage, show 1-click password unlock (no JSON re-upload!)
-  const saved = localStorage.getItem(LS_KS_KEY);
-  if (saved) {
-    try {
-      const ks = JSON.parse(saved);
-      document.getElementById("wMsg").innerHTML = `<div style="padding:12px;background:rgba(20,184,166,.14);border:1px solid rgba(45,212,191,.38);color:#e2e8f0;border-radius:10px;margin-top:8px">
-        <div style="font-weight:700;color:#0f766e;margin-bottom:6px">Wallet mémorisé dans ce navigateur : <span class="mono">${ks.address}</span></div>
-        <div class="input-row" style="margin-top:6px">
-          <input type="password" id="savedPw" placeholder="Entre ton mot de passe (plus besoin du fichier .json)" onkeydown="if(event.key==='Enter')unlockSavedKeystore()">
-          <button class="btn btn-primary btn-sm" type="button" onclick="unlockSavedKeystore()">Déverrouiller</button>
-          <button class="btn btn-sec btn-sm" type="button" onclick="forgetWallet()">Oublier</button>
-        </div>
-      </div>`;
     } catch (e) {}
   }
 });
@@ -2841,16 +2966,30 @@ async function loadKeyPair(kp){
   document.getElementById('voteCard').style.display='block';
   document.getElementById('labCard').style.display='block';
   await saveSessionUnlocked(kp, W.pubHex);
+  renderVault();
   await refreshBal();
 }
 
 async function createWallet(){
   try{
     const kp=await crypto.subtle.generateKey('Ed25519',true,['sign','verify']);
+    const rawPub=new Uint8Array(await crypto.subtle.exportKey('raw',kp.publicKey));
+    const pubHex=toHex(rawPub);
+    const addr=b32EncodeBech32m('cura',blake3(rawPub).slice(0,20));
+    const pkcs8=new Uint8Array(await crypto.subtle.exportKey('pkcs8',kp.privateKey));
+    // NEVER overwrite previous wallets — always append to vault!
+    const pw=prompt('Choisis un mot de passe (>= 8 caractères) pour chiffrer ce nouveau wallet dans ton coffre (ou Annuler pour garder en mémoire locale) :');
+    let ks=null;
+    if(pw && pw.length>=8){
+      ks=await encryptKeyPair(kp, pubHex, addr, pw);
+      upsertVaultEntry({address:addr, pubkey_hex:pubHex, keystore:ks, created_at:Date.now()});
+    }else{
+      upsertVaultEntry({address:addr, pubkey_hex:pubHex, pkcs8_hex:toHex(pkcs8), created_at:Date.now()});
+    }
     await loadKeyPair(kp);
-    document.getElementById('wMsg').innerHTML='<span style="color:#6ee7b7">Nouveau wallet Ed25519 généré localement ! Pense à exporter ton Keystore chiffré.</span>';
+    document.getElementById('wMsg').innerHTML='<span style="color:#34d399;font-weight:700">✓ Nouveau wallet ajouté à ta liste (tes anciens wallets sont intacts !) — clique sur « Télécharger .json » pour le sauvegarder.</span>';
   }catch(e){
-    document.getElementById('wMsg').innerHTML='<span style="color:#ef4444">Ton navigateur ne supporte pas WebCrypto Ed25519 (utilise Chrome/Edge/Firefox récent ou cura-wallet CLI).</span>';
+    document.getElementById('wMsg').innerHTML='<span style="color:#f87171">Ton navigateur ne supporte pas WebCrypto Ed25519.</span>';
   }
 }
 
@@ -2867,36 +3006,21 @@ async function refreshBal(){
 
 async function exportKeystore(){
   if(!W)return;
-  const pw=prompt('Choisis un mot de passe (>= 8 caractères) pour chiffrer ton Keystore :');
-  if(!pw||pw.length<8){alert('Mot de passe trop court (8 caractères min).');return;}
-  const pkcs8=new Uint8Array(await crypto.subtle.exportKey('pkcs8',W.keyPair.privateKey));
-  const salt=crypto.getRandomValues(new Uint8Array(16));
-  const iv=crypto.getRandomValues(new Uint8Array(12));
-  const baseKey=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
-  const aesKey=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:200000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['encrypt']);
-  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},aesKey,pkcs8));
-  const ksObj={version:1,address:W.address,pubkey_hex:W.pubHex,kdf:'pbkdf2-sha256-200k',salt_hex:toHex(salt),iv_hex:toHex(iv),ct_hex:toHex(ct)};
-  localStorage.setItem(LS_KS_KEY, JSON.stringify(ksObj));
-  const blob=new Blob([JSON.stringify(ksObj,null,2)],{type:'application/json'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`curahash_wallet_${W.address.slice(0,12)}.json`;a.click();
+  await downloadVaultWallet(W.address);
 }
 
-function fromHex(h){const o=new Uint8Array(h.length/2);for(let i=0;i<o.length;i++)o[i]=parseInt(h.slice(i*2,i*2+2),16);return o;}
 async function importKeystore(ev){
   const f=ev.target.files[0];if(!f)return;
   try{
     const ks=JSON.parse(await f.text());
     const pw=prompt('Mot de passe du Keystore :');if(!pw)return;
-    const baseKey=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
-    const aesKey=await crypto.subtle.deriveKey({name:'PBKDF2',salt:fromHex(ks.salt_hex),iterations:200000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['decrypt']);
-    const pkcs8=await crypto.subtle.decrypt({name:'AES-GCM',iv:fromHex(ks.iv_hex)},aesKey,fromHex(ks.ct_hex));
-    const priv=await crypto.subtle.importKey('pkcs8',pkcs8,'Ed25519',true,['sign']);
-    const pub=await crypto.subtle.importKey('raw',fromHex(ks.pubkey_hex),'Ed25519',true,['verify']);
-    localStorage.setItem(LS_KS_KEY, JSON.stringify(ks));
-    await loadKeyPair({privateKey:priv,publicKey:pub});
-    document.getElementById('wMsg').innerHTML='<span style="color:#6ee7b7">Keystore déchiffré localement avec succès !</span>';
+    const kp=await decryptKeystore(ks, pw);
+    // Append to vault without erasing existing wallets!
+    upsertVaultEntry({address:ks.address, pubkey_hex:ks.pubkey_hex, keystore:ks, created_at:Date.now()});
+    await loadKeyPair(kp);
+    document.getElementById('wMsg').innerHTML='<span style="color:#34d399;font-weight:700">✓ Keystore importé et ajouté à ta liste (anciens wallets conservés) !</span>';
   }catch(e){
-    document.getElementById('wMsg').innerHTML='<span style="color:#ef4444">Erreur de déchiffrement (mot de passe ou fichier invalide).</span>';
+    document.getElementById('wMsg').innerHTML='<span style="color:#f87171">Erreur de déchiffrement (mot de passe ou fichier invalide).</span>';
   }
 }
 
