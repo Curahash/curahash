@@ -953,6 +953,114 @@ const MINER_HTML: &str = r###"<!doctype html>
     const el = document.getElementById('chNavHeight');
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
+
+  // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
+  window.chMol3D = function(container, sdfText, opts){
+    opts = opts || {};
+    const lines = String(sdfText||'').split(String.fromCharCode(10));
+    if(lines.length < 5) return null;
+    const counts = lines[3] || '';
+    const nAtoms = parseInt(counts.slice(0,3).trim(), 10) || 0;
+    const nBonds = parseInt(counts.slice(3,6).trim(), 10) || 0;
+    if(!nAtoms) return null;
+    const atoms = [], bonds = [];
+    let cx=0, cy=0, cz=0;
+    for(let i=0;i<nAtoms;i++){
+      const L = lines[4+i] || '';
+      const x = parseFloat(L.slice(0,10)), y = parseFloat(L.slice(10,20)), z = parseFloat(L.slice(20,30));
+      const el = (L.slice(31,34).trim() || 'C').toUpperCase();
+      if(!isFinite(x)) continue;
+      atoms.push({x,y,z,el}); cx+=x; cy+=y; cz+=z;
+    }
+    if(!atoms.length) return null;
+    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
+    let maxR = 1;
+    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    for(let i=0;i<nBonds;i++){
+      const L = lines[4+nAtoms+i] || '';
+      const a = (parseInt(L.slice(0,3).trim(),10)||0)-1;
+      const b = (parseInt(L.slice(3,6).trim(),10)||0)-1;
+      const ord = parseInt(L.slice(6,9).trim(),10)||1;
+      if(a>=0 && b>=0 && a<atoms.length && b<atoms.length) bonds.push({a,b,ord});
+    }
+    const COL = {C:'#35D9E8', N:'#3185FF', O:'#EF4444', S:'#F59E0B', F:'#32D583', CL:'#32D583', BR:'#A78BFA', P:'#F97316', H:'#94A3B8'};
+    const RAD = {C:0.42, N:0.40, O:0.39, S:0.48, F:0.36, CL:0.46, H:0.24};
+    container.innerHTML = '';
+    const cv = document.createElement('canvas');
+    cv.style.cssText = 'width:100%;height:100%;display:block;cursor:grab';
+    container.appendChild(cv);
+    const ctx = cv.getContext('2d');
+    let rx = 0.35, ry = 0.4, zoom = 1.0, spin = opts.spin !== false, style = opts.style || 'stick';
+    let drag = false, lx = 0, ly = 0, raf = 0;
+
+    cv.onpointerdown = e => { drag = true; lx = e.clientX; ly = e.clientY; cv.style.cursor='grabbing'; cv.setPointerCapture(e.pointerId); };
+    cv.onpointerup = () => { drag = false; cv.style.cursor='grab'; };
+    cv.onpointermove = e => { if(!drag) return; ry += (e.clientX-lx)*0.01; rx += (e.clientY-ly)*0.01; lx=e.clientX; ly=e.clientY; };
+    cv.onwheel = e => { e.preventDefault(); zoom = Math.max(0.55, Math.min(2.2, zoom * (e.deltaY>0 ? 0.92 : 1.08))); };
+
+    function frame(){
+      const dpr = window.devicePixelRatio || 1;
+      const w = container.clientWidth || 420, h = container.clientHeight || 340;
+      if(cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)){ cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      const bg = ctx.createRadialGradient(w*0.5,h*0.45,10,w*0.5,h*0.5,Math.max(w,h)*0.65);
+      bg.addColorStop(0,'#122238'); bg.addColorStop(1,'#080D18');
+      ctx.fillStyle = bg; ctx.fillRect(0,0,w,h);
+
+      if(spin && !drag) ry += 0.008;
+      const sx = Math.sin(rx), cxr = Math.cos(rx), sy = Math.sin(ry), cyr = Math.cos(ry);
+      const scale = (Math.min(w,h) * 0.37 / maxR) * zoom;
+      const proj = atoms.map(a=>{
+        const x1 = a.x*cyr + a.z*sy, z1 = -a.x*sy + a.z*cyr;
+        const y2 = a.y*cxr - z1*sx, z2 = a.y*sx + z1*cxr;
+        const p = 1 / (1 - z2/(maxR*4.5));
+        return {x: w/2 + x1*scale*p, y: h/2 - y2*scale*p, z: z2, p, el: a.el};
+      });
+
+      const items = [];
+      bonds.forEach(b=> items.push({t:'b', z:(proj[b.a].z+proj[b.b].z)/2, b}));
+      proj.forEach((p,i)=> items.push({t:'a', z:p.z, p, i}));
+      items.sort((u,v)=> u.z - v.z);
+
+      items.forEach(it=>{
+        if(it.t==='b'){
+          const p1 = proj[it.b.a], p2 = proj[it.b.b];
+          const dx = p2.x-p1.x, dy = p2.y-p1.y, len = Math.hypot(dx,dy)||1;
+          const nx = -dy/len*2.3, ny = dx/len*2.3;
+          ctx.strokeStyle = style==='surface' ? 'rgba(139,155,178,0.45)' : 'rgba(148,163,184,0.72)';
+          ctx.lineWidth = Math.max(1.5, 2.8 * ((p1.p+p2.p)/2));
+          ctx.lineCap = 'round';
+          if(it.b.ord === 2){
+            ctx.beginPath(); ctx.moveTo(p1.x+nx,p1.y+ny); ctx.lineTo(p2.x+nx,p2.y+ny); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(p1.x-nx,p1.y-ny); ctx.lineTo(p2.x-nx,p2.y-ny); ctx.stroke();
+          } else {
+            ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y); ctx.stroke();
+          }
+        } else {
+          const p = it.p, col = COL[p.el] || '#35D9E8';
+          const baseR = (RAD[p.el] || 0.4) * scale * p.p * (style==='surface' ? 1.85 : 0.72);
+          if(style==='surface'){
+            ctx.fillStyle = col + '26';
+            ctx.beginPath(); ctx.arc(p.x, p.y, baseR, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = col + '55'; ctx.lineWidth = 1; ctx.stroke();
+          } else {
+            const g = ctx.createRadialGradient(p.x-baseR*0.32, p.y-baseR*0.32, baseR*0.1, p.x, p.y, baseR);
+            g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.28, col); g.addColorStop(1, '#081222');
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.5, baseR), 0, Math.PI*2); ctx.fill();
+          }
+        }
+      });
+      raf = requestAnimationFrame(frame);
+    }
+    frame();
+    return {
+      setStyle: s => { style = s; },
+      toggleSpin: () => { spin = !spin; },
+      reset: () => { rx = 0.35; ry = 0.4; zoom = 1.0; },
+      destroy: () => cancelAnimationFrame(raf)
+    };
+  };
 })();
 </script>
 <script>
@@ -1458,7 +1566,6 @@ const SITE_HTML: &str = r###"<!doctype html>
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>CuraHash — Decentralized Computing for Scientific Discovery</title>
 <link rel="stylesheet" href="/theme.css">
-<script src="https://3Dmol.org/build/3Dmol-min.js" defer></script>
 </head>
 <body>
 <header class="ch-header">
@@ -1653,29 +1760,129 @@ const SITE_HTML: &str = r###"<!doctype html>
     const el = document.getElementById('chNavHeight');
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
+
+  // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
+  window.chMol3D = function(container, sdfText, opts){
+    opts = opts || {};
+    const lines = String(sdfText||'').split(String.fromCharCode(10));
+    if(lines.length < 5) return null;
+    const counts = lines[3] || '';
+    const nAtoms = parseInt(counts.slice(0,3).trim(), 10) || 0;
+    const nBonds = parseInt(counts.slice(3,6).trim(), 10) || 0;
+    if(!nAtoms) return null;
+    const atoms = [], bonds = [];
+    let cx=0, cy=0, cz=0;
+    for(let i=0;i<nAtoms;i++){
+      const L = lines[4+i] || '';
+      const x = parseFloat(L.slice(0,10)), y = parseFloat(L.slice(10,20)), z = parseFloat(L.slice(20,30));
+      const el = (L.slice(31,34).trim() || 'C').toUpperCase();
+      if(!isFinite(x)) continue;
+      atoms.push({x,y,z,el}); cx+=x; cy+=y; cz+=z;
+    }
+    if(!atoms.length) return null;
+    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
+    let maxR = 1;
+    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    for(let i=0;i<nBonds;i++){
+      const L = lines[4+nAtoms+i] || '';
+      const a = (parseInt(L.slice(0,3).trim(),10)||0)-1;
+      const b = (parseInt(L.slice(3,6).trim(),10)||0)-1;
+      const ord = parseInt(L.slice(6,9).trim(),10)||1;
+      if(a>=0 && b>=0 && a<atoms.length && b<atoms.length) bonds.push({a,b,ord});
+    }
+    const COL = {C:'#35D9E8', N:'#3185FF', O:'#EF4444', S:'#F59E0B', F:'#32D583', CL:'#32D583', BR:'#A78BFA', P:'#F97316', H:'#94A3B8'};
+    const RAD = {C:0.42, N:0.40, O:0.39, S:0.48, F:0.36, CL:0.46, H:0.24};
+    container.innerHTML = '';
+    const cv = document.createElement('canvas');
+    cv.style.cssText = 'width:100%;height:100%;display:block;cursor:grab';
+    container.appendChild(cv);
+    const ctx = cv.getContext('2d');
+    let rx = 0.35, ry = 0.4, zoom = 1.0, spin = opts.spin !== false, style = opts.style || 'stick';
+    let drag = false, lx = 0, ly = 0, raf = 0;
+
+    cv.onpointerdown = e => { drag = true; lx = e.clientX; ly = e.clientY; cv.style.cursor='grabbing'; cv.setPointerCapture(e.pointerId); };
+    cv.onpointerup = () => { drag = false; cv.style.cursor='grab'; };
+    cv.onpointermove = e => { if(!drag) return; ry += (e.clientX-lx)*0.01; rx += (e.clientY-ly)*0.01; lx=e.clientX; ly=e.clientY; };
+    cv.onwheel = e => { e.preventDefault(); zoom = Math.max(0.55, Math.min(2.2, zoom * (e.deltaY>0 ? 0.92 : 1.08))); };
+
+    function frame(){
+      const dpr = window.devicePixelRatio || 1;
+      const w = container.clientWidth || 420, h = container.clientHeight || 340;
+      if(cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)){ cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      const bg = ctx.createRadialGradient(w*0.5,h*0.45,10,w*0.5,h*0.5,Math.max(w,h)*0.65);
+      bg.addColorStop(0,'#122238'); bg.addColorStop(1,'#080D18');
+      ctx.fillStyle = bg; ctx.fillRect(0,0,w,h);
+
+      if(spin && !drag) ry += 0.008;
+      const sx = Math.sin(rx), cxr = Math.cos(rx), sy = Math.sin(ry), cyr = Math.cos(ry);
+      const scale = (Math.min(w,h) * 0.37 / maxR) * zoom;
+      const proj = atoms.map(a=>{
+        const x1 = a.x*cyr + a.z*sy, z1 = -a.x*sy + a.z*cyr;
+        const y2 = a.y*cxr - z1*sx, z2 = a.y*sx + z1*cxr;
+        const p = 1 / (1 - z2/(maxR*4.5));
+        return {x: w/2 + x1*scale*p, y: h/2 - y2*scale*p, z: z2, p, el: a.el};
+      });
+
+      const items = [];
+      bonds.forEach(b=> items.push({t:'b', z:(proj[b.a].z+proj[b.b].z)/2, b}));
+      proj.forEach((p,i)=> items.push({t:'a', z:p.z, p, i}));
+      items.sort((u,v)=> u.z - v.z);
+
+      items.forEach(it=>{
+        if(it.t==='b'){
+          const p1 = proj[it.b.a], p2 = proj[it.b.b];
+          const dx = p2.x-p1.x, dy = p2.y-p1.y, len = Math.hypot(dx,dy)||1;
+          const nx = -dy/len*2.3, ny = dx/len*2.3;
+          ctx.strokeStyle = style==='surface' ? 'rgba(139,155,178,0.45)' : 'rgba(148,163,184,0.72)';
+          ctx.lineWidth = Math.max(1.5, 2.8 * ((p1.p+p2.p)/2));
+          ctx.lineCap = 'round';
+          if(it.b.ord === 2){
+            ctx.beginPath(); ctx.moveTo(p1.x+nx,p1.y+ny); ctx.lineTo(p2.x+nx,p2.y+ny); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(p1.x-nx,p1.y-ny); ctx.lineTo(p2.x-nx,p2.y-ny); ctx.stroke();
+          } else {
+            ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y); ctx.stroke();
+          }
+        } else {
+          const p = it.p, col = COL[p.el] || '#35D9E8';
+          const baseR = (RAD[p.el] || 0.4) * scale * p.p * (style==='surface' ? 1.85 : 0.72);
+          if(style==='surface'){
+            ctx.fillStyle = col + '26';
+            ctx.beginPath(); ctx.arc(p.x, p.y, baseR, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = col + '55'; ctx.lineWidth = 1; ctx.stroke();
+          } else {
+            const g = ctx.createRadialGradient(p.x-baseR*0.32, p.y-baseR*0.32, baseR*0.1, p.x, p.y, baseR);
+            g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.28, col); g.addColorStop(1, '#081222');
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.5, baseR), 0, Math.PI*2); ctx.fill();
+          }
+        }
+      });
+      raf = requestAnimationFrame(frame);
+    }
+    frame();
+    return {
+      setStyle: s => { style = s; },
+      toggleSpin: () => { spin = !spin; },
+      reset: () => { rx = 0.35; ry = 0.4; zoom = 1.0; },
+      destroy: () => cancelAnimationFrame(raf)
+    };
+  };
 })();
 </script>
 <script>
 let heroViewer = null, heroLoaded = false;
 
 function initHero3D(mol){
-  if(heroLoaded || !mol || !mol.sdf_file) return;
-  const el = document.getElementById('hero3d');
-  document.getElementById('heroMolLabel').textContent = (mol.pdb || mol.target_id || 'PDB') + ' · ' + (mol.scaffold || 'Ligand 3D');
-  document.getElementById('heroMolScore').textContent = mol.vina_kcal != null ? Number(mol.vina_kcal).toFixed(2) + ' kcal/mol' : 'Vina 3D';
-  if(typeof $3Dmol === 'undefined'){ setTimeout(()=>initHero3D(mol), 250); return; }
+  if(heroLoaded || !mol) return;
+  const sdfUrl = mol.sdf_url || (mol.sdf_file ? '/api/certified/' + encodeURIComponent(mol.sdf_file) : '');
+  if(!sdfUrl) return;
   heroLoaded = true;
-  fetch('/api/certified/' + encodeURIComponent(mol.sdf_file)).then(r=>r.text()).then(sdf=>{
-    const fb = document.getElementById('hero3dFallback');
-    if(fb) fb.style.display = 'none';
-    heroViewer = $3Dmol.createViewer(el, {backgroundColor: '#0A1220'});
-    heroViewer.addModel(sdf, 'sdf');
-    heroViewer.setStyle({}, {stick: {radius: 0.16, colorscheme: 'cyanCarbon'}, sphere: {scale: 0.28, colorscheme: 'cyanCarbon'}});
-    heroViewer.addSurface($3Dmol.SurfaceType.VDW, {opacity: 0.18, color: '#35D9E8'});
-    heroViewer.zoomTo();
-    heroViewer.zoom(1.12);
-    heroViewer.render();
-    heroViewer.spin('y', 0.45);
+  const el = document.getElementById('hero3d');
+  document.getElementById('heroMolLabel').textContent = (mol.pdb_id || mol.pdb || mol.target_id || 'PDB') + ' · ' + (mol.scaffold || 'Ligand 3D');
+  document.getElementById('heroMolScore').textContent = mol.vina_kcal != null ? Number(mol.vina_kcal).toFixed(2) + ' kcal/mol' : 'Vina 3D';
+  fetch(sdfUrl).then(r=>r.text()).then(sdf=>{
+    heroViewer = window.chMol3D(el, sdf, {spin: true, style: 'stick'});
   }).catch(()=>{});
 }
 
@@ -1710,12 +1917,12 @@ async function loadHome(){
       </tr>`;
     }).join('') || '<tr><td colspan="5" class="muted">No data</td></tr>';
 
-    const topMol = mols.find(m=>m.lab_certified && m.sdf_file) || mols.find(m=>m.sdf_file);
+    const topMol = mols.find(m=>m.lab_certified && (m.sdf_url||m.sdf_file)) || mols.find(m=>m.sdf_url||m.sdf_file);
     if(topMol) initHero3D(topMol);
 
     document.getElementById('homeMols').innerHTML = mols.slice(0,8).map(m=>`
       <tr class="clickable" onclick="location.href='/science'">
-        <td class="mono"><strong>${m.pdb||m.target_id||'—'}</strong></td>
+        <td class="mono"><strong>${m.pdb_id||m.pdb||m.target_id||'—'}</strong></td>
         <td class="mono c-cyan">${m.vina_kcal!=null?Number(m.vina_kcal).toFixed(2)+' kcal/mol':'—'}</td>
         <td>${m.scaffold||m.family||'Ligand'}</td>
         <td>${m.lab_certified?'<span class="ch-badge ch-badge-green">Certifiée</span>':'<span class="ch-badge">Analysée</span>'}</td>
@@ -1969,6 +2176,114 @@ const POOL_HTML: &str = r###"<!doctype html>
     const el = document.getElementById('chNavHeight');
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
+
+  // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
+  window.chMol3D = function(container, sdfText, opts){
+    opts = opts || {};
+    const lines = String(sdfText||'').split(String.fromCharCode(10));
+    if(lines.length < 5) return null;
+    const counts = lines[3] || '';
+    const nAtoms = parseInt(counts.slice(0,3).trim(), 10) || 0;
+    const nBonds = parseInt(counts.slice(3,6).trim(), 10) || 0;
+    if(!nAtoms) return null;
+    const atoms = [], bonds = [];
+    let cx=0, cy=0, cz=0;
+    for(let i=0;i<nAtoms;i++){
+      const L = lines[4+i] || '';
+      const x = parseFloat(L.slice(0,10)), y = parseFloat(L.slice(10,20)), z = parseFloat(L.slice(20,30));
+      const el = (L.slice(31,34).trim() || 'C').toUpperCase();
+      if(!isFinite(x)) continue;
+      atoms.push({x,y,z,el}); cx+=x; cy+=y; cz+=z;
+    }
+    if(!atoms.length) return null;
+    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
+    let maxR = 1;
+    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    for(let i=0;i<nBonds;i++){
+      const L = lines[4+nAtoms+i] || '';
+      const a = (parseInt(L.slice(0,3).trim(),10)||0)-1;
+      const b = (parseInt(L.slice(3,6).trim(),10)||0)-1;
+      const ord = parseInt(L.slice(6,9).trim(),10)||1;
+      if(a>=0 && b>=0 && a<atoms.length && b<atoms.length) bonds.push({a,b,ord});
+    }
+    const COL = {C:'#35D9E8', N:'#3185FF', O:'#EF4444', S:'#F59E0B', F:'#32D583', CL:'#32D583', BR:'#A78BFA', P:'#F97316', H:'#94A3B8'};
+    const RAD = {C:0.42, N:0.40, O:0.39, S:0.48, F:0.36, CL:0.46, H:0.24};
+    container.innerHTML = '';
+    const cv = document.createElement('canvas');
+    cv.style.cssText = 'width:100%;height:100%;display:block;cursor:grab';
+    container.appendChild(cv);
+    const ctx = cv.getContext('2d');
+    let rx = 0.35, ry = 0.4, zoom = 1.0, spin = opts.spin !== false, style = opts.style || 'stick';
+    let drag = false, lx = 0, ly = 0, raf = 0;
+
+    cv.onpointerdown = e => { drag = true; lx = e.clientX; ly = e.clientY; cv.style.cursor='grabbing'; cv.setPointerCapture(e.pointerId); };
+    cv.onpointerup = () => { drag = false; cv.style.cursor='grab'; };
+    cv.onpointermove = e => { if(!drag) return; ry += (e.clientX-lx)*0.01; rx += (e.clientY-ly)*0.01; lx=e.clientX; ly=e.clientY; };
+    cv.onwheel = e => { e.preventDefault(); zoom = Math.max(0.55, Math.min(2.2, zoom * (e.deltaY>0 ? 0.92 : 1.08))); };
+
+    function frame(){
+      const dpr = window.devicePixelRatio || 1;
+      const w = container.clientWidth || 420, h = container.clientHeight || 340;
+      if(cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)){ cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      const bg = ctx.createRadialGradient(w*0.5,h*0.45,10,w*0.5,h*0.5,Math.max(w,h)*0.65);
+      bg.addColorStop(0,'#122238'); bg.addColorStop(1,'#080D18');
+      ctx.fillStyle = bg; ctx.fillRect(0,0,w,h);
+
+      if(spin && !drag) ry += 0.008;
+      const sx = Math.sin(rx), cxr = Math.cos(rx), sy = Math.sin(ry), cyr = Math.cos(ry);
+      const scale = (Math.min(w,h) * 0.37 / maxR) * zoom;
+      const proj = atoms.map(a=>{
+        const x1 = a.x*cyr + a.z*sy, z1 = -a.x*sy + a.z*cyr;
+        const y2 = a.y*cxr - z1*sx, z2 = a.y*sx + z1*cxr;
+        const p = 1 / (1 - z2/(maxR*4.5));
+        return {x: w/2 + x1*scale*p, y: h/2 - y2*scale*p, z: z2, p, el: a.el};
+      });
+
+      const items = [];
+      bonds.forEach(b=> items.push({t:'b', z:(proj[b.a].z+proj[b.b].z)/2, b}));
+      proj.forEach((p,i)=> items.push({t:'a', z:p.z, p, i}));
+      items.sort((u,v)=> u.z - v.z);
+
+      items.forEach(it=>{
+        if(it.t==='b'){
+          const p1 = proj[it.b.a], p2 = proj[it.b.b];
+          const dx = p2.x-p1.x, dy = p2.y-p1.y, len = Math.hypot(dx,dy)||1;
+          const nx = -dy/len*2.3, ny = dx/len*2.3;
+          ctx.strokeStyle = style==='surface' ? 'rgba(139,155,178,0.45)' : 'rgba(148,163,184,0.72)';
+          ctx.lineWidth = Math.max(1.5, 2.8 * ((p1.p+p2.p)/2));
+          ctx.lineCap = 'round';
+          if(it.b.ord === 2){
+            ctx.beginPath(); ctx.moveTo(p1.x+nx,p1.y+ny); ctx.lineTo(p2.x+nx,p2.y+ny); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(p1.x-nx,p1.y-ny); ctx.lineTo(p2.x-nx,p2.y-ny); ctx.stroke();
+          } else {
+            ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y); ctx.stroke();
+          }
+        } else {
+          const p = it.p, col = COL[p.el] || '#35D9E8';
+          const baseR = (RAD[p.el] || 0.4) * scale * p.p * (style==='surface' ? 1.85 : 0.72);
+          if(style==='surface'){
+            ctx.fillStyle = col + '26';
+            ctx.beginPath(); ctx.arc(p.x, p.y, baseR, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = col + '55'; ctx.lineWidth = 1; ctx.stroke();
+          } else {
+            const g = ctx.createRadialGradient(p.x-baseR*0.32, p.y-baseR*0.32, baseR*0.1, p.x, p.y, baseR);
+            g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.28, col); g.addColorStop(1, '#081222');
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.5, baseR), 0, Math.PI*2); ctx.fill();
+          }
+        }
+      });
+      raf = requestAnimationFrame(frame);
+    }
+    frame();
+    return {
+      setStyle: s => { style = s; },
+      toggleSpin: () => { spin = !spin; },
+      reset: () => { rx = 0.35; ry = 0.4; zoom = 1.0; },
+      destroy: () => cancelAnimationFrame(raf)
+    };
+  };
 })();
 </script>
 <script>
@@ -2320,6 +2635,114 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
     const el = document.getElementById('chNavHeight');
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
+
+  // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
+  window.chMol3D = function(container, sdfText, opts){
+    opts = opts || {};
+    const lines = String(sdfText||'').split(String.fromCharCode(10));
+    if(lines.length < 5) return null;
+    const counts = lines[3] || '';
+    const nAtoms = parseInt(counts.slice(0,3).trim(), 10) || 0;
+    const nBonds = parseInt(counts.slice(3,6).trim(), 10) || 0;
+    if(!nAtoms) return null;
+    const atoms = [], bonds = [];
+    let cx=0, cy=0, cz=0;
+    for(let i=0;i<nAtoms;i++){
+      const L = lines[4+i] || '';
+      const x = parseFloat(L.slice(0,10)), y = parseFloat(L.slice(10,20)), z = parseFloat(L.slice(20,30));
+      const el = (L.slice(31,34).trim() || 'C').toUpperCase();
+      if(!isFinite(x)) continue;
+      atoms.push({x,y,z,el}); cx+=x; cy+=y; cz+=z;
+    }
+    if(!atoms.length) return null;
+    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
+    let maxR = 1;
+    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    for(let i=0;i<nBonds;i++){
+      const L = lines[4+nAtoms+i] || '';
+      const a = (parseInt(L.slice(0,3).trim(),10)||0)-1;
+      const b = (parseInt(L.slice(3,6).trim(),10)||0)-1;
+      const ord = parseInt(L.slice(6,9).trim(),10)||1;
+      if(a>=0 && b>=0 && a<atoms.length && b<atoms.length) bonds.push({a,b,ord});
+    }
+    const COL = {C:'#35D9E8', N:'#3185FF', O:'#EF4444', S:'#F59E0B', F:'#32D583', CL:'#32D583', BR:'#A78BFA', P:'#F97316', H:'#94A3B8'};
+    const RAD = {C:0.42, N:0.40, O:0.39, S:0.48, F:0.36, CL:0.46, H:0.24};
+    container.innerHTML = '';
+    const cv = document.createElement('canvas');
+    cv.style.cssText = 'width:100%;height:100%;display:block;cursor:grab';
+    container.appendChild(cv);
+    const ctx = cv.getContext('2d');
+    let rx = 0.35, ry = 0.4, zoom = 1.0, spin = opts.spin !== false, style = opts.style || 'stick';
+    let drag = false, lx = 0, ly = 0, raf = 0;
+
+    cv.onpointerdown = e => { drag = true; lx = e.clientX; ly = e.clientY; cv.style.cursor='grabbing'; cv.setPointerCapture(e.pointerId); };
+    cv.onpointerup = () => { drag = false; cv.style.cursor='grab'; };
+    cv.onpointermove = e => { if(!drag) return; ry += (e.clientX-lx)*0.01; rx += (e.clientY-ly)*0.01; lx=e.clientX; ly=e.clientY; };
+    cv.onwheel = e => { e.preventDefault(); zoom = Math.max(0.55, Math.min(2.2, zoom * (e.deltaY>0 ? 0.92 : 1.08))); };
+
+    function frame(){
+      const dpr = window.devicePixelRatio || 1;
+      const w = container.clientWidth || 420, h = container.clientHeight || 340;
+      if(cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)){ cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      const bg = ctx.createRadialGradient(w*0.5,h*0.45,10,w*0.5,h*0.5,Math.max(w,h)*0.65);
+      bg.addColorStop(0,'#122238'); bg.addColorStop(1,'#080D18');
+      ctx.fillStyle = bg; ctx.fillRect(0,0,w,h);
+
+      if(spin && !drag) ry += 0.008;
+      const sx = Math.sin(rx), cxr = Math.cos(rx), sy = Math.sin(ry), cyr = Math.cos(ry);
+      const scale = (Math.min(w,h) * 0.37 / maxR) * zoom;
+      const proj = atoms.map(a=>{
+        const x1 = a.x*cyr + a.z*sy, z1 = -a.x*sy + a.z*cyr;
+        const y2 = a.y*cxr - z1*sx, z2 = a.y*sx + z1*cxr;
+        const p = 1 / (1 - z2/(maxR*4.5));
+        return {x: w/2 + x1*scale*p, y: h/2 - y2*scale*p, z: z2, p, el: a.el};
+      });
+
+      const items = [];
+      bonds.forEach(b=> items.push({t:'b', z:(proj[b.a].z+proj[b.b].z)/2, b}));
+      proj.forEach((p,i)=> items.push({t:'a', z:p.z, p, i}));
+      items.sort((u,v)=> u.z - v.z);
+
+      items.forEach(it=>{
+        if(it.t==='b'){
+          const p1 = proj[it.b.a], p2 = proj[it.b.b];
+          const dx = p2.x-p1.x, dy = p2.y-p1.y, len = Math.hypot(dx,dy)||1;
+          const nx = -dy/len*2.3, ny = dx/len*2.3;
+          ctx.strokeStyle = style==='surface' ? 'rgba(139,155,178,0.45)' : 'rgba(148,163,184,0.72)';
+          ctx.lineWidth = Math.max(1.5, 2.8 * ((p1.p+p2.p)/2));
+          ctx.lineCap = 'round';
+          if(it.b.ord === 2){
+            ctx.beginPath(); ctx.moveTo(p1.x+nx,p1.y+ny); ctx.lineTo(p2.x+nx,p2.y+ny); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(p1.x-nx,p1.y-ny); ctx.lineTo(p2.x-nx,p2.y-ny); ctx.stroke();
+          } else {
+            ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y); ctx.stroke();
+          }
+        } else {
+          const p = it.p, col = COL[p.el] || '#35D9E8';
+          const baseR = (RAD[p.el] || 0.4) * scale * p.p * (style==='surface' ? 1.85 : 0.72);
+          if(style==='surface'){
+            ctx.fillStyle = col + '26';
+            ctx.beginPath(); ctx.arc(p.x, p.y, baseR, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = col + '55'; ctx.lineWidth = 1; ctx.stroke();
+          } else {
+            const g = ctx.createRadialGradient(p.x-baseR*0.32, p.y-baseR*0.32, baseR*0.1, p.x, p.y, baseR);
+            g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.28, col); g.addColorStop(1, '#081222');
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.5, baseR), 0, Math.PI*2); ctx.fill();
+          }
+        }
+      });
+      raf = requestAnimationFrame(frame);
+    }
+    frame();
+    return {
+      setStyle: s => { style = s; },
+      toggleSpin: () => { spin = !spin; },
+      reset: () => { rx = 0.35; ry = 0.4; zoom = 1.0; },
+      destroy: () => cancelAnimationFrame(raf)
+    };
+  };
 })();
 </script>
 <script>
@@ -2573,6 +2996,114 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
     const el = document.getElementById('chNavHeight');
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
+
+  // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
+  window.chMol3D = function(container, sdfText, opts){
+    opts = opts || {};
+    const lines = String(sdfText||'').split(String.fromCharCode(10));
+    if(lines.length < 5) return null;
+    const counts = lines[3] || '';
+    const nAtoms = parseInt(counts.slice(0,3).trim(), 10) || 0;
+    const nBonds = parseInt(counts.slice(3,6).trim(), 10) || 0;
+    if(!nAtoms) return null;
+    const atoms = [], bonds = [];
+    let cx=0, cy=0, cz=0;
+    for(let i=0;i<nAtoms;i++){
+      const L = lines[4+i] || '';
+      const x = parseFloat(L.slice(0,10)), y = parseFloat(L.slice(10,20)), z = parseFloat(L.slice(20,30));
+      const el = (L.slice(31,34).trim() || 'C').toUpperCase();
+      if(!isFinite(x)) continue;
+      atoms.push({x,y,z,el}); cx+=x; cy+=y; cz+=z;
+    }
+    if(!atoms.length) return null;
+    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
+    let maxR = 1;
+    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    for(let i=0;i<nBonds;i++){
+      const L = lines[4+nAtoms+i] || '';
+      const a = (parseInt(L.slice(0,3).trim(),10)||0)-1;
+      const b = (parseInt(L.slice(3,6).trim(),10)||0)-1;
+      const ord = parseInt(L.slice(6,9).trim(),10)||1;
+      if(a>=0 && b>=0 && a<atoms.length && b<atoms.length) bonds.push({a,b,ord});
+    }
+    const COL = {C:'#35D9E8', N:'#3185FF', O:'#EF4444', S:'#F59E0B', F:'#32D583', CL:'#32D583', BR:'#A78BFA', P:'#F97316', H:'#94A3B8'};
+    const RAD = {C:0.42, N:0.40, O:0.39, S:0.48, F:0.36, CL:0.46, H:0.24};
+    container.innerHTML = '';
+    const cv = document.createElement('canvas');
+    cv.style.cssText = 'width:100%;height:100%;display:block;cursor:grab';
+    container.appendChild(cv);
+    const ctx = cv.getContext('2d');
+    let rx = 0.35, ry = 0.4, zoom = 1.0, spin = opts.spin !== false, style = opts.style || 'stick';
+    let drag = false, lx = 0, ly = 0, raf = 0;
+
+    cv.onpointerdown = e => { drag = true; lx = e.clientX; ly = e.clientY; cv.style.cursor='grabbing'; cv.setPointerCapture(e.pointerId); };
+    cv.onpointerup = () => { drag = false; cv.style.cursor='grab'; };
+    cv.onpointermove = e => { if(!drag) return; ry += (e.clientX-lx)*0.01; rx += (e.clientY-ly)*0.01; lx=e.clientX; ly=e.clientY; };
+    cv.onwheel = e => { e.preventDefault(); zoom = Math.max(0.55, Math.min(2.2, zoom * (e.deltaY>0 ? 0.92 : 1.08))); };
+
+    function frame(){
+      const dpr = window.devicePixelRatio || 1;
+      const w = container.clientWidth || 420, h = container.clientHeight || 340;
+      if(cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)){ cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      const bg = ctx.createRadialGradient(w*0.5,h*0.45,10,w*0.5,h*0.5,Math.max(w,h)*0.65);
+      bg.addColorStop(0,'#122238'); bg.addColorStop(1,'#080D18');
+      ctx.fillStyle = bg; ctx.fillRect(0,0,w,h);
+
+      if(spin && !drag) ry += 0.008;
+      const sx = Math.sin(rx), cxr = Math.cos(rx), sy = Math.sin(ry), cyr = Math.cos(ry);
+      const scale = (Math.min(w,h) * 0.37 / maxR) * zoom;
+      const proj = atoms.map(a=>{
+        const x1 = a.x*cyr + a.z*sy, z1 = -a.x*sy + a.z*cyr;
+        const y2 = a.y*cxr - z1*sx, z2 = a.y*sx + z1*cxr;
+        const p = 1 / (1 - z2/(maxR*4.5));
+        return {x: w/2 + x1*scale*p, y: h/2 - y2*scale*p, z: z2, p, el: a.el};
+      });
+
+      const items = [];
+      bonds.forEach(b=> items.push({t:'b', z:(proj[b.a].z+proj[b.b].z)/2, b}));
+      proj.forEach((p,i)=> items.push({t:'a', z:p.z, p, i}));
+      items.sort((u,v)=> u.z - v.z);
+
+      items.forEach(it=>{
+        if(it.t==='b'){
+          const p1 = proj[it.b.a], p2 = proj[it.b.b];
+          const dx = p2.x-p1.x, dy = p2.y-p1.y, len = Math.hypot(dx,dy)||1;
+          const nx = -dy/len*2.3, ny = dx/len*2.3;
+          ctx.strokeStyle = style==='surface' ? 'rgba(139,155,178,0.45)' : 'rgba(148,163,184,0.72)';
+          ctx.lineWidth = Math.max(1.5, 2.8 * ((p1.p+p2.p)/2));
+          ctx.lineCap = 'round';
+          if(it.b.ord === 2){
+            ctx.beginPath(); ctx.moveTo(p1.x+nx,p1.y+ny); ctx.lineTo(p2.x+nx,p2.y+ny); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(p1.x-nx,p1.y-ny); ctx.lineTo(p2.x-nx,p2.y-ny); ctx.stroke();
+          } else {
+            ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y); ctx.stroke();
+          }
+        } else {
+          const p = it.p, col = COL[p.el] || '#35D9E8';
+          const baseR = (RAD[p.el] || 0.4) * scale * p.p * (style==='surface' ? 1.85 : 0.72);
+          if(style==='surface'){
+            ctx.fillStyle = col + '26';
+            ctx.beginPath(); ctx.arc(p.x, p.y, baseR, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = col + '55'; ctx.lineWidth = 1; ctx.stroke();
+          } else {
+            const g = ctx.createRadialGradient(p.x-baseR*0.32, p.y-baseR*0.32, baseR*0.1, p.x, p.y, baseR);
+            g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.28, col); g.addColorStop(1, '#081222');
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.5, baseR), 0, Math.PI*2); ctx.fill();
+          }
+        }
+      });
+      raf = requestAnimationFrame(frame);
+    }
+    frame();
+    return {
+      setStyle: s => { style = s; },
+      toggleSpin: () => { spin = !spin; },
+      reset: () => { rx = 0.35; ry = 0.4; zoom = 1.0; },
+      destroy: () => cancelAnimationFrame(raf)
+    };
+  };
 })();
 </script>
 <script>
@@ -2701,7 +3232,6 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>Scientific Research Explorer (3D AutoDock Vina 1.2.7 &amp; RDKit) — CuraHash</title>
 <link rel="stylesheet" href="/theme.css">
-<script src="https://3Dmol.org/build/3Dmol-min.js" defer></script>
 </head>
 <body>
 <header class="ch-header">
@@ -2761,7 +3291,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
         </div>
       </div>
       <div class="ch-mol-bar">
-        <span class="mono" id="v3dTitle">Visualiseur 3D WebGL (3Dmol.js)</span>
+        <span class="mono" id="v3dTitle">Visualiseur 3D Interactif (glisser = pivoter · molette = zoom)</span>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button class="ch-btn ch-btn-sm" onclick="set3dStyle('stick')">Stick+Sphere</button>
           <button class="ch-btn ch-btn-sm" onclick="set3dStyle('surface')">Surface 3D</button>
@@ -2894,6 +3424,114 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     const el = document.getElementById('chNavHeight');
     if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
+
+  // Zero-dependency, 100% CSP-safe interactive 3D MOL/SDF Molecular Renderer (real 3D X/Y/Z atoms + bonds)
+  window.chMol3D = function(container, sdfText, opts){
+    opts = opts || {};
+    const lines = String(sdfText||'').split(String.fromCharCode(10));
+    if(lines.length < 5) return null;
+    const counts = lines[3] || '';
+    const nAtoms = parseInt(counts.slice(0,3).trim(), 10) || 0;
+    const nBonds = parseInt(counts.slice(3,6).trim(), 10) || 0;
+    if(!nAtoms) return null;
+    const atoms = [], bonds = [];
+    let cx=0, cy=0, cz=0;
+    for(let i=0;i<nAtoms;i++){
+      const L = lines[4+i] || '';
+      const x = parseFloat(L.slice(0,10)), y = parseFloat(L.slice(10,20)), z = parseFloat(L.slice(20,30));
+      const el = (L.slice(31,34).trim() || 'C').toUpperCase();
+      if(!isFinite(x)) continue;
+      atoms.push({x,y,z,el}); cx+=x; cy+=y; cz+=z;
+    }
+    if(!atoms.length) return null;
+    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
+    let maxR = 1;
+    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    for(let i=0;i<nBonds;i++){
+      const L = lines[4+nAtoms+i] || '';
+      const a = (parseInt(L.slice(0,3).trim(),10)||0)-1;
+      const b = (parseInt(L.slice(3,6).trim(),10)||0)-1;
+      const ord = parseInt(L.slice(6,9).trim(),10)||1;
+      if(a>=0 && b>=0 && a<atoms.length && b<atoms.length) bonds.push({a,b,ord});
+    }
+    const COL = {C:'#35D9E8', N:'#3185FF', O:'#EF4444', S:'#F59E0B', F:'#32D583', CL:'#32D583', BR:'#A78BFA', P:'#F97316', H:'#94A3B8'};
+    const RAD = {C:0.42, N:0.40, O:0.39, S:0.48, F:0.36, CL:0.46, H:0.24};
+    container.innerHTML = '';
+    const cv = document.createElement('canvas');
+    cv.style.cssText = 'width:100%;height:100%;display:block;cursor:grab';
+    container.appendChild(cv);
+    const ctx = cv.getContext('2d');
+    let rx = 0.35, ry = 0.4, zoom = 1.0, spin = opts.spin !== false, style = opts.style || 'stick';
+    let drag = false, lx = 0, ly = 0, raf = 0;
+
+    cv.onpointerdown = e => { drag = true; lx = e.clientX; ly = e.clientY; cv.style.cursor='grabbing'; cv.setPointerCapture(e.pointerId); };
+    cv.onpointerup = () => { drag = false; cv.style.cursor='grab'; };
+    cv.onpointermove = e => { if(!drag) return; ry += (e.clientX-lx)*0.01; rx += (e.clientY-ly)*0.01; lx=e.clientX; ly=e.clientY; };
+    cv.onwheel = e => { e.preventDefault(); zoom = Math.max(0.55, Math.min(2.2, zoom * (e.deltaY>0 ? 0.92 : 1.08))); };
+
+    function frame(){
+      const dpr = window.devicePixelRatio || 1;
+      const w = container.clientWidth || 420, h = container.clientHeight || 340;
+      if(cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)){ cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      const bg = ctx.createRadialGradient(w*0.5,h*0.45,10,w*0.5,h*0.5,Math.max(w,h)*0.65);
+      bg.addColorStop(0,'#122238'); bg.addColorStop(1,'#080D18');
+      ctx.fillStyle = bg; ctx.fillRect(0,0,w,h);
+
+      if(spin && !drag) ry += 0.008;
+      const sx = Math.sin(rx), cxr = Math.cos(rx), sy = Math.sin(ry), cyr = Math.cos(ry);
+      const scale = (Math.min(w,h) * 0.37 / maxR) * zoom;
+      const proj = atoms.map(a=>{
+        const x1 = a.x*cyr + a.z*sy, z1 = -a.x*sy + a.z*cyr;
+        const y2 = a.y*cxr - z1*sx, z2 = a.y*sx + z1*cxr;
+        const p = 1 / (1 - z2/(maxR*4.5));
+        return {x: w/2 + x1*scale*p, y: h/2 - y2*scale*p, z: z2, p, el: a.el};
+      });
+
+      const items = [];
+      bonds.forEach(b=> items.push({t:'b', z:(proj[b.a].z+proj[b.b].z)/2, b}));
+      proj.forEach((p,i)=> items.push({t:'a', z:p.z, p, i}));
+      items.sort((u,v)=> u.z - v.z);
+
+      items.forEach(it=>{
+        if(it.t==='b'){
+          const p1 = proj[it.b.a], p2 = proj[it.b.b];
+          const dx = p2.x-p1.x, dy = p2.y-p1.y, len = Math.hypot(dx,dy)||1;
+          const nx = -dy/len*2.3, ny = dx/len*2.3;
+          ctx.strokeStyle = style==='surface' ? 'rgba(139,155,178,0.45)' : 'rgba(148,163,184,0.72)';
+          ctx.lineWidth = Math.max(1.5, 2.8 * ((p1.p+p2.p)/2));
+          ctx.lineCap = 'round';
+          if(it.b.ord === 2){
+            ctx.beginPath(); ctx.moveTo(p1.x+nx,p1.y+ny); ctx.lineTo(p2.x+nx,p2.y+ny); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(p1.x-nx,p1.y-ny); ctx.lineTo(p2.x-nx,p2.y-ny); ctx.stroke();
+          } else {
+            ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y); ctx.stroke();
+          }
+        } else {
+          const p = it.p, col = COL[p.el] || '#35D9E8';
+          const baseR = (RAD[p.el] || 0.4) * scale * p.p * (style==='surface' ? 1.85 : 0.72);
+          if(style==='surface'){
+            ctx.fillStyle = col + '26';
+            ctx.beginPath(); ctx.arc(p.x, p.y, baseR, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = col + '55'; ctx.lineWidth = 1; ctx.stroke();
+          } else {
+            const g = ctx.createRadialGradient(p.x-baseR*0.32, p.y-baseR*0.32, baseR*0.1, p.x, p.y, baseR);
+            g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.28, col); g.addColorStop(1, '#081222');
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.5, baseR), 0, Math.PI*2); ctx.fill();
+          }
+        }
+      });
+      raf = requestAnimationFrame(frame);
+    }
+    frame();
+    return {
+      setStyle: s => { style = s; },
+      toggleSpin: () => { spin = !spin; },
+      reset: () => { rx = 0.35; ry = 0.4; zoom = 1.0; },
+      destroy: () => cancelAnimationFrame(raf)
+    };
+  };
 })();
 </script>
 <script>
@@ -2906,58 +3544,37 @@ function setScFilter(f, btn){
   renderMols();
 }
 
-function apply3dStyle(){
-  if(!sciViewer) return;
-  sciViewer.removeAllSurfaces();
-  if(sciCurStyle === 'surface'){
-    sciViewer.setStyle({}, {stick: {radius: 0.14, colorscheme: 'cyanCarbon'}});
-    sciViewer.addSurface($3Dmol.SurfaceType.VDW, {opacity: 0.42, color: '#35D9E8'});
-  } else {
-    sciViewer.setStyle({}, {stick: {radius: 0.16, colorscheme: 'cyanCarbon'}, sphere: {scale: 0.28, colorscheme: 'cyanCarbon'}});
-    sciViewer.addSurface($3Dmol.SurfaceType.VDW, {opacity: 0.15, color: '#3185FF'});
-  }
-  sciViewer.render();
-}
-function set3dStyle(st){ sciCurStyle = st; apply3dStyle(); }
-function toggleSpin(){ sciSpin = !sciSpin; if(sciViewer) sciViewer.spin(sciSpin ? 'y' : false, 0.5); }
-function reset3d(){ if(sciViewer){ sciViewer.zoomTo(); sciViewer.render(); } }
+function set3dStyle(st){ sciCurStyle = st; if(sciViewer) sciViewer.setStyle(st); }
+function toggleSpin(){ sciSpin = !sciSpin; if(sciViewer) sciViewer.toggleSpin(); }
+function reset3d(){ if(sciViewer) sciViewer.reset(); }
 
 function selectMol(idx){
   const m = allMols[idx]; if(!m) return;
-  document.getElementById('v3dTitle').textContent = (m.pdb||m.target_id||'PDB') + ' · ' + (m.scaffold||m.family||'Ligand');
-  document.getElementById('v3dSub').textContent = (m.scaffold||m.family||'Candidat') + ' (' + (m.pdb||m.target_id||'') + ')';
+  const pdb = m.pdb_id || m.pdb || m.target_id || 'PDB';
+  const sdfUrl = m.sdf_url || (m.sdf_file ? '/api/certified/' + encodeURIComponent(m.sdf_file) : '');
+  document.getElementById('v3dTitle').textContent = pdb + ' · ' + (m.scaffold||m.family||'Ligand 3D');
+  document.getElementById('v3dSub').textContent = (m.scaffold||m.family||'Candidat') + ' (' + pdb + ')';
   const bdg = document.getElementById('v3dBadge');
   bdg.textContent = m.lab_certified ? 'Certifiée Vina' : 'Analysée';
   bdg.className = 'ch-badge ' + (m.lab_certified ? 'ch-badge-green' : '');
 
-  const sdfBtn = m.sdf_file ? `<a class="ch-btn ch-btn-teal ch-btn-sm" href="/api/certified/${encodeURIComponent(m.sdf_file)}">.SDF 3D</a>` : '';
+  const sdfBtn = sdfUrl ? `<a class="ch-btn ch-btn-teal ch-btn-sm" href="${sdfUrl}">.SDF 3D</a>` : '';
   document.getElementById('v3dKv').innerHTML = `
     <div class="k">Score Vina 1.2.7</div><div class="v mono c-cyan"><strong>${m.vina_kcal!=null?Number(m.vina_kcal).toFixed(3)+' kcal/mol':'N/A'}</strong></div>
     <div class="k">SMILES</div><div class="v mono small">${m.smiles||'—'}</div>
     <div class="k">InChIKey</div><div class="v mono small">${m.inchikey||'—'}</div>
     <div class="k">Propriétés</div><div class="v mono small">MW ${m.mw_da!=null?Number(m.mw_da).toFixed(1)+' Da':'—'} · LogP ${m.logp!=null?Number(m.logp).toFixed(2):'—'}</div>
     <div class="k">Filtres RDKit</div><div class="v small">PAINS=${m.pains_clean?'0 (OK)':'Alerte'} · Brenk=${m.brenk_clean?'0 (OK)':'Alerte'} · Lipinski=${m.lipinski?'OK':'Non'} · Veber=${m.veber?'OK':'Non'}</div>
-    <div class="k">Liens</div><div class="v" style="display:flex;gap:8px;flex-wrap:wrap">${sdfBtn} <a class="ch-btn ch-btn-sm" href="https://www.rcsb.org/structure/${m.pdb||''}" target="_blank" rel="noopener">RCSB PDB</a> <a class="ch-btn ch-btn-sm" href="https://pubchem.ncbi.nlm.nih.gov/#query=${encodeURIComponent(m.inchikey||m.smiles||'')}" target="_blank" rel="noopener">PubChem</a></div>`;
+    <div class="k">Liens</div><div class="v" style="display:flex;gap:8px;flex-wrap:wrap">${sdfBtn} <a class="ch-btn ch-btn-sm" href="https://www.rcsb.org/structure/${pdb}" target="_blank" rel="noopener">RCSB PDB</a> <a class="ch-btn ch-btn-sm" href="https://pubchem.ncbi.nlm.nih.gov/#query=${encodeURIComponent(m.inchikey||m.smiles||'')}" target="_blank" rel="noopener">PubChem</a></div>`;
 
-  const bib = `@misc{curahash_${(m.pdb||'pdb').toLowerCase()}_${idx}, title={CuraHash In-Silico Candidate ${m.scaffold||''} for PDB ${m.pdb||''}}, howpublished={https://curahash.be/science}, note={AutoDock Vina 1.2.7 score ${m.vina_kcal} kcal/mol, InChIKey ${m.inchikey||'N/A'}}}`;
+  const bib = `@misc{curahash_${pdb.toLowerCase()}_${idx}, title={CuraHash In-Silico Candidate ${m.scaffold||''} for PDB ${pdb}}, howpublished={https://curahash.be/science}, note={AutoDock Vina 1.2.7 score ${m.vina_kcal} kcal/mol, InChIKey ${m.inchikey||'N/A'}}}`;
   document.getElementById('v3dBib').innerHTML = bib + `<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(this.parentNode.childNodes[0].textContent,this)">Copier</button>`;
 
-  if(m.sdf_file && typeof $3Dmol !== 'undefined'){
-    fetch('/api/certified/' + encodeURIComponent(m.sdf_file)).then(r=>r.text()).then(sdf=>{
-      const msg = document.getElementById('sci3dMsg');
-      if(msg) msg.style.display = 'none';
-      const el = document.getElementById('sci3d');
-      if(!sciViewer) sciViewer = $3Dmol.createViewer(el, {backgroundColor: '#0A1220'});
-      sciViewer.clear();
-      sciViewer.addModel(sdf, 'sdf');
-      apply3dStyle();
-      sciViewer.zoomTo();
-      sciViewer.zoom(1.1);
-      sciViewer.render();
-      sciViewer.spin(sciSpin ? 'y' : false, 0.5);
+  if(sdfUrl){
+    fetch(sdfUrl).then(r=>r.text()).then(sdf=>{
+      if(sciViewer) sciViewer.destroy();
+      sciViewer = window.chMol3D(document.getElementById('sci3d'), sdf, {spin: sciSpin, style: sciCurStyle});
     }).catch(()=>{});
-  } else if(m.sdf_file) {
-    setTimeout(()=>selectMol(idx), 250);
   }
 }
 
@@ -2965,15 +3582,16 @@ function renderMols(){
   const q = (document.getElementById('scSearch').value||'').trim().toLowerCase();
   const rows = allMols.map((m,i)=>[m,i]).filter(([m])=>{
     if(scFilter==='cert' && !m.lab_certified) return false;
-    if(q && !`${m.pdb||''} ${m.target_id||''} ${m.scaffold||''} ${m.smiles||''}`.toLowerCase().includes(q)) return false;
+    if(q && !`${m.pdb_id||m.pdb||''} ${m.target_id||''} ${m.scaffold||''} ${m.smiles||''}`.toLowerCase().includes(q)) return false;
     return true;
   });
   document.getElementById('scBody').innerHTML = rows.map(([m,i])=>{
     const st = m.lab_certified ? '<span class="ch-badge ch-badge-green">Certifiée</span>' : '<span class="ch-badge">Analysée</span>';
     const filt = `<span class="ch-badge ${m.pains_clean?'ch-badge-green':'ch-badge-red'}">PAINS</span> <span class="ch-badge ${m.brenk_clean?'ch-badge-green':'ch-badge-amber'}">Brenk</span> <span class="ch-badge ${m.lipinski?'ch-badge-cyan':''}">Lipinski</span>`;
+    const sdfUrl = m.sdf_url || (m.sdf_file ? '/api/certified/' + encodeURIComponent(m.sdf_file) : '');
     return `<tr class="clickable" onclick="selectMol(${i})">
       <td>${st}</td>
-      <td class="mono"><strong>${m.pdb||m.target_id||'—'}</strong></td>
+      <td class="mono"><strong>${m.pdb_id||m.pdb||m.target_id||'—'}</strong></td>
       <td class="mono c-cyan"><strong>${m.vina_kcal!=null?Number(m.vina_kcal).toFixed(2)+' kcal/mol':'—'}</strong></td>
       <td>
         <div><strong>${m.scaffold||m.family||'Ligand'}</strong></div>
@@ -2982,7 +3600,7 @@ function renderMols(){
       <td>${filt}</td>
       <td style="white-space:nowrap">
         <button class="ch-btn ch-btn-sm" onclick="event.stopPropagation();selectMol(${i})">Voir 3D</button>
-        ${m.sdf_file?`<a class="ch-btn ch-btn-teal ch-btn-sm" href="/api/certified/${encodeURIComponent(m.sdf_file)}" onclick="event.stopPropagation()">.SDF</a>`:''}
+        ${sdfUrl?`<a class="ch-btn ch-btn-teal ch-btn-sm" href="${sdfUrl}" onclick="event.stopPropagation()">.SDF</a>`:''}
       </td>
     </tr>`;
   }).join('') || '<tr><td colspan="6" class="muted">No data</td></tr>';
@@ -3003,7 +3621,7 @@ async function loadScience(){
   document.getElementById('scBest').textContent = best < 0 ? best.toFixed(2)+' kcal/mol' : 'N/A';
   renderMols();
 
-  const firstIdx = allMols.findIndex(m=>m.lab_certified && m.sdf_file);
+  const firstIdx = allMols.findIndex(m=>m.lab_certified && (m.sdf_url||m.sdf_file));
   if(firstIdx >= 0) selectMol(firstIdx);
   else if(allMols.length > 0) selectMol(0);
 
