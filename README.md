@@ -1,26 +1,82 @@
-# CuraHash (`CURA`) — Open-Source Proof-of-Useful-Work Blockchain for Molecular Drug Discovery
+<p align="center">
+  <img src="assets/curahash_logo.svg" width="128" alt="CuraHash Logo" />
+</p>
 
-CuraHash (`CURA`) is a fair-launch, 100% open-source Layer-1 blockchain where miners perform **deterministic molecular ligand-receptor affinity screening (`MolHash-V1`)** on open-source antibiotic-resistance and rare-disease protein targets.
+<h1 align="center">CuraHash (CURA)</h1>
 
-## Highlights
-- **Useful Scientific Proof-of-Work (`MolHash-V1`)**: Pure fixed-point (`i32`/`i64`) Vina-inspired molecular docking + BLAKE3. Zero floating-point drift across CPU/GPU; `< 1 ms` CPU block verification (no multi-hour GPU replay!).
-- **Every Node Is Equal (Zero Single Point of Failure)**: Full P2P gossip with automatic peer discovery (`GetPeers`/`Peers`), persistent `peers.json`, and cumulative-work reorg.
-- **Node = Built-in Solo & PPLNS Pool + Pool Operator API**: Run `--pool-mode solo` or `--pool-mode pplns` directly inside `cura-node` with REST endpoints (`/api/pool/stats`, `/api/pool/workers`, `/api/pool/miner/:addr`) and built-in Web Explorer + CSV molecular discovery export (`/api/discoveries.csv`).
-- **Secure Wallet (`cura-wallet`)**: Ed25519 keys, BIP39 24-word recovery phrase, `Argon2id + AES-256-GCM` encrypted keystore (`0600`), offline transaction signing.
-- **Fair Launch Tokenomics**: `0%` pre-mine, `0%` ICO, `21,000,000 CURA` initial phase, `20 CURA/block` (60s target, LWMA difficulty), halving every 2 years (`1,051,200` blocks), `0.5 CURA/block` perpetual tail emission.
-- **Real On-Chain Utility**: `SubmitCampaign` burns `50%` of the CURA deposit and funds a `50%` miner bonus pool for new disease targets; `VoteCampaign` lets CURA holders prioritize scientific targets on-chain.
+<p align="center">
+  <strong>Open-Source Proof-of-Useful-Work (PoUW) Blockchain for Deterministic Molecular & Antibiotic Screening</strong><br/>
+  Every equal full node is a Solo or PPLNS pool &bull; GPU OpenCL mining &bull; FAIR Open Science exports
+</p>
 
-## Quickstart
+---
+
+## Overview
+
+**CuraHash (`CURA`)** replaces arbitrary hashing with **`MolHash-V1`**, a deterministic integer/fixed-point 3D molecular screening kernel that runs identically bit-for-bit on CPUs and GPUs (NVIDIA / AMD / Intel via OpenCL).
+
+- **Equal Full Nodes = Built-in Pool:** Every `cura-node` validates blocks, serves a pure Crypto Explorer (`/explorer`), a Science & Lab Portal (`/science`), a non-custodial browser Web Wallet (`/wallet`), and a built-in **Solo or PPLNS** mining pool (`/pool`) with VarDiff.
+- **Real Protein Targets (RCSB PDB, `CC0-1.0`):** `1VQQ` (MRSA PBP2a), `4TZK` (MDR-TB InhA), `3QGT` (Malaria PfDHFR), `3UE3` (*A. baumannii* PBP3), `3UHM` (*P. aeruginosa* LpxC).
+- **Lab-Grade Chemical Space:** `1,048,576` RDKit-validated medicinal SMILES (`100%` PAINS-clean, `99.98%` Brenk-clean), secondary certification via **AutoDock Vina `1.2.7`**, 3D `.SDF` poses, FAIR `bundle.json`, and **PubChem / ZINC20** links.
+- **Honest Scientific Scope:** `MolHash-V1` and AutoDock Vina are computational screening tools. Computational affinity is **not** proof of biological activity or medical efficacy; wet-lab *in vitro* validation is required.
+
+## Benchmark Summary (AutoDock Vina 1.2.7 + EMBL-EBI ChEMBL)
+
+| Benchmark (`4TZK` MDR-TB InhA / `CHEMBL1849`) | Mean Vina (`kcal/mol`) | Metric |
+|---|---|---|
+| True ChEMBL Active Inhibitors (`IC50 <= 500 nM`, `n=8`) | **`-9.67`** | **ROC-AUC = `1.000`** |
+| Drug-like Negative Controls (`n=8`) | **`-6.04`** | **EF25% = `2.00x`** |
+| CuraHash GPU Top Candidate (`Diaminopyrimidine`) | **`-8.66`** | PAINS/Brenk/Veber clean |
+
+## Tokenomics & Consensus
+
+- **Ticker:** `CURA` (`1 CURA = 100,000,000 mol`), Bech32m addresses (`cura1...`)
+- **Initial Block Reward:** `10 CURA` (~60 s target), halving every `1,051,200` blocks (`~21M` halving phase) + `0.5 CURA` tail emission
+- **Chain Isolation:** `chain_id = 1` (Mainnet), `chain_id = 2` (Testnet), Ed25519 strict signatures (`CURAHASH_TX_V2`)
+- **Paid Lab Campaigns:** Laboratories can submit custom PDB targets (`SubmitCampaign`, min `100 CURA` — `50%` burned, `50%` miner bonus) with optional confidentiality embargo keys.
+
+## Quick Start (Build from Source)
+
 ```bash
-cargo build --release --workspace
 cargo test --workspace
-
-# 1. Create a secure encrypted wallet
-./target/release/cura-wallet --keystore my.keystore new --password "strong-password"
-
-# 2. Run an equal-peer full node + built-in PPLNS pool + web explorer
-./target/release/cura-node --testnet --datadir ./data --port 8350 --rpc-port 8352 --pool-mode pplns
-
-# 3. Mine useful molecular candidates
-./target/release/cura-miner --node http://127.0.0.1:8352 --address cura1... --worker rig1
+cargo build --release --workspace
 ```
+
+### Run a Full Node + Built-in Pool (PPLNS or Solo)
+
+```bash
+# PPLNS Pool Node (Testnet)
+./target/release/cura-node --testnet --datadir ./data_node \
+  --listen 0.0.0.0 --port 8350 --rpc-listen 0.0.0.0 --rpc-port 8352 \
+  --pool-mode pplns --pool-fee-address cura1...
+
+# Solo Node (Testnet)
+./target/release/cura-node --testnet --datadir ./data_solo \
+  --listen 0.0.0.0 --port 8360 --rpc-listen 0.0.0.0 --rpc-port 8362 \
+  --pool-mode solo --connect <PEER_IP>:8350
+```
+
+### Mine on GPU (OpenCL, Independent Per-GPU Threads)
+
+```bash
+./target/release/cura-miner --node http://127.0.0.1:8352 \
+  --address cura1... --worker rig01 --devices all
+```
+
+## Exchange & Developer APIs
+
+- `GET /api/info` — Network height, difficulty, chain status
+- `GET /api/block/:id` — Block by height or block hash
+- `GET /api/tx/:hash` — Transaction status (`confirmed` / `mempool`) and confirmations
+- `GET /api/txs/recent` — Recent transactions for exchange indexing
+- `GET /api/address/:address/txs` — Balance, nonce, transfers & coinbase payouts
+- `GET /api/address/validate/:address` — Bech32m `cura1...` address validator
+- `GET /api/certified.sdf` / `GET /api/certified/bundle.json` — FAIR 3D `.SDF` & JSON exports
+
+## Status
+
+Currently running on **Private Testnet** for stability and security validation. Public Testnet and Mainnet will not launch until validation and external audit pass.
+
+## License
+
+MIT License — see [LICENSE](LICENSE).
