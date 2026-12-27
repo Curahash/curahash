@@ -1184,7 +1184,7 @@ async function loadMiner(){
       fetch('/api/pool/workers').then(r=>r.json()).catch(()=>({workers:[]})),
     ]);
     const now = Math.floor(Date.now()/1000);
-    const ws = d.workers || [];
+    const ws = (d.workers || []).filter(w => (now - Number(w.last_seen||0)) <= 1800);
     const onlineWs = ws.filter(w => (now - Number(w.last_seen||0)) < 300);
     const hashWs = onlineWs.length ? onlineWs : ws;
     const totalHash = hashWs.reduce((s,w)=> s + Number(w.reported_hashrate_lps || w.est_hashrate_lps || 0), 0);
@@ -2752,13 +2752,14 @@ async function loadPool(){
       fetch('/api/blocks').then(r=>r.json()),
       fetch('/api/treasury').then(r=>r.json()).catch(()=>({})),
     ]);
-    allWorkers = pw.workers || [];
+    const nowSec = Math.floor(Date.now()/1000);
+    allWorkers = (pw.workers || []).filter(w => (nowSec - Number(w.last_seen||0)) <= 1800);
     const sumWorkersH = allWorkers.reduce((s,w)=> s + Number(w.reported_hashrate_lps || w.est_hashrate_lps || 0), 0);
     const uniqMiners = new Set(allWorkers.map(w=>w.address).filter(Boolean)).size;
     const poolH = Number((net.nodes && net.nodes[0] && net.nodes[0].pool_hashrate_lps) || sumWorkersH || ps.est_pool_hashrate_lps || 0);
     const netH = Number(net.total_hashrate_lps || info.network_hashrate_lps || poolH);
-    const nMiners = Number(net.total_miners ?? uniqMiners);
-    const nWorkers = Number(ps.active_workers ?? allWorkers.length);
+    const nMiners = uniqMiners;
+    const nWorkers = allWorkers.length;
     document.getElementById('pNetHash').textContent = chFmtHash(netH);
     document.getElementById('pNetNodes').textContent = (net.total_nodes || 1) + ' nœuds P2P';
     document.getElementById('pPoolHash').textContent = chFmtHash(poolH);
