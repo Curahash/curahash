@@ -60,6 +60,9 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/explorer", get(explorer_page))
         .route("/science", get(science_page))
         .route("/wallet", get(wallet_page))
+        .route("/logo.svg", get(serve_logo_svg))
+        .route("/downloads/curahash-linux-x86_64.tar.gz", get(serve_miner_linux))
+        .route("/downloads/SHA256SUMS.txt", get(serve_sha256sums))
         // Exchange-Ready REST APIs (deposits, withdrawals, tx confirmations, address validation)
         .route("/api/tx/:hash", get(api_tx_by_hash))
         .route("/api/txs/recent", get(api_txs_recent))
@@ -706,6 +709,65 @@ async fn wallet_page() -> impl IntoResponse {
 }
 
 
+
+const LOGO_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs><linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#0b1f33"/><stop offset="55%" stop-color="#0f3b5c"/><stop offset="100%" stop-color="#0d7a73"/></linearGradient><linearGradient id="hex" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#2dd4bf"/><stop offset="50%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#6366f1"/></linearGradient><radialGradient id="core" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#99f6e4"/><stop offset="100%" stop-color="#0d9488"/></radialGradient></defs><rect width="512" height="512" rx="112" fill="url(#bg)"/><circle cx="256" cy="256" r="196" fill="none" stroke="#38bdf8" stroke-opacity="0.22" stroke-width="4" stroke-dasharray="10 12"/><path d="M 358 164 L 256 105 L 154 164 L 154 348 L 256 407 L 358 348" fill="none" stroke="url(#hex)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/><line x1="154" y1="164" x2="256" y2="256" stroke="#2dd4bf" stroke-opacity="0.55" stroke-width="10"/><line x1="154" y1="348" x2="256" y2="256" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="10"/><line x1="256" y1="105" x2="256" y2="256" stroke="#2dd4bf" stroke-opacity="0.35" stroke-width="8"/><circle cx="256" cy="105" r="22" fill="#2dd4bf"/><circle cx="154" cy="164" r="22" fill="#38bdf8"/><circle cx="154" cy="348" r="22" fill="#38bdf8"/><circle cx="256" cy="407" r="22" fill="#6366f1"/><circle cx="358" cy="164" r="24" fill="#99f6e4"/><circle cx="358" cy="348" r="24" fill="#a5b4fc"/><circle cx="256" cy="256" r="42" fill="url(#core)"/><circle cx="256" cy="256" r="20" fill="#0b1f33"/><circle cx="256" cy="256" r="9" fill="#99f6e4"/></svg>"##;
+
+async fn serve_logo_svg() -> impl IntoResponse {
+    (
+        axum::http::StatusCode::OK,
+        [(axum::http::header::CONTENT_TYPE, "image/svg+xml; charset=utf-8")],
+        LOGO_SVG,
+    )
+}
+
+async fn serve_miner_linux() -> impl IntoResponse {
+    let candidates = [
+        "/home/aque/curahash/dist/curahash-v0.7.0-linux-x86_64.tar.gz",
+        "/home/aque/curahash/dist/curahash-v0.5.0-linux-x86_64.tar.gz",
+    ];
+    for p in candidates {
+        if let Ok(bytes) = std::fs::read(p) {
+            return (
+                axum::http::StatusCode::OK,
+                [
+                    (axum::http::header::CONTENT_TYPE, "application/gzip"),
+                    (axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"curahash-linux-x86_64.tar.gz\""),
+                ],
+                bytes,
+            );
+        }
+    }
+    (
+        axum::http::StatusCode::NOT_FOUND,
+        [
+            (axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (axum::http::header::CONTENT_DISPOSITION, "inline"),
+        ],
+        b"miner archive not found".to_vec(),
+    )
+}
+
+async fn serve_sha256sums() -> impl IntoResponse {
+    let candidates = [
+        "/home/aque/curahash/dist/SHA256SUMS",
+        "/home/aque/curahash/dist/SHA256SUMS.txt",
+    ];
+    for p in candidates {
+        if let Ok(txt) = std::fs::read_to_string(p) {
+            return (
+                axum::http::StatusCode::OK,
+                [(axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+                txt,
+            );
+        }
+    }
+    (
+        axum::http::StatusCode::NOT_FOUND,
+        [(axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+        "SHA256SUMS not found".to_string(),
+    )
+}
+
 async fn science_page() -> impl IntoResponse {
     html_with_csp(SCIENCE_HTML)
 }
@@ -931,7 +993,7 @@ async fn api_txs_recent(State(st): State<Arc<AppState>>) -> Json<serde_json::Val
 const SITE_HTML: &str = r##"<!doctype html>
 <html lang="fr">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>CuraHash (CURA) — La Blockchain de la Découverte Médicale</title>
 <style>
 :root{
@@ -1016,15 +1078,52 @@ footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--border);color
 </head>
 <body>
 <header><nav class="nav">
-  <a class="brand" href="/"><span class="logo-ring">C</span>CuraHash <small>Testnet</small></a>
+  <a class="brand" href="/"><img src="/logo.svg" alt="CuraHash" width="30" height="30" style="border-radius:8px;box-shadow:0 4px 10px rgba(13,148,136,.25)">CuraHash <small>Testnet</small></a>
   <div class="links">
     <a class="active" href="/">Accueil</a>
     <a href="/pool">Pool Solo / PPLNS</a>
     <a href="/explorer">Explorer Crypto</a>
     <a href="/science">Science & Labos</a>
     <a href="/wallet">Web Wallet</a>
+    <button type="button" id="langBtn" class="btn btn-sec btn-sm" style="margin-left:6px;padding:5px 10px" title="Français / English">EN</button>
   </div>
 </nav></header>
+<script>
+(function(){
+  const EN={
+    "Accueil":"Home","Pool Solo / PPLNS":"Solo / PPLNS Pool","Explorer Crypto":"Crypto Explorer",
+    "Science & Labos":"Science & Labs","Web Wallet":"Web Wallet",
+    "Commencer à miner":"Start Mining","Explorer les molécules 3D":"Explore 3D Molecules",
+    "Pool de Minage Intégrée":"Built-in Mining Pool","Configurer mon mineur":"Setup My Miner",
+    "Suivre mon adresse de minage":"Track My Mining Address","Afficher mes stats":"Show My Stats",
+    "Mineurs connectés en direct":"Live Connected Miners","Blocs récents trouvés par la Pool":"Recent Pool Blocks",
+    "Copier la commande":"Copy Command","Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer",
+    "Portail Scientifique & Laboratoires (FAIR)":"Scientific & Laboratory Portal (FAIR)",
+    "Rechercher":"Search"
+  };
+  let lang=localStorage.getItem("curahash_lang")||"fr";
+  function applyLang(){
+    const b=document.getElementById("langBtn");
+    if(b) b.textContent=lang==="fr"?"EN":"FR";
+    if(lang!=="en") return;
+    document.querySelectorAll("a,button,h1,h2,h3").forEach(el=>{
+      if(el.children.length===0){
+        const t=el.textContent.trim();
+        if(EN[t]) el.textContent=EN[t];
+      }
+    });
+  }
+  document.addEventListener("DOMContentLoaded",()=>{
+    const b=document.getElementById("langBtn");
+    if(b) b.addEventListener("click",()=>{
+      lang=lang==="fr"?"en":"fr";
+      localStorage.setItem("curahash_lang",lang);
+      location.reload();
+    });
+    applyLang();
+  });
+})();
+</script>
 <div class="wrap">
   <div id="errBox" class="err-banner">Nœud temporairement injoignable — nouvelle tentative dans 5 s…</div>
 
@@ -1159,7 +1258,7 @@ load(); setInterval(load, 5000);
 const POOL_HTML: &str = r##"<!doctype html>
 <html lang="fr">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>Pool Solo &amp; PPLNS — CuraHash (CURA)</title>
 <style>
 :root{
@@ -1244,15 +1343,52 @@ footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--border);color
 </head>
 <body>
 <header><nav class="nav">
-  <a class="brand" href="/"><span class="logo-ring">C</span>CuraHash <small>Testnet</small></a>
+  <a class="brand" href="/"><img src="/logo.svg" alt="CuraHash" width="30" height="30" style="border-radius:8px;box-shadow:0 4px 10px rgba(13,148,136,.25)">CuraHash <small>Testnet</small></a>
   <div class="links">
     <a href="/">Accueil</a>
     <a class="active" href="/pool">Pool Solo / PPLNS</a>
     <a href="/explorer">Explorer Crypto</a>
     <a href="/science">Science & Labos</a>
     <a href="/wallet">Web Wallet</a>
+    <button type="button" id="langBtn" class="btn btn-sec btn-sm" style="margin-left:6px;padding:5px 10px" title="Français / English">EN</button>
   </div>
 </nav></header>
+<script>
+(function(){
+  const EN={
+    "Accueil":"Home","Pool Solo / PPLNS":"Solo / PPLNS Pool","Explorer Crypto":"Crypto Explorer",
+    "Science & Labos":"Science & Labs","Web Wallet":"Web Wallet",
+    "Commencer à miner":"Start Mining","Explorer les molécules 3D":"Explore 3D Molecules",
+    "Pool de Minage Intégrée":"Built-in Mining Pool","Configurer mon mineur":"Setup My Miner",
+    "Suivre mon adresse de minage":"Track My Mining Address","Afficher mes stats":"Show My Stats",
+    "Mineurs connectés en direct":"Live Connected Miners","Blocs récents trouvés par la Pool":"Recent Pool Blocks",
+    "Copier la commande":"Copy Command","Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer",
+    "Portail Scientifique & Laboratoires (FAIR)":"Scientific & Laboratory Portal (FAIR)",
+    "Rechercher":"Search"
+  };
+  let lang=localStorage.getItem("curahash_lang")||"fr";
+  function applyLang(){
+    const b=document.getElementById("langBtn");
+    if(b) b.textContent=lang==="fr"?"EN":"FR";
+    if(lang!=="en") return;
+    document.querySelectorAll("a,button,h1,h2,h3").forEach(el=>{
+      if(el.children.length===0){
+        const t=el.textContent.trim();
+        if(EN[t]) el.textContent=EN[t];
+      }
+    });
+  }
+  document.addEventListener("DOMContentLoaded",()=>{
+    const b=document.getElementById("langBtn");
+    if(b) b.addEventListener("click",()=>{
+      lang=lang==="fr"?"en":"fr";
+      localStorage.setItem("curahash_lang",lang);
+      location.reload();
+    });
+    applyLang();
+  });
+})();
+</script>
 <div class="wrap">
   <div id="errBox" class="err-banner">Nœud temporairement injoignable — nouvelle tentative dans 5 s…</div>
 
@@ -1325,7 +1461,13 @@ footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--border);color
 
     <ol style="margin:8px 0 14px;padding-left:20px;color:var(--muted)">
       <li style="margin-bottom:6px"><strong style="color:var(--text)">Crée ton adresse :</strong> ouvre le <a href="/wallet">Web Wallet</a> (enregistré automatiquement dans ton navigateur) et copie ton adresse <code>cura1...</code>.</li>
-      <li style="margin-bottom:6px"><strong style="color:var(--text)">Choisis ton système :</strong> Linux ou Windows (1 seul binaire NVIDIA / AMD / Intel / CPU).</li>
+      <li style="margin-bottom:8px"><strong style="color:var(--text)">Télécharge le mineur (1 clic) :</strong>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+          <a class="btn btn-primary btn-sm" href="/downloads/curahash-linux-x86_64.tar.gz">Télécharger Linux (.tar.gz)</a>
+          <a class="btn btn-sec btn-sm" href="/downloads/SHA256SUMS.txt">Empreinte SHA256</a>
+          <span class="pill pill-b" style="align-self:center">Windows .exe : build auto GitHub Actions dès publication du repo</span>
+        </div>
+      </li>
       <li><strong style="color:var(--text)">Copie et lance la commande :</strong></li>
     </ol>
 
@@ -1364,8 +1506,7 @@ function updateCmd(){
   const addr=(document.getElementById("addrIn").value.trim()||"TON_ADRESSE_CURA1");
   const bin=osMode==="win"?"cura-miner.exe":"./cura-miner";
   const nodeUrl=mineMode==="solo"?"http://127.0.0.1:8352":location.origin;
-  const note=mineMode==="solo"?"# Lance d'abord ton nœud local en mode solo (--pool-mode solo)
-":"";
+  const note=mineMode==="solo"?"# Lance d'abord ton nœud local en mode solo (--pool-mode solo)\n":"";
   document.getElementById("cmdBox").textContent=note+bin+" --node "+nodeUrl+" --address "+addr+" --worker mon_rig --backend auto --devices all";
 }
 
@@ -1496,7 +1637,7 @@ updateCmd(); refresh(); setInterval(refresh, 5000);
 const EXPLORER_HTML: &str = r##"<!doctype html>
 <html lang="fr">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>Explorer Blockchain — CuraHash (CURA)</title>
 <style>
 :root{
@@ -1581,15 +1722,52 @@ footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--border);color
 </head>
 <body>
 <header><nav class="nav">
-  <a class="brand" href="/"><span class="logo-ring">C</span>CuraHash <small>Testnet</small></a>
+  <a class="brand" href="/"><img src="/logo.svg" alt="CuraHash" width="30" height="30" style="border-radius:8px;box-shadow:0 4px 10px rgba(13,148,136,.25)">CuraHash <small>Testnet</small></a>
   <div class="links">
     <a href="/">Accueil</a>
     <a href="/pool">Pool Solo / PPLNS</a>
     <a class="active" href="/explorer">Explorer Crypto</a>
     <a href="/science">Science & Labos</a>
     <a href="/wallet">Web Wallet</a>
+    <button type="button" id="langBtn" class="btn btn-sec btn-sm" style="margin-left:6px;padding:5px 10px" title="Français / English">EN</button>
   </div>
 </nav></header>
+<script>
+(function(){
+  const EN={
+    "Accueil":"Home","Pool Solo / PPLNS":"Solo / PPLNS Pool","Explorer Crypto":"Crypto Explorer",
+    "Science & Labos":"Science & Labs","Web Wallet":"Web Wallet",
+    "Commencer à miner":"Start Mining","Explorer les molécules 3D":"Explore 3D Molecules",
+    "Pool de Minage Intégrée":"Built-in Mining Pool","Configurer mon mineur":"Setup My Miner",
+    "Suivre mon adresse de minage":"Track My Mining Address","Afficher mes stats":"Show My Stats",
+    "Mineurs connectés en direct":"Live Connected Miners","Blocs récents trouvés par la Pool":"Recent Pool Blocks",
+    "Copier la commande":"Copy Command","Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer",
+    "Portail Scientifique & Laboratoires (FAIR)":"Scientific & Laboratory Portal (FAIR)",
+    "Rechercher":"Search"
+  };
+  let lang=localStorage.getItem("curahash_lang")||"fr";
+  function applyLang(){
+    const b=document.getElementById("langBtn");
+    if(b) b.textContent=lang==="fr"?"EN":"FR";
+    if(lang!=="en") return;
+    document.querySelectorAll("a,button,h1,h2,h3").forEach(el=>{
+      if(el.children.length===0){
+        const t=el.textContent.trim();
+        if(EN[t]) el.textContent=EN[t];
+      }
+    });
+  }
+  document.addEventListener("DOMContentLoaded",()=>{
+    const b=document.getElementById("langBtn");
+    if(b) b.addEventListener("click",()=>{
+      lang=lang==="fr"?"en":"fr";
+      localStorage.setItem("curahash_lang",lang);
+      location.reload();
+    });
+    applyLang();
+  });
+})();
+</script>
 <div class="wrap">
   <div id="errBox" class="err-banner">Nœud temporairement injoignable — nouvelle tentative dans 5 s…</div>
 
@@ -1759,7 +1937,7 @@ load(); setInterval(load, 6000);
 const SCIENCE_HTML: &str = r##"<!doctype html>
 <html lang="fr">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>Portail Science &amp; Labos — CuraHash (CURA)</title>
 <style>
 :root{
@@ -1844,15 +2022,52 @@ footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--border);color
 </head>
 <body>
 <header><nav class="nav">
-  <a class="brand" href="/"><span class="logo-ring">C</span>CuraHash <small>Testnet</small></a>
+  <a class="brand" href="/"><img src="/logo.svg" alt="CuraHash" width="30" height="30" style="border-radius:8px;box-shadow:0 4px 10px rgba(13,148,136,.25)">CuraHash <small>Testnet</small></a>
   <div class="links">
     <a href="/">Accueil</a>
     <a href="/pool">Pool Solo / PPLNS</a>
     <a href="/explorer">Explorer Crypto</a>
     <a class="active" href="/science">Science & Labos</a>
     <a href="/wallet">Web Wallet</a>
+    <button type="button" id="langBtn" class="btn btn-sec btn-sm" style="margin-left:6px;padding:5px 10px" title="Français / English">EN</button>
   </div>
 </nav></header>
+<script>
+(function(){
+  const EN={
+    "Accueil":"Home","Pool Solo / PPLNS":"Solo / PPLNS Pool","Explorer Crypto":"Crypto Explorer",
+    "Science & Labos":"Science & Labs","Web Wallet":"Web Wallet",
+    "Commencer à miner":"Start Mining","Explorer les molécules 3D":"Explore 3D Molecules",
+    "Pool de Minage Intégrée":"Built-in Mining Pool","Configurer mon mineur":"Setup My Miner",
+    "Suivre mon adresse de minage":"Track My Mining Address","Afficher mes stats":"Show My Stats",
+    "Mineurs connectés en direct":"Live Connected Miners","Blocs récents trouvés par la Pool":"Recent Pool Blocks",
+    "Copier la commande":"Copy Command","Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer",
+    "Portail Scientifique & Laboratoires (FAIR)":"Scientific & Laboratory Portal (FAIR)",
+    "Rechercher":"Search"
+  };
+  let lang=localStorage.getItem("curahash_lang")||"fr";
+  function applyLang(){
+    const b=document.getElementById("langBtn");
+    if(b) b.textContent=lang==="fr"?"EN":"FR";
+    if(lang!=="en") return;
+    document.querySelectorAll("a,button,h1,h2,h3").forEach(el=>{
+      if(el.children.length===0){
+        const t=el.textContent.trim();
+        if(EN[t]) el.textContent=EN[t];
+      }
+    });
+  }
+  document.addEventListener("DOMContentLoaded",()=>{
+    const b=document.getElementById("langBtn");
+    if(b) b.addEventListener("click",()=>{
+      lang=lang==="fr"?"en":"fr";
+      localStorage.setItem("curahash_lang",lang);
+      location.reload();
+    });
+    applyLang();
+  });
+})();
+</script>
 <div class="wrap">
   <div id="errBox" class="err-banner">Nœud temporairement injoignable — nouvelle tentative dans 5 s…</div>
 
@@ -1938,7 +2153,7 @@ load();
 </body></html>"##;
 
 const WALLET_HTML: &str = r##"<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>Web Wallet Non-Custodial — CuraHash (CURA)</title>
 <style>
 :root{
