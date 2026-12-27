@@ -1651,6 +1651,23 @@ footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--border);color
     </div>
   </section>
 
+  <!-- EXCHANGE LISTING TREASURY (OPTION A) -->
+  <section class="card" style="border-color:rgba(251,191,36,.32);background:linear-gradient(135deg,rgba(251,191,36,.07),rgba(13,22,38,.95))">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+      <div>
+        <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#fbbf24">Pot de Listing Exchange · 100 % Transparent On-Chain</div>
+        <div style="font-size:14px;margin-top:4px"><strong>0 % Premine (Fair-Launch)</strong> — <span id="trFee">2.0</span> % de frais de la pool officielle sont reversés directement au financement du listing exchange : <code id="trAddr" class="mono">—</code></div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:22px;font-weight:800;color:#fbbf24" id="trBal">—</div>
+        <div class="muted small" id="trGoal">Objectif : 50 000 CURA</div>
+      </div>
+    </div>
+    <div style="margin-top:10px;height:8px;border-radius:999px;background:#07101f;overflow:hidden;border:1px solid rgba(251,191,36,.22)">
+      <div id="treasuryBar" style="height:100%;width:1.5%;background:linear-gradient(90deg,#f59e0b,#2dd4bf);transition:width .4s"></div>
+    </div>
+  </section>
+
   <!-- LIVE HASHRATE CHART -->
   <section class="card">
     <h2>Hashrate Pool en Direct <span class="muted small" id="chartRange">Historique live (actualisation 5 s)</span></h2>
