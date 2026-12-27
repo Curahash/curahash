@@ -716,7 +716,57 @@ async fn wallet_page() -> impl IntoResponse {
 
 
 
-const LOGO_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs><linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#0b1f33"/><stop offset="55%" stop-color="#0f3b5c"/><stop offset="100%" stop-color="#0d7a73"/></linearGradient><linearGradient id="hex" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#2dd4bf"/><stop offset="50%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#6366f1"/></linearGradient><radialGradient id="core" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#99f6e4"/><stop offset="100%" stop-color="#0d9488"/></radialGradient></defs><rect width="512" height="512" rx="112" fill="url(#bg)"/><circle cx="256" cy="256" r="196" fill="none" stroke="#38bdf8" stroke-opacity="0.22" stroke-width="4" stroke-dasharray="10 12"/><path d="M 358 164 L 256 105 L 154 164 L 154 348 L 256 407 L 358 348" fill="none" stroke="url(#hex)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/><line x1="154" y1="164" x2="256" y2="256" stroke="#2dd4bf" stroke-opacity="0.55" stroke-width="10"/><line x1="154" y1="348" x2="256" y2="256" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="10"/><line x1="256" y1="105" x2="256" y2="256" stroke="#2dd4bf" stroke-opacity="0.35" stroke-width="8"/><circle cx="256" cy="105" r="22" fill="#2dd4bf"/><circle cx="154" cy="164" r="22" fill="#38bdf8"/><circle cx="154" cy="348" r="22" fill="#38bdf8"/><circle cx="256" cy="407" r="22" fill="#6366f1"/><circle cx="358" cy="164" r="24" fill="#99f6e4"/><circle cx="358" cy="348" r="24" fill="#a5b4fc"/><circle cx="256" cy="256" r="42" fill="url(#core)"/><circle cx="256" cy="256" r="20" fill="#0b1f33"/><circle cx="256" cy="256" r="9" fill="#99f6e4"/></svg>"##;
+const LOGO_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#061224"/>
+      <stop offset="100%" stop-color="#0c2640"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2dd4bf"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#2dd4bf" stop-opacity="0"/>
+    </radialGradient>
+    <style>
+      .orbit { transform-origin: 256px 256px; animation: curaSpin 18s linear infinite; }
+      .hex   { transform-origin: 256px 256px; animation: curaBreathe 4.5s ease-in-out infinite; }
+      .core  { transform-origin: 256px 256px; animation: curaPulse 2.6s ease-in-out infinite; }
+      @keyframes curaSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+      @keyframes curaBreathe { 0%,100% { opacity: 0.92; } 50% { opacity: 1; } }
+      @keyframes curaPulse { 0%,100% { transform: scale(1); opacity: 0.95; } 50% { transform: scale(1.12); opacity: 1; } }
+    </style>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="190" fill="url(#glow)"/>
+  <g class="orbit">
+    <circle cx="256" cy="256" r="188" fill="none" stroke="url(#ring)" stroke-width="6" stroke-dasharray="14 14" opacity="0.7"/>
+    <circle cx="256" cy="68" r="10" fill="#2dd4bf"/>
+    <circle cx="256" cy="444" r="10" fill="#818cf8"/>
+  </g>
+  <g class="hex">
+    <polygon points="256,112 380,184 380,328 256,400 132,328 132,184" fill="none" stroke="url(#ring)" stroke-width="14" stroke-linejoin="round"/>
+    <line x1="256" y1="112" x2="256" y2="204" stroke="#38bdf8" stroke-width="7" opacity="0.75"/>
+    <line x1="380" y1="184" x2="300" y2="230" stroke="#38bdf8" stroke-width="7" opacity="0.75"/>
+    <line x1="380" y1="328" x2="300" y2="282" stroke="#818cf8" stroke-width="7" opacity="0.75"/>
+    <line x1="256" y1="400" x2="256" y2="308" stroke="#818cf8" stroke-width="7" opacity="0.75"/>
+    <line x1="132" y1="328" x2="212" y2="282" stroke="#2dd4bf" stroke-width="7" opacity="0.75"/>
+    <line x1="132" y1="184" x2="212" y2="230" stroke="#2dd4bf" stroke-width="7" opacity="0.75"/>
+    <circle cx="256" cy="112" r="16" fill="#2dd4bf"/>
+    <circle cx="380" cy="184" r="16" fill="#38bdf8"/>
+    <circle cx="380" cy="328" r="16" fill="#818cf8"/>
+    <circle cx="256" cy="400" r="16" fill="#2dd4bf"/>
+    <circle cx="132" cy="328" r="16" fill="#38bdf8"/>
+    <circle cx="132" cy="184" r="16" fill="#818cf8"/>
+  </g>
+  <g class="core">
+    <circle cx="256" cy="256" r="56" fill="#07182d" stroke="url(#ring)" stroke-width="10"/>
+    <circle cx="256" cy="256" r="22" fill="#2dd4bf"/>
+  </g>
+</svg>"##;
 
 async fn serve_logo_svg() -> impl IntoResponse {
     (
@@ -1590,6 +1640,13 @@ footer{margin-top:44px;padding-top:22px;border-top:1px solid var(--border);color
 </script>
 <div class="wrap">
   <div id="errBox" class="err-banner">Nœud temporairement injoignable — nouvelle tentative dans 5 s…</div>
+  <div style="display:flex;align-items:center;justify-content:flex-end;margin:10px 0 -4px">
+    <div id="liveBadge" style="display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(16,185,129,.15);border:1px solid rgba(52,211,153,.4);color:#34d399;font-size:13px;font-weight:700">
+      <span style="width:9px;height:9px;border-radius:50%;background:#10b981;box-shadow:0 0 10px #10b981;animation:livePulse 1.5s infinite"></span>
+      <span id="liveTxt">LIVE · actualisation…</span>
+    </div>
+  </div>
+  <style>@keyframes livePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.82)}} .flash-upd{transition:box-shadow .4s;box-shadow:0 0 0 2px rgba(45,212,191,.65)!important}</style>
 
   <div style="padding:28px 0 8px;display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px">
     <div>
@@ -1789,7 +1846,7 @@ async function refresh(){
       fetch("/api/pool/workers").then(r=>{if(!r.ok)throw 0;return r.json();}),
       fetch("/api/blocks?limit=12").then(r=>{if(!r.ok)throw 0;return r.json();})
     ]);
-    document.getElementById("errBox").style.display="none";
+    document.getElementById("errBox").style.display="none"; const lt=document.getElementById("liveTxt"); if(lt){lt.textContent="LIVE · "+new Date().toLocaleTimeString(); const lb=document.getElementById("liveBadge"); if(lb){lb.classList.add("flash-upd"); setTimeout(()=>lb.classList.remove("flash-upd"),450);}}
     document.getElementById("pMode").textContent=(stats.mode||"pplns").toUpperCase();
     const now=Date.now()/1000;
     const list=(wk.workers||[]).map(w=>({...w,_active:(now-(w.last_seen||0))<180}));
