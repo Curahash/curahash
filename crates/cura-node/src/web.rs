@@ -963,26 +963,44 @@ const MINER_HTML: &str = r###"<!doctype html>
     const nAtoms = parseInt(counts.slice(0,3).trim(), 10) || 0;
     const nBonds = parseInt(counts.slice(3,6).trim(), 10) || 0;
     if(!nAtoms) return null;
-    const atoms = [], bonds = [];
-    let cx=0, cy=0, cz=0;
+    const rawAtoms = [], rawBonds = [], countsEl = {};
     for(let i=0;i<nAtoms;i++){
       const L = lines[4+i] || '';
       const x = parseFloat(L.slice(0,10)), y = parseFloat(L.slice(10,20)), z = parseFloat(L.slice(20,30));
       const el = (L.slice(31,34).trim() || 'C').toUpperCase();
       if(!isFinite(x)) continue;
-      atoms.push({x,y,z,el}); cx+=x; cy+=y; cz+=z;
+      countsEl[el] = (countsEl[el]||0) + 1;
+      rawAtoms.push({x,y,z,el});
     }
-    if(!atoms.length) return null;
-    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
-    let maxR = 1;
-    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    if(!rawAtoms.length) return null;
     for(let i=0;i<nBonds;i++){
       const L = lines[4+nAtoms+i] || '';
       const a = (parseInt(L.slice(0,3).trim(),10)||0)-1;
       const b = (parseInt(L.slice(3,6).trim(),10)||0)-1;
       const ord = parseInt(L.slice(6,9).trim(),10)||1;
-      if(a>=0 && b>=0 && a<atoms.length && b<atoms.length) bonds.push({a,b,ord});
+      if(a>=0 && b>=0 && a<rawAtoms.length && b<rawAtoms.length) rawBonds.push({a,b,ord});
     }
+    // Hide hydrogens by default (standard medicinal chemistry 3D view: PyMOL/ChimeraX) so each scaffold's rings & heteroatoms stand out clearly
+    const mapIdx = new Array(rawAtoms.length).fill(-1);
+    const atoms = [], bonds = [];
+    let cx=0, cy=0, cz=0;
+    rawAtoms.forEach((a,idx)=>{
+      if(a.el === 'H') return;
+      mapIdx[idx] = atoms.length;
+      atoms.push({x:a.x, y:a.y, z:a.z, el:a.el});
+      cx+=a.x; cy+=a.y; cz+=a.z;
+    });
+    if(!atoms.length) return null;
+    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
+    let maxR = 1;
+    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    rawBonds.forEach(b=>{
+      const na = mapIdx[b.a], nb = mapIdx[b.b];
+      if(na>=0 && nb>=0) bonds.push({a:na, b:nb, ord:b.ord});
+    });
+    const orderEl = ['C','H','N','O','F','CL','BR','S','P'];
+    const formula = orderEl.filter(e=>countsEl[e]).map(e => (e.length>1?e[0]+e.slice(1).toLowerCase():e) + (countsEl[e]>1?countsEl[e]:'')).join('');
+    const hudTxt = `${formula} · ${atoms.length} atomes lourds · ${bonds.length} liaisons (H masqués)`;
     const COL = {C:'#35D9E8', N:'#3185FF', O:'#EF4444', S:'#F59E0B', F:'#32D583', CL:'#32D583', BR:'#A78BFA', P:'#F97316', H:'#94A3B8'};
     const RAD = {C:0.42, N:0.40, O:0.39, S:0.48, F:0.36, CL:0.46, H:0.24};
     container.innerHTML = '';
@@ -1047,10 +1065,20 @@ const MINER_HTML: &str = r###"<!doctype html>
             const g = ctx.createRadialGradient(p.x-baseR*0.32, p.y-baseR*0.32, baseR*0.1, p.x, p.y, baseR);
             g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.28, col); g.addColorStop(1, '#081222');
             ctx.fillStyle = g;
-            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.5, baseR), 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, baseR), 0, Math.PI*2); ctx.fill();
+            if(p.el !== 'C' && baseR > 5.5){
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '700 ' + Math.round(Math.min(11, baseR*1.1)) + 'px monospace';
+              ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              ctx.fillText(p.el, p.x, p.y + 0.5);
+            }
           }
         }
       });
+      ctx.fillStyle = 'rgba(139,155,178,0.85)';
+      ctx.font = '11px monospace';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText(hudTxt, 12, 10);
       raf = requestAnimationFrame(frame);
     }
     frame();
@@ -1787,26 +1815,44 @@ const SITE_HTML: &str = r###"<!doctype html>
     const nAtoms = parseInt(counts.slice(0,3).trim(), 10) || 0;
     const nBonds = parseInt(counts.slice(3,6).trim(), 10) || 0;
     if(!nAtoms) return null;
-    const atoms = [], bonds = [];
-    let cx=0, cy=0, cz=0;
+    const rawAtoms = [], rawBonds = [], countsEl = {};
     for(let i=0;i<nAtoms;i++){
       const L = lines[4+i] || '';
       const x = parseFloat(L.slice(0,10)), y = parseFloat(L.slice(10,20)), z = parseFloat(L.slice(20,30));
       const el = (L.slice(31,34).trim() || 'C').toUpperCase();
       if(!isFinite(x)) continue;
-      atoms.push({x,y,z,el}); cx+=x; cy+=y; cz+=z;
+      countsEl[el] = (countsEl[el]||0) + 1;
+      rawAtoms.push({x,y,z,el});
     }
-    if(!atoms.length) return null;
-    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
-    let maxR = 1;
-    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    if(!rawAtoms.length) return null;
     for(let i=0;i<nBonds;i++){
       const L = lines[4+nAtoms+i] || '';
       const a = (parseInt(L.slice(0,3).trim(),10)||0)-1;
       const b = (parseInt(L.slice(3,6).trim(),10)||0)-1;
       const ord = parseInt(L.slice(6,9).trim(),10)||1;
-      if(a>=0 && b>=0 && a<atoms.length && b<atoms.length) bonds.push({a,b,ord});
+      if(a>=0 && b>=0 && a<rawAtoms.length && b<rawAtoms.length) rawBonds.push({a,b,ord});
     }
+    // Hide hydrogens by default (standard medicinal chemistry 3D view: PyMOL/ChimeraX) so each scaffold's rings & heteroatoms stand out clearly
+    const mapIdx = new Array(rawAtoms.length).fill(-1);
+    const atoms = [], bonds = [];
+    let cx=0, cy=0, cz=0;
+    rawAtoms.forEach((a,idx)=>{
+      if(a.el === 'H') return;
+      mapIdx[idx] = atoms.length;
+      atoms.push({x:a.x, y:a.y, z:a.z, el:a.el});
+      cx+=a.x; cy+=a.y; cz+=a.z;
+    });
+    if(!atoms.length) return null;
+    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
+    let maxR = 1;
+    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    rawBonds.forEach(b=>{
+      const na = mapIdx[b.a], nb = mapIdx[b.b];
+      if(na>=0 && nb>=0) bonds.push({a:na, b:nb, ord:b.ord});
+    });
+    const orderEl = ['C','H','N','O','F','CL','BR','S','P'];
+    const formula = orderEl.filter(e=>countsEl[e]).map(e => (e.length>1?e[0]+e.slice(1).toLowerCase():e) + (countsEl[e]>1?countsEl[e]:'')).join('');
+    const hudTxt = `${formula} · ${atoms.length} atomes lourds · ${bonds.length} liaisons (H masqués)`;
     const COL = {C:'#35D9E8', N:'#3185FF', O:'#EF4444', S:'#F59E0B', F:'#32D583', CL:'#32D583', BR:'#A78BFA', P:'#F97316', H:'#94A3B8'};
     const RAD = {C:0.42, N:0.40, O:0.39, S:0.48, F:0.36, CL:0.46, H:0.24};
     container.innerHTML = '';
@@ -1871,10 +1917,20 @@ const SITE_HTML: &str = r###"<!doctype html>
             const g = ctx.createRadialGradient(p.x-baseR*0.32, p.y-baseR*0.32, baseR*0.1, p.x, p.y, baseR);
             g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.28, col); g.addColorStop(1, '#081222');
             ctx.fillStyle = g;
-            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.5, baseR), 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, baseR), 0, Math.PI*2); ctx.fill();
+            if(p.el !== 'C' && baseR > 5.5){
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '700 ' + Math.round(Math.min(11, baseR*1.1)) + 'px monospace';
+              ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              ctx.fillText(p.el, p.x, p.y + 0.5);
+            }
           }
         }
       });
+      ctx.fillStyle = 'rgba(139,155,178,0.85)';
+      ctx.font = '11px monospace';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText(hudTxt, 12, 10);
       raf = requestAnimationFrame(frame);
     }
     frame();
@@ -2203,26 +2259,44 @@ const POOL_HTML: &str = r###"<!doctype html>
     const nAtoms = parseInt(counts.slice(0,3).trim(), 10) || 0;
     const nBonds = parseInt(counts.slice(3,6).trim(), 10) || 0;
     if(!nAtoms) return null;
-    const atoms = [], bonds = [];
-    let cx=0, cy=0, cz=0;
+    const rawAtoms = [], rawBonds = [], countsEl = {};
     for(let i=0;i<nAtoms;i++){
       const L = lines[4+i] || '';
       const x = parseFloat(L.slice(0,10)), y = parseFloat(L.slice(10,20)), z = parseFloat(L.slice(20,30));
       const el = (L.slice(31,34).trim() || 'C').toUpperCase();
       if(!isFinite(x)) continue;
-      atoms.push({x,y,z,el}); cx+=x; cy+=y; cz+=z;
+      countsEl[el] = (countsEl[el]||0) + 1;
+      rawAtoms.push({x,y,z,el});
     }
-    if(!atoms.length) return null;
-    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
-    let maxR = 1;
-    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    if(!rawAtoms.length) return null;
     for(let i=0;i<nBonds;i++){
       const L = lines[4+nAtoms+i] || '';
       const a = (parseInt(L.slice(0,3).trim(),10)||0)-1;
       const b = (parseInt(L.slice(3,6).trim(),10)||0)-1;
       const ord = parseInt(L.slice(6,9).trim(),10)||1;
-      if(a>=0 && b>=0 && a<atoms.length && b<atoms.length) bonds.push({a,b,ord});
+      if(a>=0 && b>=0 && a<rawAtoms.length && b<rawAtoms.length) rawBonds.push({a,b,ord});
     }
+    // Hide hydrogens by default (standard medicinal chemistry 3D view: PyMOL/ChimeraX) so each scaffold's rings & heteroatoms stand out clearly
+    const mapIdx = new Array(rawAtoms.length).fill(-1);
+    const atoms = [], bonds = [];
+    let cx=0, cy=0, cz=0;
+    rawAtoms.forEach((a,idx)=>{
+      if(a.el === 'H') return;
+      mapIdx[idx] = atoms.length;
+      atoms.push({x:a.x, y:a.y, z:a.z, el:a.el});
+      cx+=a.x; cy+=a.y; cz+=a.z;
+    });
+    if(!atoms.length) return null;
+    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
+    let maxR = 1;
+    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    rawBonds.forEach(b=>{
+      const na = mapIdx[b.a], nb = mapIdx[b.b];
+      if(na>=0 && nb>=0) bonds.push({a:na, b:nb, ord:b.ord});
+    });
+    const orderEl = ['C','H','N','O','F','CL','BR','S','P'];
+    const formula = orderEl.filter(e=>countsEl[e]).map(e => (e.length>1?e[0]+e.slice(1).toLowerCase():e) + (countsEl[e]>1?countsEl[e]:'')).join('');
+    const hudTxt = `${formula} · ${atoms.length} atomes lourds · ${bonds.length} liaisons (H masqués)`;
     const COL = {C:'#35D9E8', N:'#3185FF', O:'#EF4444', S:'#F59E0B', F:'#32D583', CL:'#32D583', BR:'#A78BFA', P:'#F97316', H:'#94A3B8'};
     const RAD = {C:0.42, N:0.40, O:0.39, S:0.48, F:0.36, CL:0.46, H:0.24};
     container.innerHTML = '';
@@ -2287,10 +2361,20 @@ const POOL_HTML: &str = r###"<!doctype html>
             const g = ctx.createRadialGradient(p.x-baseR*0.32, p.y-baseR*0.32, baseR*0.1, p.x, p.y, baseR);
             g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.28, col); g.addColorStop(1, '#081222');
             ctx.fillStyle = g;
-            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.5, baseR), 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, baseR), 0, Math.PI*2); ctx.fill();
+            if(p.el !== 'C' && baseR > 5.5){
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '700 ' + Math.round(Math.min(11, baseR*1.1)) + 'px monospace';
+              ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              ctx.fillText(p.el, p.x, p.y + 0.5);
+            }
           }
         }
       });
+      ctx.fillStyle = 'rgba(139,155,178,0.85)';
+      ctx.font = '11px monospace';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText(hudTxt, 12, 10);
       raf = requestAnimationFrame(frame);
     }
     frame();
@@ -2662,26 +2746,44 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
     const nAtoms = parseInt(counts.slice(0,3).trim(), 10) || 0;
     const nBonds = parseInt(counts.slice(3,6).trim(), 10) || 0;
     if(!nAtoms) return null;
-    const atoms = [], bonds = [];
-    let cx=0, cy=0, cz=0;
+    const rawAtoms = [], rawBonds = [], countsEl = {};
     for(let i=0;i<nAtoms;i++){
       const L = lines[4+i] || '';
       const x = parseFloat(L.slice(0,10)), y = parseFloat(L.slice(10,20)), z = parseFloat(L.slice(20,30));
       const el = (L.slice(31,34).trim() || 'C').toUpperCase();
       if(!isFinite(x)) continue;
-      atoms.push({x,y,z,el}); cx+=x; cy+=y; cz+=z;
+      countsEl[el] = (countsEl[el]||0) + 1;
+      rawAtoms.push({x,y,z,el});
     }
-    if(!atoms.length) return null;
-    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
-    let maxR = 1;
-    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    if(!rawAtoms.length) return null;
     for(let i=0;i<nBonds;i++){
       const L = lines[4+nAtoms+i] || '';
       const a = (parseInt(L.slice(0,3).trim(),10)||0)-1;
       const b = (parseInt(L.slice(3,6).trim(),10)||0)-1;
       const ord = parseInt(L.slice(6,9).trim(),10)||1;
-      if(a>=0 && b>=0 && a<atoms.length && b<atoms.length) bonds.push({a,b,ord});
+      if(a>=0 && b>=0 && a<rawAtoms.length && b<rawAtoms.length) rawBonds.push({a,b,ord});
     }
+    // Hide hydrogens by default (standard medicinal chemistry 3D view: PyMOL/ChimeraX) so each scaffold's rings & heteroatoms stand out clearly
+    const mapIdx = new Array(rawAtoms.length).fill(-1);
+    const atoms = [], bonds = [];
+    let cx=0, cy=0, cz=0;
+    rawAtoms.forEach((a,idx)=>{
+      if(a.el === 'H') return;
+      mapIdx[idx] = atoms.length;
+      atoms.push({x:a.x, y:a.y, z:a.z, el:a.el});
+      cx+=a.x; cy+=a.y; cz+=a.z;
+    });
+    if(!atoms.length) return null;
+    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
+    let maxR = 1;
+    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    rawBonds.forEach(b=>{
+      const na = mapIdx[b.a], nb = mapIdx[b.b];
+      if(na>=0 && nb>=0) bonds.push({a:na, b:nb, ord:b.ord});
+    });
+    const orderEl = ['C','H','N','O','F','CL','BR','S','P'];
+    const formula = orderEl.filter(e=>countsEl[e]).map(e => (e.length>1?e[0]+e.slice(1).toLowerCase():e) + (countsEl[e]>1?countsEl[e]:'')).join('');
+    const hudTxt = `${formula} · ${atoms.length} atomes lourds · ${bonds.length} liaisons (H masqués)`;
     const COL = {C:'#35D9E8', N:'#3185FF', O:'#EF4444', S:'#F59E0B', F:'#32D583', CL:'#32D583', BR:'#A78BFA', P:'#F97316', H:'#94A3B8'};
     const RAD = {C:0.42, N:0.40, O:0.39, S:0.48, F:0.36, CL:0.46, H:0.24};
     container.innerHTML = '';
@@ -2746,10 +2848,20 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
             const g = ctx.createRadialGradient(p.x-baseR*0.32, p.y-baseR*0.32, baseR*0.1, p.x, p.y, baseR);
             g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.28, col); g.addColorStop(1, '#081222');
             ctx.fillStyle = g;
-            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.5, baseR), 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, baseR), 0, Math.PI*2); ctx.fill();
+            if(p.el !== 'C' && baseR > 5.5){
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '700 ' + Math.round(Math.min(11, baseR*1.1)) + 'px monospace';
+              ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              ctx.fillText(p.el, p.x, p.y + 0.5);
+            }
           }
         }
       });
+      ctx.fillStyle = 'rgba(139,155,178,0.85)';
+      ctx.font = '11px monospace';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText(hudTxt, 12, 10);
       raf = requestAnimationFrame(frame);
     }
     frame();
@@ -3023,26 +3135,44 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
     const nAtoms = parseInt(counts.slice(0,3).trim(), 10) || 0;
     const nBonds = parseInt(counts.slice(3,6).trim(), 10) || 0;
     if(!nAtoms) return null;
-    const atoms = [], bonds = [];
-    let cx=0, cy=0, cz=0;
+    const rawAtoms = [], rawBonds = [], countsEl = {};
     for(let i=0;i<nAtoms;i++){
       const L = lines[4+i] || '';
       const x = parseFloat(L.slice(0,10)), y = parseFloat(L.slice(10,20)), z = parseFloat(L.slice(20,30));
       const el = (L.slice(31,34).trim() || 'C').toUpperCase();
       if(!isFinite(x)) continue;
-      atoms.push({x,y,z,el}); cx+=x; cy+=y; cz+=z;
+      countsEl[el] = (countsEl[el]||0) + 1;
+      rawAtoms.push({x,y,z,el});
     }
-    if(!atoms.length) return null;
-    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
-    let maxR = 1;
-    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    if(!rawAtoms.length) return null;
     for(let i=0;i<nBonds;i++){
       const L = lines[4+nAtoms+i] || '';
       const a = (parseInt(L.slice(0,3).trim(),10)||0)-1;
       const b = (parseInt(L.slice(3,6).trim(),10)||0)-1;
       const ord = parseInt(L.slice(6,9).trim(),10)||1;
-      if(a>=0 && b>=0 && a<atoms.length && b<atoms.length) bonds.push({a,b,ord});
+      if(a>=0 && b>=0 && a<rawAtoms.length && b<rawAtoms.length) rawBonds.push({a,b,ord});
     }
+    // Hide hydrogens by default (standard medicinal chemistry 3D view: PyMOL/ChimeraX) so each scaffold's rings & heteroatoms stand out clearly
+    const mapIdx = new Array(rawAtoms.length).fill(-1);
+    const atoms = [], bonds = [];
+    let cx=0, cy=0, cz=0;
+    rawAtoms.forEach((a,idx)=>{
+      if(a.el === 'H') return;
+      mapIdx[idx] = atoms.length;
+      atoms.push({x:a.x, y:a.y, z:a.z, el:a.el});
+      cx+=a.x; cy+=a.y; cz+=a.z;
+    });
+    if(!atoms.length) return null;
+    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
+    let maxR = 1;
+    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    rawBonds.forEach(b=>{
+      const na = mapIdx[b.a], nb = mapIdx[b.b];
+      if(na>=0 && nb>=0) bonds.push({a:na, b:nb, ord:b.ord});
+    });
+    const orderEl = ['C','H','N','O','F','CL','BR','S','P'];
+    const formula = orderEl.filter(e=>countsEl[e]).map(e => (e.length>1?e[0]+e.slice(1).toLowerCase():e) + (countsEl[e]>1?countsEl[e]:'')).join('');
+    const hudTxt = `${formula} · ${atoms.length} atomes lourds · ${bonds.length} liaisons (H masqués)`;
     const COL = {C:'#35D9E8', N:'#3185FF', O:'#EF4444', S:'#F59E0B', F:'#32D583', CL:'#32D583', BR:'#A78BFA', P:'#F97316', H:'#94A3B8'};
     const RAD = {C:0.42, N:0.40, O:0.39, S:0.48, F:0.36, CL:0.46, H:0.24};
     container.innerHTML = '';
@@ -3107,10 +3237,20 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
             const g = ctx.createRadialGradient(p.x-baseR*0.32, p.y-baseR*0.32, baseR*0.1, p.x, p.y, baseR);
             g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.28, col); g.addColorStop(1, '#081222');
             ctx.fillStyle = g;
-            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.5, baseR), 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, baseR), 0, Math.PI*2); ctx.fill();
+            if(p.el !== 'C' && baseR > 5.5){
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '700 ' + Math.round(Math.min(11, baseR*1.1)) + 'px monospace';
+              ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              ctx.fillText(p.el, p.x, p.y + 0.5);
+            }
           }
         }
       });
+      ctx.fillStyle = 'rgba(139,155,178,0.85)';
+      ctx.font = '11px monospace';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText(hudTxt, 12, 10);
       raf = requestAnimationFrame(frame);
     }
     frame();
@@ -3451,26 +3591,44 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     const nAtoms = parseInt(counts.slice(0,3).trim(), 10) || 0;
     const nBonds = parseInt(counts.slice(3,6).trim(), 10) || 0;
     if(!nAtoms) return null;
-    const atoms = [], bonds = [];
-    let cx=0, cy=0, cz=0;
+    const rawAtoms = [], rawBonds = [], countsEl = {};
     for(let i=0;i<nAtoms;i++){
       const L = lines[4+i] || '';
       const x = parseFloat(L.slice(0,10)), y = parseFloat(L.slice(10,20)), z = parseFloat(L.slice(20,30));
       const el = (L.slice(31,34).trim() || 'C').toUpperCase();
       if(!isFinite(x)) continue;
-      atoms.push({x,y,z,el}); cx+=x; cy+=y; cz+=z;
+      countsEl[el] = (countsEl[el]||0) + 1;
+      rawAtoms.push({x,y,z,el});
     }
-    if(!atoms.length) return null;
-    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
-    let maxR = 1;
-    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    if(!rawAtoms.length) return null;
     for(let i=0;i<nBonds;i++){
       const L = lines[4+nAtoms+i] || '';
       const a = (parseInt(L.slice(0,3).trim(),10)||0)-1;
       const b = (parseInt(L.slice(3,6).trim(),10)||0)-1;
       const ord = parseInt(L.slice(6,9).trim(),10)||1;
-      if(a>=0 && b>=0 && a<atoms.length && b<atoms.length) bonds.push({a,b,ord});
+      if(a>=0 && b>=0 && a<rawAtoms.length && b<rawAtoms.length) rawBonds.push({a,b,ord});
     }
+    // Hide hydrogens by default (standard medicinal chemistry 3D view: PyMOL/ChimeraX) so each scaffold's rings & heteroatoms stand out clearly
+    const mapIdx = new Array(rawAtoms.length).fill(-1);
+    const atoms = [], bonds = [];
+    let cx=0, cy=0, cz=0;
+    rawAtoms.forEach((a,idx)=>{
+      if(a.el === 'H') return;
+      mapIdx[idx] = atoms.length;
+      atoms.push({x:a.x, y:a.y, z:a.z, el:a.el});
+      cx+=a.x; cy+=a.y; cz+=a.z;
+    });
+    if(!atoms.length) return null;
+    cx/=atoms.length; cy/=atoms.length; cz/=atoms.length;
+    let maxR = 1;
+    atoms.forEach(a=>{ a.x-=cx; a.y-=cy; a.z-=cz; const r=Math.hypot(a.x,a.y,a.z); if(r>maxR) maxR=r; });
+    rawBonds.forEach(b=>{
+      const na = mapIdx[b.a], nb = mapIdx[b.b];
+      if(na>=0 && nb>=0) bonds.push({a:na, b:nb, ord:b.ord});
+    });
+    const orderEl = ['C','H','N','O','F','CL','BR','S','P'];
+    const formula = orderEl.filter(e=>countsEl[e]).map(e => (e.length>1?e[0]+e.slice(1).toLowerCase():e) + (countsEl[e]>1?countsEl[e]:'')).join('');
+    const hudTxt = `${formula} · ${atoms.length} atomes lourds · ${bonds.length} liaisons (H masqués)`;
     const COL = {C:'#35D9E8', N:'#3185FF', O:'#EF4444', S:'#F59E0B', F:'#32D583', CL:'#32D583', BR:'#A78BFA', P:'#F97316', H:'#94A3B8'};
     const RAD = {C:0.42, N:0.40, O:0.39, S:0.48, F:0.36, CL:0.46, H:0.24};
     container.innerHTML = '';
@@ -3535,10 +3693,20 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
             const g = ctx.createRadialGradient(p.x-baseR*0.32, p.y-baseR*0.32, baseR*0.1, p.x, p.y, baseR);
             g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.28, col); g.addColorStop(1, '#081222');
             ctx.fillStyle = g;
-            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.5, baseR), 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(3, baseR), 0, Math.PI*2); ctx.fill();
+            if(p.el !== 'C' && baseR > 5.5){
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '700 ' + Math.round(Math.min(11, baseR*1.1)) + 'px monospace';
+              ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              ctx.fillText(p.el, p.x, p.y + 0.5);
+            }
           }
         }
       });
+      ctx.fillStyle = 'rgba(139,155,178,0.85)';
+      ctx.font = '11px monospace';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText(hudTxt, 12, 10);
       raf = requestAnimationFrame(frame);
     }
     frame();
@@ -3616,7 +3784,7 @@ function renderMols(){
       </td>
       <td>${filt}</td>
       <td style="white-space:nowrap">
-        <button class="ch-btn ch-btn-sm" onclick="event.stopPropagation();selectMol(${i})">Voir 3D</button>
+        <button class="ch-btn ch-btn-sm" onclick="event.stopPropagation();selectMol(${i});document.getElementById('sci3d').scrollIntoView({behavior:'smooth',block:'center'})">Voir 3D</button>
         ${sdfUrl?`<a class="ch-btn ch-btn-teal ch-btn-sm" href="${sdfUrl}" onclick="event.stopPropagation()">.SDF</a>`:''}
       </td>
     </tr>`;
