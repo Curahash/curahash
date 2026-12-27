@@ -64,6 +64,8 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/testnet/rewards", get(api_testnet_rewards))
         .route("/api/testnet/rewards.csv", get(api_testnet_rewards_csv))
         .route("/api/certified", get(api_certified))
+        .route("/api/certified.sdf", get(api_certified_multi_sdf))
+        .route("/api/certified/bundle.json", get(api_certified_fair_bundle))
         .route("/api/certified/:file", get(api_certified_sdf))
         // Pool Operator & Explorer public REST API
         .route("/api/info", get(api_info))
@@ -598,6 +600,59 @@ async fn api_certified() -> Json<serde_json::Value> {
     }
 }
 
+async fn api_certified_multi_sdf() -> impl IntoResponse {
+    let mut combined = String::new();
+    if let Ok(entries) = std::fs::read_dir(CERTIFIED_DIR) {
+        let mut files: Vec<String> = entries
+            .filter_map(|e| e.ok())
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|f| f.ends_with(".sdf") && f.len() == 68 && f[..64].bytes().all(|b| b.is_ascii_hexdigit()))
+            .collect();
+        files.sort();
+        for f in files {
+            if let Ok(txt) = std::fs::read_to_string(format!("{CERTIFIED_DIR}/{f}")) {
+                combined.push_str(&txt);
+                if !combined.ends_with('\n') {
+                    combined.push('\n');
+                }
+            }
+        }
+    }
+    (
+        axum::http::StatusCode::OK,
+        [
+            (axum::http::header::CONTENT_TYPE, "chemical/x-mdl-sdfile; charset=utf-8"),
+            (axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"curahash_certified_3d.sdf\""),
+        ],
+        combined,
+    )
+}
+
+async fn api_certified_fair_bundle() -> Json<serde_json::Value> {
+    let certified: serde_json::Value = std::fs::read_to_string(format!("{CERTIFIED_DIR}/index.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| serde_json::json!({ "count": 0, "molecules": [] }));
+    let manifest: serde_json::Value = std::fs::read_to_string("/home/aque/curahash/data_pdb/MANIFEST.json")
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| serde_json::json!({ "datasets": [] }));
+    let chembl_bench: serde_json::Value = std::fs::read_to_string("/home/aque/curahash/data_pdb/chembl_auc_summary.json")
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    Json(serde_json::json!({
+        "schema": "curahash-fair-bundle-v1",
+        "license": "CC0-1.0 / MIT (Open Science)",
+        "fair_principles": ["Findable (InChIKey + PDB SHA256)", "Accessible (HTTP JSON/SDF, zero login)", "Interoperable (MDL SDF v2000 + SMILES + PDB)", "Reusable (Pinned RDKit + AutoDock Vina 1.2.7 + Nonce)"],
+        "multi_sdf_url": "/api/certified.sdf",
+        "citation_bibtex": "@software{curahash_2026,\n  author = {{CuraHash Project}},\n  title = {CuraHash: Deterministic Proof-of-Useful-Work Molecular Screening},\n  year = {2026},\n  license = {MIT}\n}",
+        "pdb_manifest": manifest,
+        "chembl_roc_auc_benchmark": chembl_bench,
+        "certified_discoveries": certified
+    }))
+}
+
 async fn api_certified_sdf(
     axum::extract::Path(file): axum::extract::Path<String>,
 ) -> impl IntoResponse {
@@ -725,6 +780,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin-top:48px;paddi
           <tr><td><strong>Candidats CuraHash v0.5+ (n=15)</strong></td><td><span class="pill pill-g">-7,13 kcal/mol</span></td><td><strong>-8,49</strong></td><td>14/15 OK</td></tr>
           <tr><td>Antibiotiques cliniques réf. (n=6)</td><td><span class="pill pill-c">-6,11 kcal/mol</span></td><td>-7,64</td><td>6/6 OK</td></tr>
           <tr><td>Témoins négatifs / decoys (n=6)</td><td><span class="pill pill-a">-2,81 kcal/mol</span></td><td>-3,11</td><td>6/6 OK</td></tr>
+          <tr><td><strong>Benchmark ChEMBL1849 (InhA, 8 actifs IC50&le;500nM vs 8 decoys)</strong></td><td><span class="pill pill-g">ROC-AUC 1,000</span></td><td><strong>-10,88</strong></td><td>EF25% 2,0&times;</td></tr>
         </tbody>
       </table>
       <p style="font-size:12px;margin-top:10px">Transparence scientifique : MolHash-V1 est un pré-filtre GPU déterministe validé par RDKit + AutoDock Vina + PAINS ; seule l'expérimentation <em>in vitro</em> valide un médicament.</p>
@@ -741,7 +797,29 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin-top:48px;paddi
     </div>
   </div>
 
-  <footer>CuraHash Open-Source (MIT) · Code auditable, zéro boîte noire · <a href="/api/info">/api/info</a> · <a href="/api/discoveries.csv">discoveries.csv</a> · <a href="/api/testnet/rewards.csv">testnet_rewards.csv</a></footer>
+  <div class="card" style="margin-top:16px">
+    <h2>Pour les Laboratoires, Universités &amp; Écoles (Standard FAIR Open Science)</h2>
+    <div class="grid2" style="margin-top:8px">
+      <div>
+        <h3 style="margin:0 0 6px;font-size:15px;color:#6ee7b7">Universités, Cours CURE &amp; ONG (Accès Libre)</h3>
+        <ul>
+          <li><strong>Zéro licence coûteuse :</strong> téléchargez en 1 clic le pack 3D <a href="/api/certified.sdf"><code>curahash_certified_3d.sdf</code></a> (ouvrable dans PyMOL, ChimeraX, Schrödinger) et le <a href="/api/certified/bundle.json"><code>bundle.json</code> FAIR</a> (BibTeX, <code>InChIKey</code>, <code>PDB_SHA256</code>, Vina 1.2.7).</li>
+          <li><strong>Salle informatique / TP étudiant :</strong> un campus peut lancer <code>cura-miner</code> sur ses PC/GPU pour voter sur sa cible académique via <code>VoteCampaign</code>.</li>
+          <li><strong>5 cibles OMS prioritaires vérifiées (SHA256) :</strong> MRSA (<code>1VQQ</code>), MDR-TB (<code>4TZK</code>), Paludisme (<code>3QGT</code>), <em>A. baumannii</em> (<code>3UE3</code>) et <em>P. aeruginosa</em> (<code>3UHM</code>).</li>
+        </ul>
+      </div>
+      <div>
+        <h3 style="margin:0 0 6px;font-size:15px;color:#38bdf8">Laboratoires Pharma &amp; Biotech (Campagnes Payantes CURA)</h3>
+        <ul>
+          <li><strong>Soumission de cible propriétaire :</strong> déposez votre protéine PDB via le <a href="/wallet">Web Wallet</a> (dépôt min. <code>100 CURA</code> : <strong>50 % brûlés</strong> + <strong>50 % reversés aux mineurs</strong>).</li>
+          <li><strong>Option Embargo Confidentiel :</strong> clé d'embargo dédiée pour réserver la priorité R&amp;D avant publication open-source.</li>
+          <li><strong>Validation reproductible :</strong> chaque candidat est accompagné de son <code>InChIKey</code>, filtres PAINS/Brenk/Veber/Lipinski, pose 3D <code>.SDF</code> et score AutoDock Vina <code>1.2.7</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <footer>CuraHash Open-Source (MIT) · Standard FAIR · <a href="/api/info">/api/info</a> · <a href="/api/certified.sdf">certified_3d.sdf</a> · <a href="/api/certified/bundle.json">fair_bundle.json</a> · <a href="/api/discoveries.csv">discoveries.csv</a></footer>
 </div>
 <script>
 function fmtHr(v){if(!v||v<=0)return'0 lig/s';if(v>=1e6)return(v/1e6).toFixed(2)+' M lig/s';if(v>=1e3)return(v/1e3).toFixed(1)+' k lig/s';return Math.round(v)+' lig/s';}
@@ -972,7 +1050,7 @@ button,.btn{padding:9px 15px;border-radius:10px;border:none;background:linear-gr
 <div class="wrap">
   <div class="card">
     <h2><span>Rechercher une adresse <code>cura1...</code></span>
-      <div class="row"><a class="btn sec" href="/api/discoveries.csv">Export Molécules CSV</a><a class="btn sec" href="/api/testnet/rewards.csv">Snapshot Récompenses Testnet CSV</a></div>
+      <div class="row"><a class="btn" href="/api/certified.sdf">Multi-SDF 3D (PyMOL/ChimeraX)</a><a class="btn sec" href="/api/certified/bundle.json">Bundle FAIR JSON + BibTeX</a><a class="btn sec" href="/api/discoveries.csv">Export CSV</a><a class="btn sec" href="/api/testnet/rewards.csv">Snapshot Testnet CSV</a></div>
     </h2>
     <div class="row"><input id="qAddr" placeholder="cura1..."><button onclick="searchAddr()">Rechercher</button></div>
     <div id="addrOut" style="margin-top:10px;font-size:13px;color:var(--muted)"></div>

@@ -1,0 +1,9 @@
+{
+  "target": "4TZK (MDR-TB InhA / CHEMBL1849)",
+  "n_actives": 8,
+  "n_decoys": 8,
+  "mean_active_vina": -9.67,
+  "mean_decoy_vina": -6.04,
+  "roc_auc": 1.0,
+  "ef_25pct": 2.0
+}

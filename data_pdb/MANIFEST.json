@@ -1,0 +1,87 @@
+{
+  "schema": "curahash-pdb-manifest-v1",
+  "fair_compliant": true,
+  "datasets": [
+    {
+      "pdb_id": "1VQQ",
+      "name": "MRSA PBP2a",
+      "pathogen": "Staphylococcus aureus (MRSA)",
+      "who_priority": "High",
+      "chembl_target": "CHEMBL2095169",
+      "source_url": "https://files.rcsb.org/download/1VQQ.pdb",
+      "license": "CC0-1.0 (RCSB PDB)",
+      "bytes": 930609,
+      "sha256": "63b867a126d15e63611e51147826c45797182507fe645dcb30291f7d9d4b4093"
+    },
+    {
+      "pdb_id": "4TZK",
+      "name": "MDR-TB InhA",
+      "pathogen": "Mycobacterium tuberculosis (MDR-TB)",
+      "who_priority": "Critical",
+      "chembl_target": "CHEMBL1849",
+      "source_url": "https://files.rcsb.org/download/4TZK.pdb",
+      "license": "CC0-1.0 (RCSB PDB)",
+      "bytes": 611064,
+      "sha256": "7cb21bab487f459150388b4edbb191ba77b57baeb8af30e1607d19dbc6b52baf"
+    },
+    {
+      "pdb_id": "3QGT",
+      "name": "PfDHFR-TS",
+      "pathogen": "Plasmodium falciparum (Malaria)",
+      "who_priority": "Global Priority",
+      "chembl_target": "CHEMBL1939",
+      "source_url": "https://files.rcsb.org/download/3QGT.pdb",
+      "license": "CC0-1.0 (RCSB PDB)",
+      "bytes": 849123,
+      "sha256": "df2701ca377a39eeff82e96ce50a352599f97d14972ea07bb3ea131f910646a1"
+    },
+    {
+      "pdb_id": "3UE3",
+      "name": "A. baumannii PBP3",
+      "pathogen": "Acinetobacter baumannii (Carbapenem-resistant)",
+      "who_priority": "Critical",
+      "chembl_target": "CHEMBL1075104",
+      "source_url": "https://files.rcsb.org/download/3UE3.pdb",
+      "license": "CC0-1.0 (RCSB PDB)",
+      "bytes": 592920,
+      "sha256": "8a5fe395bf4038da1fa786663105bafa244ed6827e8ff34c69d0876ac3659988"
+    },
+    {
+      "pdb_id": "3UHM",
+      "name": "P. aeruginosa LpxC",
+      "pathogen": "Pseudomonas aeruginosa (Carbapenem-resistant)",
+      "who_priority": "Critical",
+      "chembl_target": "CHEMBL4072",
+      "source_url": "https://files.rcsb.org/download/3UHM.pdb",
+      "license": "CC0-1.0 (RCSB PDB)",
+      "bytes": 442908,
+      "sha256": "4d5c1ac03e99dfd26ac10c7205b8bfa3d8642a0482f5e64bafd893074ad2719e"
+    }
+  ],
+  "external_libraries": [
+    {
+      "name": "RCSB PDB",
+      "url": "https://www.rcsb.org",
+      "license": "CC0-1.0",
+      "role": "Experimental 3D protein crystal structures"
+    },
+    {
+      "name": "EMBL-EBI ChEMBL",
+      "url": "https://www.ebi.ac.uk/chembl/",
+      "license": "CC-BY-SA-3.0",
+      "role": "Experimental IC50/Ki active inhibitors for ROC-AUC validation"
+    },
+    {
+      "name": "ZINC20 / PubChem",
+      "url": "https://zinc20.docking.org",
+      "license": "Public / Open",
+      "role": "Purchasable in-stock drug-like molecular catalog (roadmap v0.8)"
+    },
+    {
+      "name": "COCONUT Natural Products",
+      "url": "https://coconut.naturalproducts.net",
+      "license": "CC-BY-4.0",
+      "role": "Natural-product antibiotic scaffolds (roadmap v0.8)"
+    }
+  ]
+}
