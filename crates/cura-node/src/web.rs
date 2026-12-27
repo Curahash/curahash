@@ -1957,25 +1957,18 @@ function initHero3D(mol){
   document.getElementById('heroMolScore').textContent = mol.vina_kcal != null ? Number(mol.vina_kcal).toFixed(2) + ' kcal/mol' : 'Vina 3D';
   heroLoaded = true;
 
-  Promise.all([
-    fetch(sdfUrl).then(r=>r.text()),
-    pdb ? fetch('/pdb/' + encodeURIComponent(pdb) + '.pdb').then(r=>r.ok?r.text():'').catch(()=>'') : Promise.resolve('')
-  ]).then(([sdf, pdbTxt])=>{
+  fetch(sdfUrl).then(r=>r.text()).then(sdf=>{
     const try3dmol = () => {
       if(typeof $3Dmol !== 'undefined'){
         el.innerHTML = '';
         heroViewer = $3Dmol.createViewer(el, {backgroundColor: '#0A1220'});
-        if(pdbTxt){
-          const pm = heroViewer.addModel(pdbTxt, 'pdb');
-          pm.setStyle({}, {cartoon: {color: 'spectrum', opacity: 0.72}});
-        }
         const lm = heroViewer.addModel(sdf, 'sdf');
         lm.setStyle({elem:'H'}, {});
-        lm.setStyle({not:{elem:'H'}}, {stick: {radius: 0.22, colorscheme: 'cyanCarbon'}, sphere: {scale: 0.30, colorscheme: 'cyanCarbon'}});
-        heroViewer.zoomTo(pdbTxt ? {model: 1} : {});
-        heroViewer.zoom(pdbTxt ? 0.55 : 1.05);
+        lm.setStyle({not:{elem:'H'}}, {stick: {radius: 0.17, colorscheme: 'cyanCarbon'}, sphere: {scale: 0.32, colorscheme: 'cyanCarbon'}});
+        heroViewer.zoomTo();
+        heroViewer.zoom(1.12);
         heroViewer.render();
-        heroViewer.spin('y', 0.4);
+        heroViewer.spin('y', 0.45);
       } else {
         heroViewer = window.chMol3D(el, sdf, {spin: true, style: 'stick'});
       }
@@ -3507,7 +3500,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
           <button class="ch-btn ch-btn-sm" onclick="set3dStyle('stick')">Sticks</button>
           <button class="ch-btn ch-btn-sm" onclick="set3dStyle('ballstick')">Ball &amp; Stick</button>
           <button class="ch-btn ch-btn-sm" onclick="set3dStyle('sphere')">Spheres</button>
-          <button class="ch-btn ch-btn-teal ch-btn-sm" id="btnProtToggle" onclick="toggleProtein()">Protéine PDB: ON</button>
+          <button class="ch-btn ch-btn-sm" id="btnProtToggle" onclick="toggleProtein()">Protéine PDB: OFF</button>
           <button class="ch-btn ch-btn-sm" onclick="toggleSpin()">Rotation</button>
           <button class="ch-btn ch-btn-sm" onclick="reset3d()">Reset</button>
         </div>
@@ -3815,7 +3808,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
 })();
 </script>
 <script>
-let allMols = [], scFilter = 'all', sciViewer = null, sciSpin = true, sciCurStyle = 'ballstick', showProt = true;
+let allMols = [], scFilter = 'all', sciViewer = null, sciSpin = true, sciCurStyle = 'ballstick', showProt = false;
 let curSdfTxt = '', curPdbTxt = '';
 const pdbCache = {};
 
@@ -3834,10 +3827,10 @@ function apply3dStyle(){
     const pm = sciViewer.getModel(0);
     if(pm){
       if(sciCurStyle === 'surface'){
-        pm.setStyle({}, {cartoon: {color: '#3185FF', opacity: 0.45}});
-        sciViewer.addSurface($3Dmol.SurfaceType.VDW, {opacity: 0.28, color: '#3185FF'}, {model: 0});
+        pm.setStyle({}, {cartoon: {color: '#2B5B9E', opacity: 0.35}});
+        sciViewer.addSurface($3Dmol.SurfaceType.VDW, {opacity: 0.22, color: '#3185FF'}, {model: 0});
       } else {
-        pm.setStyle({}, {cartoon: {color: 'spectrum', opacity: 0.72}});
+        pm.setStyle({}, {cartoon: {color: '#3185FF', opacity: 0.55}});
       }
     }
   }
