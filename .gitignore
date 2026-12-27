@@ -8,3 +8,4 @@
 /claude_build.log
 /.claude_prompt.txt
 /run_claude.sh
+/dist

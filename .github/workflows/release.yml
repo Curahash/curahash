@@ -1,0 +1,44 @@
+name: Release Binaries (Linux & Windows)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: curahash-linux-x86_64.tar.gz
+            is_windows: false
+          - os: windows-latest
+            artifact: curahash-windows-x86_64.zip
+            is_windows: true
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run tests
+        run: cargo test --workspace
+      - name: Build release binaries
+        run: cargo build --release --workspace
+      - name: Package Linux
+        if: ${{ !matrix.is_windows }}
+        run: |
+          mkdir -p dist/curahash-linux-x86_64
+          cp target/release/cura-node target/release/cura-wallet target/release/cura-miner README.md LICENSE SPEC.md dist/curahash-linux-x86_64/
+          tar -czf ${{ matrix.artifact }} -C dist curahash-linux-x86_64
+      - name: Package Windows
+        if: ${{ matrix.is_windows }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist\curahash-windows-x86_64 | Out-Null
+          Copy-Item target\release\cura-node.exe, target\release\cura-wallet.exe, target\release\cura-miner.exe, README.md, LICENSE, SPEC.md dist\curahash-windows-x86_64\
+          Compress-Archive -Path dist\curahash-windows-x86_64\* -DestinationPath ${{ matrix.artifact }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}
