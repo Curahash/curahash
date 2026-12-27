@@ -367,7 +367,7 @@ async fn main() -> Result<()> {
                     }
                 }
                 tokio::select! {
-                    _ = tokio::time::sleep(Duration::from_millis(1200)) => {}
+                    _ = tokio::time::sleep(Duration::from_millis(400)) => {}
                     _ = poll_notify.notified() => {}
                 }
             }
@@ -377,10 +377,20 @@ async fn main() -> Result<()> {
         let mut last_total: u64 = 0;
         let mut last_per_gpu: Vec<u64> = vec![0; gpu_workers.len()];
         let mut current_rate: f64 = 0.0;
+        let mut last_solved_height: u64 = 0;
         let mut tick = tokio::time::interval(Duration::from_secs(10));
         loop {
             tokio::select! {
                 Some((job, cand, is_block, gpu_idx)) = rx.recv() => {
+                    // Drop stale queued solutions immediately without spamming the node
+                    let cur_h = current_job
+                        .read()
+                        .ok()
+                        .and_then(|g| g.as_ref().map(|j| j.work.header.height))
+                        .unwrap_or(0);
+                    if job.work.header.height < cur_h || (is_block && job.work.header.height <= last_solved_height) {
+                        continue;
+                    }
                     let now_total = total_screened.load(Ordering::Relaxed);
                     let dt = last_log.elapsed().as_secs_f64().max(0.1);
                     let instant_rate = ((now_total.saturating_sub(last_total)) as f64) / dt;
@@ -430,16 +440,21 @@ async fn main() -> Result<()> {
                                     blocks_accepted,
                                 );
                             }
-                            Err(e) => eprintln!("[miner][GPU #{gpu_idx}] submitshare error: {e}"),
+                            Err(e) => { let es = e.to_string(); if es.contains("stale") || es.contains("bad height") { refresh_notify.notify_one(); } else { eprintln!("[miner][GPU #{gpu_idx}] submitshare error: {e}"); } },
                         }
                     } else if is_block {
                         match rpc_call(
                             &client,
                             &cli.node,
                             "submitblock",
-                            serde_json::json!({ "block": block }),
+                            serde_json::json!({
+                                "worker": cli.worker,
+                                "hashrate_lps": current_rate,
+                                "block": block,
+                            }),
                         ).await {
                             Ok(_) => {
+                                last_solved_height = last_solved_height.max(job.work.header.height);
                                 blocks_accepted += 1;
                                 refresh_notify.notify_one();
                                 println!(
@@ -450,7 +465,15 @@ async fn main() -> Result<()> {
                                     (cand.affinity_mkcal as f64) / 1000.0,
                                 );
                             }
-                            Err(e) => eprintln!("[miner][GPU #{gpu_idx}] submitblock error: {e}"),
+                            Err(e) => {
+                                let es = e.to_string();
+                                if es.contains("bad height") || es.contains("stale") || es.contains("prev_hash") {
+                                    last_solved_height = last_solved_height.max(job.work.header.height);
+                                    refresh_notify.notify_one();
+                                } else {
+                                    eprintln!("[miner][GPU #{gpu_idx}] submitblock error: {e}");
+                                }
+                            }
                         }
                     }
                 }
