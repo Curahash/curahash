@@ -1109,21 +1109,21 @@ const MINER_HTML: &str = r###"<!doctype html>
   function chTranslateDynamic(txt, lang){
     if(lang === 'en'){
       return txt
-        .replace(/Bloc #/g, 'Block #')
-        .replace(/Dernier #/g, 'Latest #')
-        .replace(/ shares acceptés/g, ' shares accepted')
-        .replace(/ nœuds P2P/g, ' P2P nodes')
-        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
-        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
-        .replace(/Rejets : /g, 'Rejected: ')
+        .replace(/Bloc #/g, 'Block #')
+        .replace(/Dernier #/g, 'Latest #')
+        .replace(/ shares acceptés/g, ' shares accepted')
+        .replace(/ nœuds P2P/g, ' P2P nodes')
+        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
+        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
+        .replace(/Rejets : /g, 'Rejected: ')
         .replace(/ en ligne \/ (\d+) worker\(s\)/g, ' online / $1 worker(s)')
-        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
-        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
-        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
+        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
+        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
+        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
         .replace(/ points réels · Pic /g, ' real points · Peak ')
-        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
+        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
         .replace(/ blocs · Pic /g, ' blocks · Peak ')
-        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
+        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
     }
     return txt;
   }
@@ -2172,21 +2172,21 @@ const SITE_HTML: &str = r###"<!doctype html>
   function chTranslateDynamic(txt, lang){
     if(lang === 'en'){
       return txt
-        .replace(/Bloc #/g, 'Block #')
-        .replace(/Dernier #/g, 'Latest #')
-        .replace(/ shares acceptés/g, ' shares accepted')
-        .replace(/ nœuds P2P/g, ' P2P nodes')
-        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
-        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
-        .replace(/Rejets : /g, 'Rejected: ')
+        .replace(/Bloc #/g, 'Block #')
+        .replace(/Dernier #/g, 'Latest #')
+        .replace(/ shares acceptés/g, ' shares accepted')
+        .replace(/ nœuds P2P/g, ' P2P nodes')
+        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
+        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
+        .replace(/Rejets : /g, 'Rejected: ')
         .replace(/ en ligne \/ (\d+) worker\(s\)/g, ' online / $1 worker(s)')
-        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
-        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
-        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
+        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
+        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
+        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
         .replace(/ points réels · Pic /g, ' real points · Peak ')
-        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
+        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
         .replace(/ blocs · Pic /g, ' blocks · Peak ')
-        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
+        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
     }
     return txt;
   }
@@ -2839,21 +2839,21 @@ const POOL_HTML: &str = r###"<!doctype html>
   function chTranslateDynamic(txt, lang){
     if(lang === 'en'){
       return txt
-        .replace(/Bloc #/g, 'Block #')
-        .replace(/Dernier #/g, 'Latest #')
-        .replace(/ shares acceptés/g, ' shares accepted')
-        .replace(/ nœuds P2P/g, ' P2P nodes')
-        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
-        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
-        .replace(/Rejets : /g, 'Rejected: ')
+        .replace(/Bloc #/g, 'Block #')
+        .replace(/Dernier #/g, 'Latest #')
+        .replace(/ shares acceptés/g, ' shares accepted')
+        .replace(/ nœuds P2P/g, ' P2P nodes')
+        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
+        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
+        .replace(/Rejets : /g, 'Rejected: ')
         .replace(/ en ligne \/ (\d+) worker\(s\)/g, ' online / $1 worker(s)')
-        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
-        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
-        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
+        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
+        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
+        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
         .replace(/ points réels · Pic /g, ' real points · Peak ')
-        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
+        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
         .replace(/ blocs · Pic /g, ' blocks · Peak ')
-        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
+        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
     }
     return txt;
   }
@@ -3559,21 +3559,21 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
   function chTranslateDynamic(txt, lang){
     if(lang === 'en'){
       return txt
-        .replace(/Bloc #/g, 'Block #')
-        .replace(/Dernier #/g, 'Latest #')
-        .replace(/ shares acceptés/g, ' shares accepted')
-        .replace(/ nœuds P2P/g, ' P2P nodes')
-        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
-        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
-        .replace(/Rejets : /g, 'Rejected: ')
+        .replace(/Bloc #/g, 'Block #')
+        .replace(/Dernier #/g, 'Latest #')
+        .replace(/ shares acceptés/g, ' shares accepted')
+        .replace(/ nœuds P2P/g, ' P2P nodes')
+        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
+        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
+        .replace(/Rejets : /g, 'Rejected: ')
         .replace(/ en ligne \/ (\d+) worker\(s\)/g, ' online / $1 worker(s)')
-        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
-        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
-        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
+        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
+        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
+        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
         .replace(/ points réels · Pic /g, ' real points · Peak ')
-        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
+        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
         .replace(/ blocs · Pic /g, ' blocks · Peak ')
-        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
+        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
     }
     return txt;
   }
@@ -4150,21 +4150,21 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
   function chTranslateDynamic(txt, lang){
     if(lang === 'en'){
       return txt
-        .replace(/Bloc #/g, 'Block #')
-        .replace(/Dernier #/g, 'Latest #')
-        .replace(/ shares acceptés/g, ' shares accepted')
-        .replace(/ nœuds P2P/g, ' P2P nodes')
-        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
-        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
-        .replace(/Rejets : /g, 'Rejected: ')
+        .replace(/Bloc #/g, 'Block #')
+        .replace(/Dernier #/g, 'Latest #')
+        .replace(/ shares acceptés/g, ' shares accepted')
+        .replace(/ nœuds P2P/g, ' P2P nodes')
+        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
+        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
+        .replace(/Rejets : /g, 'Rejected: ')
         .replace(/ en ligne \/ (\d+) worker\(s\)/g, ' online / $1 worker(s)')
-        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
-        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
-        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
+        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
+        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
+        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
         .replace(/ points réels · Pic /g, ' real points · Peak ')
-        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
+        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
         .replace(/ blocs · Pic /g, ' blocks · Peak ')
-        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
+        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
     }
     return txt;
   }
@@ -4852,21 +4852,21 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
   function chTranslateDynamic(txt, lang){
     if(lang === 'en'){
       return txt
-        .replace(/Bloc #/g, 'Block #')
-        .replace(/Dernier #/g, 'Latest #')
-        .replace(/ shares acceptés/g, ' shares accepted')
-        .replace(/ nœuds P2P/g, ' P2P nodes')
-        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
-        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
-        .replace(/Rejets : /g, 'Rejected: ')
+        .replace(/Bloc #/g, 'Block #')
+        .replace(/Dernier #/g, 'Latest #')
+        .replace(/ shares acceptés/g, ' shares accepted')
+        .replace(/ nœuds P2P/g, ' P2P nodes')
+        .replace(/Moy\. (\d+) s \/ bloc/g, 'Avg. $1 s / block')
+        .replace(/il y a (\d+ [smhj])/g, '$1 ago')
+        .replace(/Rejets : /g, 'Rejected: ')
         .replace(/ en ligne \/ (\d+) worker\(s\)/g, ' online / $1 worker(s)')
-        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
-        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
-        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
+        .replace(/Part Mainnet ≈ /g, 'Mainnet Share ≈ ')
+        .replace(/Part Testnet au prorata/g, 'Pro-rata Testnet share')
+        .replace(/\/ 20 000 blocs/g, '/ 20,000 blocks')
         .replace(/ points réels · Pic /g, ' real points · Peak ')
-        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
+        .replace(/Évolution Difficulté LWMA \(/g, 'LWMA Difficulty Evolution (')
         .replace(/ blocs · Pic /g, ' blocks · Peak ')
-        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
+        .replace(/\/ bloc PPLNS/g, '/ PPLNS block');
     }
     return txt;
   }
