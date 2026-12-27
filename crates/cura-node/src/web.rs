@@ -993,7 +993,7 @@ async function loadMiner(){
         <td class="mono"><strong>${w.worker||'rig'}</strong></td>
         <td>${isSolo?'<span class="ch-badge ch-badge-amber">SOLO</span>':'<span class="ch-badge ch-badge-cyan">PPLNS</span>'}</td>
         <td class="mono c-cyan">${chFmtHash(w.est_hashrate_lps||w.reported_hashrate_lps||0)}</td>
-        <td class="mono">${isSolo?'<span class="ch-badge ch-badge-amber">Réseau (SOLO)</span>':Number(w.share_difficulty||64).toLocaleString()}</td>
+        <td class="mono">${isSolo?'<span class="ch-badge ch-badge-amber">Réseau (SOLO)</span>':Number(w.current_share_diff||w.share_difficulty||64).toLocaleString()}</td>
         <td class="mono"><span class="c-green">${Number(w.shares_accepted||0).toLocaleString()}</span> / ${Number(w.shares_rejected||0)}</td>
         <td class="muted">${chAgo(w.last_seen)}</td>
       </tr>`;
@@ -2006,7 +2006,7 @@ function renderWorkers(){
   document.getElementById('wBody').innerHTML = rows.map(w=>{
     const isSolo = String(w.mode||'').toLowerCase() === 'solo';
     const hr = Number(w.est_hashrate_lps || w.reported_hashrate_lps || 0);
-    const diffTxt = isSolo ? '<span class="ch-badge ch-badge-amber">Réseau (SOLO)</span>' : Number(w.share_difficulty||64).toLocaleString();
+    const diffTxt = isSolo ? '<span class="ch-badge ch-badge-amber">Réseau (SOLO)</span>' : Number(w.current_share_diff||w.share_difficulty||64).toLocaleString();
     const mBadge = isSolo ? '<span class="ch-badge ch-badge-amber">SOLO</span>' : '<span class="ch-badge ch-badge-cyan">PPLNS</span>';
     const rej = Number(w.shares_rejected||0);
     return `<tr>
@@ -2089,13 +2089,18 @@ async function loadPool(){
       fetch('/api/blocks').then(r=>r.json()),
       fetch('/api/treasury').then(r=>r.json()).catch(()=>({})),
     ]);
-    const poolH = Number(ps.pool_hashrate_lps || 0);
+    allWorkers = pw.workers || [];
+    const sumWorkersH = allWorkers.reduce((s,w)=> s + Number(w.reported_hashrate_lps || w.est_hashrate_lps || 0), 0);
+    const uniqMiners = new Set(allWorkers.map(w=>w.address).filter(Boolean)).size;
+    const poolH = Number((net.nodes && net.nodes[0] && net.nodes[0].pool_hashrate_lps) || sumWorkersH || ps.est_pool_hashrate_lps || 0);
     const netH = Number(net.total_hashrate_lps || info.network_hashrate_lps || poolH);
+    const nMiners = Number(net.total_miners ?? uniqMiners);
+    const nWorkers = Number(ps.active_workers ?? allWorkers.length);
     document.getElementById('pNetHash').textContent = chFmtHash(netH);
     document.getElementById('pNetNodes').textContent = (net.total_nodes || 1) + ' nœuds P2P';
     document.getElementById('pPoolHash').textContent = chFmtHash(poolH);
     document.getElementById('pShares').textContent = Number(ps.total_shares_accepted||0).toLocaleString() + ' shares acceptés';
-    document.getElementById('pWorkers').textContent = `${ps.active_miners||0} / ${ps.active_workers||0}`;
+    document.getElementById('pWorkers').textContent = `${nMiners} / ${nWorkers}`;
     document.getElementById('pDiff').textContent = Number(info.difficulty||0).toLocaleString();
     document.getElementById('pHeight').textContent = 'Bloc #' + Number(info.height||0).toLocaleString();
     document.getElementById('pBlkPplns').textContent = Number(blks.total_pplns||0).toLocaleString();
@@ -2109,7 +2114,6 @@ async function loadPool(){
     document.getElementById('pTnPct').textContent = `#${h.toLocaleString()} / 20 000 blocs (${pct.toFixed(2)} %)`;
     document.getElementById('pTnBar').style.width = Math.max(1, pct) + '%';
 
-    allWorkers = pw.workers || [];
     curBlocks = blks.blocks || [];
     renderWorkers();
     renderBlockChart();
