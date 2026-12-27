@@ -11,13 +11,26 @@
 
 ---
 
+## Official Links
+
+| Resource | URL |
+|---|---|
+| **Official Website** | https://curahash.be |
+| **Official Mining Pool (PPLNS & SOLO)** | https://curahash.be/pool |
+| **Block Explorer & Recent Blocks** | https://curahash.be/explorer &bull; https://curahash.be/blocks |
+| **Science & Lab Portal (FAIR Exports)** | https://curahash.be/science |
+| **Non-Custodial Web Wallet** | https://curahash.be/wallet |
+| **Exchange Listing Treasury (2% Pool Fee, On-Chain)** | https://curahash.be/api/treasury |
+| **Official Discord Community** | https://discord.gg/QcXWVRxj5U |
+| **Source Code & Releases** | https://github.com/Curahash/curahash &bull; https://github.com/Curahash/curahash/releases |
+
 ## Overview
 
 **CuraHash (`CURA`)** replaces arbitrary hashing with **`MolHash-V2`**, a deterministic integer/fixed-point 3D molecular screening kernel that runs identically bit-for-bit on CPUs and GPUs (NVIDIA / AMD / Intel via OpenCL).
 
 - **Equal Full Nodes = Built-in Pool:** Every `cura-node` validates blocks, serves a pure Crypto Explorer (`/explorer`), a Science & Lab Portal (`/science`), a non-custodial browser Web Wallet (`/wallet`), and a built-in **Solo or PPLNS** mining pool (`/pool`) with VarDiff.
 - **Real Protein Targets (RCSB PDB, `CC0-1.0`):** `1VQQ` (MRSA PBP2a), `4TZK` (MDR-TB InhA), `3QGT` (Malaria PfDHFR), `3UE3` (*A. baumannii* PBP3), `3UHM` (*P. aeruginosa* LpxC).
-- **Lab-Grade Chemical Space:** `1,073,741,824 (1.07 Billion)` RDKit-validated medicinal SMILES (`100%` PAINS-clean, `99.98%` Brenk-clean), secondary certification via **AutoDock Vina `1.2.7`**, 3D `.SDF` poses, FAIR `bundle.json`, and **PubChem / ZINC20** links.
+- **Lab-Grade Chemical Space:** `1,073,741,824 (1.07 Billion)` RDKit-validated medicinal SMILES (with automated RDKit/PAINS/Brenk screening & SA-Score filtering on `/science`), secondary certification via **AutoDock Vina `1.2.7`**, 3D `.SDF` poses, FAIR `bundle.json`, and **PubChem / ZINC20** links.
 - **Honest Scientific Scope:** `MolHash-V2` and AutoDock Vina are computational screening tools. Computational affinity is **not** proof of biological activity or medical efficacy; wet-lab *in vitro* validation is required.
 
 ## Benchmark Summary (AutoDock Vina 1.2.7 + EMBL-EBI ChEMBL)
@@ -30,6 +43,7 @@
 
 ## Tokenomics & Consensus
 
+- **Fair Launch & Transparent Listing Treasury (Option A):** `0%` premine. `2%` official pool fee on `curahash.be` is routed transparently on-chain to the public Exchange Listing Treasury (`/api/treasury`).
 - **Ticker:** `CURA` (`1 CURA = 100,000,000 mol`), Bech32m addresses (`cura1...`)
 - **Initial Block Reward:** `10 CURA` (~60 s target), halving every `1,051,200` blocks (`~21M` halving phase) + `0.5 CURA` tail emission
 - **Chain Isolation:** `chain_id = 1` (Mainnet), `chain_id = 2` (Testnet), Ed25519 strict signatures (`CURAHASH_TX_V2`)
