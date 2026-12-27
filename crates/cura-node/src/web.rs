@@ -1619,7 +1619,7 @@ footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--border);color
   <div class="pool-head">
     <div>
       <h1>Pool de Minage CuraHash <span class="pill pill-b" style="vertical-align:middle;font-size:13px">Hybride PPLNS + SOLO</span></h1>
-      <div class="muted small" style="margin-top:4px">Noyau scientifique <strong>MolHash-V2 (1,07 milliard de molécules × 10 protéines PDB OMS)</strong> · Paiements directs on-chain (0 seuil) · Frais 1 %</div>
+      <div class="muted small" style="margin-top:4px">Noyau scientifique <strong>MolHash-V2 (1,07 milliard de molécules × 10 protéines PDB OMS)</strong> · Paiements directs on-chain (0 seuil) · Frais 2 % (Pot de Listing)</div>
     </div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <a class="btn btn-sec btn-sm" href="/blocks">Voir tous les blocs →</a>
@@ -1680,6 +1680,21 @@ footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--border);color
     <div style="margin-top:10px;height:8px;border-radius:999px;background:#07101f;overflow:hidden;border:1px solid rgba(251,191,36,.22)">
       <div id="treasuryBar" style="height:100%;width:1.5%;background:linear-gradient(90deg,#f59e0b,#2dd4bf);transition:width .4s"></div>
     </div>
+  </section>
+
+  <!-- PPLNS VS SOLO BLOCKS BREAKDOWN -->
+  <section class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+      <div>
+        <h2 style="margin:0">Blocs Trouvés : PPLNS vs SOLO</h2>
+        <div class="muted small" style="margin-top:3px">Répartition temps réel sur les derniers blocs de la blockchain (1 paiement = SOLO · multi-paiements = PPLNS)</div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <div class="kpi" style="min-width:155px;padding:10px 14px;background:#081120;border-color:rgba(56,189,248,.3)"><div class="lbl">Blocs PPLNS</div><div class="val" id="blkPplnsCnt" style="color:#38bdf8;font-size:22px">—</div><div class="sub" id="blkPplnsLast">Dernier : —</div></div>
+        <div class="kpi" style="min-width:155px;padding:10px 14px;background:#081120;border-color:rgba(251,191,36,.32)"><div class="lbl">Blocs SOLO</div><div class="val" id="blkSoloCnt" style="color:#fbbf24;font-size:22px">—</div><div class="sub" id="blkSoloLast">Dernier : —</div></div>
+      </div>
+    </div>
+    <div id="blkModeStrip" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"></div>
   </section>
 
   <!-- LIVE HASHRATE CHART -->
@@ -1821,7 +1836,20 @@ async function lookupMine(silent){
 function clearLookup(){localStorage.removeItem('curahash_my_addr');document.getElementById('addrLookup').value='';document.getElementById('myDash').style.display='none';}
 async function refreshPool(){
   try{
-    const [info, wks, tr]=await Promise.all([fetch('/api/info').then(r=>r.json()), fetch('/api/pool/workers').then(r=>r.json()), fetch('/api/treasury').then(r=>r.json()).catch(()=>null)]);
+    const [info, wks, tr, blksRes]=await Promise.all([fetch('/api/info').then(r=>r.json()), fetch('/api/pool/workers').then(r=>r.json()), fetch('/api/treasury').then(r=>r.json()).catch(()=>null), fetch('/api/blocks?limit=200').then(r=>r.json()).catch(()=>({blocks:[]}))]);
+    const bList=(blksRes&&blksRes.blocks)||[];
+    const pplnsB=bList.filter(b=>(b.payouts||0)>1);
+    const soloB=bList.filter(b=>(b.payouts||0)<=1);
+    if(document.getElementById('blkPplnsCnt')){
+      document.getElementById('blkPplnsCnt').textContent=String(pplnsB.length);
+      document.getElementById('blkSoloCnt').textContent=String(soloB.length);
+      document.getElementById('blkPplnsLast').textContent=pplnsB.length?('Dernier : #'+pplnsB[0].height+' · '+pplnsB[0].target_id):'Aucun bloc';
+      document.getElementById('blkSoloLast').textContent=soloB.length?('Dernier : #'+soloB[0].height+' · '+soloB[0].target_id):'Aucun bloc SOLO';
+      document.getElementById('blkModeStrip').innerHTML=bList.slice(0,18).map(b=>{
+        const isS=(b.payouts||0)<=1;
+        return `<span class="pill ${isS?'pill-a':'pill-b'}" title="${escH(b.miner||'')}">#${b.height} ${isS?'SOLO':'PPLNS'}</span>`;
+      }).join('');
+    }
     if(tr && document.getElementById('trBal')){
       document.getElementById('trFee').textContent=Number(tr.fee_pct||2).toFixed(1);
       document.getElementById('trAddr').textContent=tr.address||'—';
@@ -3216,6 +3244,12 @@ const I18N_JS: &str = r##"(function(){
     ["% de frais de la pool officielle sont reversés directement au financement du listing exchange :","% official pool fee goes directly to the public exchange listing treasury:"],
     ["Objectif :","Goal:"],
     ["Part Testnet :","Testnet Share:"],
+    ["Blocs Trouvés : PPLNS vs SOLO","Blocks Found: PPLNS vs SOLO"],
+    ["Blocs PPLNS","PPLNS Blocks"],
+    ["Blocs SOLO","SOLO Blocks"],
+    ["Dernier :","Latest:"],
+    ["Aucun bloc SOLO","No SOLO blocks yet"],
+    ["Frais 2 % (Pot de Listing)","2% Fee (Listing Treasury)"],
     ["Part actuelle du Testnet :","Current Testnet Share:"],
     ["1 % de la totalité Mainnet redistribué au prorata au snapshot final","1% of total Mainnet supply redistributed pro-rata at final snapshot"],
     ["worker(s) connecté(s)","connected worker(s)"],
