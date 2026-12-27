@@ -56,6 +56,8 @@ fn now_secs() -> u64 {
 pub fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/", get(index_html))
+        .route("/pool", get(pool_page))
+        .route("/explorer", get(explorer_page))
         .route("/rpc", post(handle_rpc))
         // Pool Operator & Explorer public REST API
         .route("/api/info", get(api_info))
@@ -426,186 +428,383 @@ async fn index_html() -> Html<&'static str> {
     Html(SITE_HTML)
 }
 
-const SITE_HTML: &str = r#"<!DOCTYPE html>
-<html lang="fr">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>CuraHash (CURA) — Open-Source Proof-of-Useful-Work for Antibiotic Discovery</title>
-<style>
-  :root { --bg:#070b14; --card:#0f172a; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#22d3ee; --green:#34d399; --purple:#a78bfa; }
-  * { box-sizing:border-box; margin:0; padding:0; }
-  body { font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
-  .wrap { max-width:1180px; margin:0 auto; padding:24px 18px 60px; }
-  header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; padding-bottom:20px; border-bottom:1px solid var(--border); margin-bottom:24px; }
-  .brand { font-size:1.55rem; font-weight:800; letter-spacing:-.02em; color:#fff; }
-  .brand span { color:var(--accent); }
-  .badge { display:inline-block; padding:4px 10px; border-radius:999px; font-size:.78rem; font-weight:600; background:rgba(34,211,238,.12); color:var(--accent); border:1px solid rgba(34,211,238,.3); }
-  .hero { background:linear-gradient(135deg,#0f172a,#111827 60%,#0c2a3a); border:1px solid var(--border); border-radius:16px; padding:28px; margin-bottom:22px; }
-  .hero h1 { font-size:1.8rem; margin-bottom:10px; color:#fff; }
-  .hero p { color:var(--muted); max-width:860px; font-size:.98rem; }
-  .grid4 { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px; margin-bottom:22px; }
-  .stat { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
-  .stat .k { font-size:.78rem; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
-  .stat .v { font-size:1.45rem; font-weight:700; color:#fff; margin-top:4px; }
-  .stat .s { font-size:.8rem; color:var(--green); margin-top:2px; }
-  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:16px; margin-bottom:22px; }
-  .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:20px; margin-bottom:20px; }
-  .card h2 { font-size:1.1rem; color:#fff; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; }
-  .card ul { padding-left:18px; color:var(--muted); font-size:.92rem; }
-  .card li { margin-bottom:6px; }
-  .card li strong { color:var(--text); }
-  table { width:100%; border-collapse:collapse; font-size:.86rem; }
-  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--border); }
-  th { color:var(--muted); font-weight:600; font-size:.76rem; text-transform:uppercase; }
-  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; background:#020617; padding:2px 6px; border-radius:5px; color:var(--accent); font-size:.82rem; }
-  pre { background:#020617; border:1px solid var(--border); border-radius:10px; padding:12px; overflow-x:auto; font-size:.8rem; color:#cbd5e1; margin-top:8px; }
-  a.btn { display:inline-block; padding:6px 12px; border-radius:8px; background:var(--accent); color:#04131b; font-weight:700; text-decoration:none; font-size:.8rem; }
-  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.8rem; }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <header>
-    <div class="brand">Cura<span>Hash</span> (CURA)</div>
-    <div>
-      <span class="badge" id="netBadge">MolHash-V1 · PoUW</span>
-      <span class="badge" id="poolBadge" style="margin-left:6px;">Pool: Solo/PPLNS</span>
-    </div>
-  </header>
+async fn pool_page() -> Html<&'static str> {
+    Html(POOL_HTML)
+}
 
-  <section class="hero">
-    <h1>Blockchain PoUW Open-Source pour la Découverte d'Antibiotiques &amp; Molécules</h1>
-    <p>Chaque bloc miné sur <strong>CuraHash (CURA)</strong> exécute un criblage déterministe <strong>MolHash-V1</strong> (affinité ligand-récepteur en arithmétique entière <code>i32/i64</code>) sur des cibles protéiques open-source (MRSA, tuberculose MDR-TB, paludisme…). Tous les nœuds sont égaux (zéro serveur maître), intègrent nativement une <strong>pool Solo + PPLNS</strong> et vérifient chaque bloc en <code>&lt; 1 ms</code> sur CPU.</p>
-  </section>
+async fn explorer_page() -> Html<&'static str> {
+    Html(EXPLORER_HTML)
+}
+
+const SITE_HTML: &str = r#"<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CuraHash (CURA) — Blockchain PoUW de Découverte Moléculaire</title>
+<style>
+:root { --bg:#070b14; --card:#0f172a; --card2:#131d33; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --green:#34d399; --amber:#fbbf24; --red:#f87171; }
+* { box-sizing:border-box; }
+body { margin:0; font-family:Inter,system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+nav { position:sticky; top:0; z-index:20; background:rgba(7,11,20,0.92); backdrop-filter:blur(10px); border-bottom:1px solid var(--border); }
+.nav-in { max-width:1240px; margin:0 auto; padding:14px 20px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+.brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:1.15rem; color:#fff; text-decoration:none; letter-spacing:-0.02em; }
+.brand span { color:var(--accent); }
+.nav-links { display:flex; gap:8px; flex-wrap:wrap; }
+.nav-links a { color:var(--muted); text-decoration:none; padding:7px 14px; border-radius:8px; font-size:0.9rem; font-weight:600; border:1px solid transparent; transition:all .15s; }
+.nav-links a:hover { color:#fff; background:var(--card); border-color:var(--border); }
+.nav-links a.active { color:#070b14; background:var(--accent); }
+.wrap { max-width:1240px; margin:0 auto; padding:28px 20px 60px; }
+.hero { background:linear-gradient(135deg,#0f172a 0%,#0b1f3a 100%); border:1px solid var(--border); border-radius:16px; padding:34px; margin-bottom:24px; }
+.hero h1 { margin:0 0 10px; font-size:2rem; color:#fff; letter-spacing:-0.03em; }
+.hero p { margin:0; color:var(--muted); max-width:780px; font-size:1.02rem; }
+.cta-row { display:flex; gap:12px; margin-top:20px; flex-wrap:wrap; }
+.btn { display:inline-block; padding:10px 18px; border-radius:10px; font-weight:700; text-decoration:none; font-size:0.92rem; border:1px solid var(--border); cursor:pointer; }
+.btn-primary { background:var(--accent); color:#070b14; border-color:var(--accent); }
+.btn-ghost { background:var(--card2); color:#fff; }
+.grid4 { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:22px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:18px; margin-bottom:22px; }
+.stat { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
+.stat .lbl { font-size:0.78rem; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted); }
+.stat .val { font-size:1.65rem; font-weight:800; color:#fff; margin-top:4px; }
+.stat .sub { font-size:0.82rem; color:var(--green); margin-top:4px; }
+.card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:20px; margin-bottom:20px; overflow-x:auto; }
+.card h2 { margin:0 0 14px; font-size:1.12rem; color:#fff; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+table { width:100%; border-collapse:collapse; font-size:0.88rem; }
+th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--border); }
+th { color:var(--muted); font-weight:600; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.04em; }
+.mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.83rem; }
+.pill { display:inline-block; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700; }
+.pill-green { background:rgba(52,211,153,0.14); color:var(--green); }
+.pill-blue { background:rgba(56,189,248,0.14); color:var(--accent); }
+.pill-amber { background:rgba(251,191,36,0.14); color:var(--amber); }
+pre { background:#060a12; border:1px solid var(--border); border-radius:10px; padding:14px; overflow-x:auto; font-size:0.84rem; color:#cbd5e1; margin:0; }
+input[type=text] { background:#060a12; border:1px solid var(--border); color:#fff; padding:10px 14px; border-radius:10px; width:100%; max-width:460px; font-family:ui-monospace,monospace; font-size:0.86rem; }
+.footer { text-align:center; color:var(--muted); font-size:0.82rem; margin-top:40px; }
+</style></head><body>
+<nav><div class="nav-in">
+  <a class="brand" href="/">Cura<span>Hash</span> <small style="font-weight:500;color:var(--muted);font-size:0.8rem;">CURA · Testnet v0.3</small></a>
+  <div class="nav-links">
+    <a href="/" class="active">Projet</a>
+    <a href="/pool">Pool Minage</a>
+    <a href="/explorer">Explorer &amp; Molécules</a>
+  </div>
+</div></nav>
+<div class="wrap">
+  <div class="hero">
+    <h1>Minage GPU utile pour la découverte d'antibiotiques</h1>
+    <p>CuraHash (<strong>CURA</strong>) est une blockchain Layer-1 100 % open-source où chaque GPU crible de vraies molécules candidates (SMILES) dans de vraies poches protéiques cristallographiques RCSB PDB grâce à l'algorithme déterministe <strong>MolHash-V1</strong>.</p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="/pool">Ouvrir la Pool de Minage</a>
+      <a class="btn btn-ghost" href="/explorer">Explorer Blocs &amp; Molécules</a>
+      <a class="btn btn-ghost" href="/api/discoveries.csv">Télécharger CSV Découvertes</a>
+    </div>
+  </div>
 
   <div class="grid4">
-    <div class="stat"><div class="k">Hauteur de Bloc</div><div class="v" id="stHeight">—</div><div class="s" id="stPeers">Pairs P2P : —</div></div>
-    <div class="stat"><div class="k">Difficulté (LWMA)</div><div class="v" id="stDiff">—</div><div class="s" id="stReward">Récompense : —</div></div>
-    <div class="stat"><div class="k">Pool Intégrée</div><div class="v" id="stPoolMode">—</div><div class="s" id="stWorkers">Workers actifs : —</div></div>
-    <div class="stat"><div class="k">CURA Émis / Brûlés</div><div class="v" id="stSupply">—</div><div class="s" id="stDisc">Molécules publiées : —</div></div>
+    <div class="stat"><div class="lbl">Hauteur Réseau</div><div class="val" id="sHeight">...</div><div class="sub" id="sNet">Testnet privé</div></div>
+    <div class="stat"><div class="lbl">Hashrate Pool</div><div class="val" id="sHr">...</div><div class="sub" id="sWorkers">0 worker</div></div>
+    <div class="stat"><div class="lbl">Difficulté LWMA</div><div class="val" id="sDiff">...</div><div class="sub">Cible : 60 s / bloc</div></div>
+    <div class="stat"><div class="lbl">Émission</div><div class="val" id="sSupply">...</div><div class="sub">21M phase 1 + 0,5 CURA tail</div></div>
   </div>
 
   <div class="grid2">
     <div class="card">
-      <h2>Tokenomics &amp; Utilité On-Chain</h2>
-      <ul>
-        <li><strong>Fair Launch :</strong> 0 % pré-mine, 0 % ICO — 100 % miné publiquement.</li>
-        <li><strong>Émission :</strong> 21 000 000 CURA (phase initiale), 20 CURA/bloc (60 s), halving tous les 2 ans + émission perpétuelle 0,5 CURA/bloc.</li>
-        <li><strong>Campagnes Scientifiques (<code>SubmitCampaign</code>) :</strong> dépôt en CURA pour ajouter une cible protéique — <strong>50 % brûlés</strong> (déflation) + <strong>50 % bonus mineurs</strong>.</li>
-        <li><strong>Gouvernance (<code>VoteCampaign</code>) :</strong> les détenteurs votent les maladies prioritaires.</li>
+      <h2>Algorithme MolHash-V1 (100 % déterministe)</h2>
+      <p style="color:var(--muted);margin-top:0;">Calcul 100 % entier (<code>i32/i64</code>, zéro flottant) garantissant une reproductibilité bit-à-bit entre <strong>NVIDIA, AMD, Intel et CPU</strong>.</p>
+      <ul style="color:var(--muted);padding-left:18px;margin:0;">
+        <li>Vraies structures X-ray RCSB PDB : <strong>1VQQ</strong> (MRSA PBP2a), <strong>4TZK</strong> (Tuberculose InhA), <strong>3QGT</strong> (Paludisme PfDHFR).</li>
+        <li>8 scaffolds antibiotiques x 16^3 radicaux = <strong>32 768 molécules SMILES</strong> évaluées en pose 3D rigide.</li>
+        <li>Vérification de chaque bloc sur CPU en <strong>&lt; 10 ms</strong>, <strong>&lt; 50 Mo VRAM</strong> par GPU.</li>
       </ul>
     </div>
     <div class="card">
-      <h2>API Opérateurs de Pool (Node = Pool)</h2>
-      <ul>
-        <li>Lancer un nœud égal en mode <strong>Solo</strong> ou <strong>PPLNS</strong> :</li>
+      <h2>Tokenomics &amp; Utilité réelle de CURA</h2>
+      <ul style="color:var(--muted);padding-left:18px;margin:0;">
+        <li><strong>Fair Launch</strong> : 0 % pré-mine, 0 % ICO, 20 CURA / bloc, halving tous les 2 ans, tail emission 0,5 CURA.</li>
+        <li><strong>Campagnes labos sur mesure</strong> : dépôt on-chain en <code>CURA</code> (<strong>50 % brûlés</strong> + <strong>50 % bonus mineurs</strong>).</li>
+        <li><strong>Nœuds égalitaires = Pool intégrée</strong> : chaque <code>cura-node</code> fait nœud complet P2P + Pool Solo/PPLNS sans serveur central.</li>
+        <li><strong>Sécurité &amp; Transparence</strong> : code MIT open-source, wallet chiffré local <code>Ed25519 + BIP39 + Argon2id + AES-256-GCM</code>.</li>
       </ul>
-      <pre>cura-node --datadir ./data --port 8350 --rpc-port 8352 \
-  --pool-mode pplns --pool-fee-bps 100 --pool-fee-address cura1...</pre>
-      <ul style="margin-top:10px;">
-        <li><strong>REST Pool API :</strong> <code>GET /api/pool/stats</code> · <code>/api/pool/workers</code> · <code>/api/pool/miner/:addr</code></li>
-        <li><strong>JSON-RPC Mineurs :</strong> <code>POST /rpc</code> → <code>getwork</code>, <code>submitshare</code>, <code>submitblock</code></li>
-      </ul>
+    </div>
+  </div>
+  <div class="footer">CuraHash Open-Source Project · MIT License · Les scores MolHash-V1 sont des prédictions computationnelles de recherche, non un avis médical.</div>
+</div>
+<script>
+const fmtHr = v => v >= 1e6 ? (v/1e6).toFixed(2)+' M lig/s' : (v >= 1e3 ? (v/1e3).toFixed(1)+' k lig/s' : (v||0).toFixed(0)+' lig/s');
+async function load(){
+  const info = await fetch('/api/info').then(r=>r.json());
+  document.getElementById('sHeight').textContent = '#' + info.height;
+  document.getElementById('sNet').textContent = (info.testnet ? 'Testnet' : 'Mainnet') + ' · ' + info.peers + ' pairs P2P';
+  document.getElementById('sHr').textContent = fmtHr(info.pool?.est_pool_hashrate_lps || 0);
+  document.getElementById('sWorkers').textContent = (info.pool?.active_workers || 0) + ' worker(s) actif(s)';
+  document.getElementById('sDiff').textContent = info.difficulty;
+  document.getElementById('sSupply').textContent = (info.total_minted_mol / 1e8).toFixed(1) + ' CURA';
+}
+load(); setInterval(load, 5000);
+</script></body></html>"#;
+
+const POOL_HTML: &str = r#"<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CuraHash Pool — Dashboard Minage Live</title>
+<style>
+:root { --bg:#070b14; --card:#0f172a; --card2:#131d33; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --green:#34d399; --amber:#fbbf24; --red:#f87171; }
+* { box-sizing:border-box; }
+body { margin:0; font-family:Inter,system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+nav { position:sticky; top:0; z-index:20; background:rgba(7,11,20,0.92); backdrop-filter:blur(10px); border-bottom:1px solid var(--border); }
+.nav-in { max-width:1240px; margin:0 auto; padding:14px 20px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+.brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:1.15rem; color:#fff; text-decoration:none; letter-spacing:-0.02em; }
+.brand span { color:var(--accent); }
+.nav-links { display:flex; gap:8px; flex-wrap:wrap; }
+.nav-links a { color:var(--muted); text-decoration:none; padding:7px 14px; border-radius:8px; font-size:0.9rem; font-weight:600; border:1px solid transparent; transition:all .15s; }
+.nav-links a:hover { color:#fff; background:var(--card); border-color:var(--border); }
+.nav-links a.active { color:#070b14; background:var(--accent); }
+.wrap { max-width:1240px; margin:0 auto; padding:28px 20px 60px; }
+.hero { background:linear-gradient(135deg,#0f172a 0%,#0b1f3a 100%); border:1px solid var(--border); border-radius:16px; padding:34px; margin-bottom:24px; }
+.hero h1 { margin:0 0 10px; font-size:2rem; color:#fff; letter-spacing:-0.03em; }
+.hero p { margin:0; color:var(--muted); max-width:780px; font-size:1.02rem; }
+.cta-row { display:flex; gap:12px; margin-top:20px; flex-wrap:wrap; }
+.btn { display:inline-block; padding:10px 18px; border-radius:10px; font-weight:700; text-decoration:none; font-size:0.92rem; border:1px solid var(--border); cursor:pointer; }
+.btn-primary { background:var(--accent); color:#070b14; border-color:var(--accent); }
+.btn-ghost { background:var(--card2); color:#fff; }
+.grid4 { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:22px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:18px; margin-bottom:22px; }
+.stat { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
+.stat .lbl { font-size:0.78rem; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted); }
+.stat .val { font-size:1.65rem; font-weight:800; color:#fff; margin-top:4px; }
+.stat .sub { font-size:0.82rem; color:var(--green); margin-top:4px; }
+.card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:20px; margin-bottom:20px; overflow-x:auto; }
+.card h2 { margin:0 0 14px; font-size:1.12rem; color:#fff; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+table { width:100%; border-collapse:collapse; font-size:0.88rem; }
+th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--border); }
+th { color:var(--muted); font-weight:600; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.04em; }
+.mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.83rem; }
+.pill { display:inline-block; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700; }
+.pill-green { background:rgba(52,211,153,0.14); color:var(--green); }
+.pill-blue { background:rgba(56,189,248,0.14); color:var(--accent); }
+.pill-amber { background:rgba(251,191,36,0.14); color:var(--amber); }
+pre { background:#060a12; border:1px solid var(--border); border-radius:10px; padding:14px; overflow-x:auto; font-size:0.84rem; color:#cbd5e1; margin:0; }
+input[type=text] { background:#060a12; border:1px solid var(--border); color:#fff; padding:10px 14px; border-radius:10px; width:100%; max-width:460px; font-family:ui-monospace,monospace; font-size:0.86rem; }
+.footer { text-align:center; color:var(--muted); font-size:0.82rem; margin-top:40px; }
+</style></head><body>
+<nav><div class="nav-in">
+  <a class="brand" href="/">Cura<span>Hash</span> <small style="font-weight:500;color:var(--green);font-size:0.8rem;">POOL LIVE</small></a>
+  <div class="nav-links">
+    <a href="/">Projet</a>
+    <a href="/pool" class="active">Pool Minage</a>
+    <a href="/explorer">Explorer &amp; Molécules</a>
+  </div>
+</div></nav>
+<div class="wrap">
+  <div class="grid4">
+    <div class="stat"><div class="lbl">Hashrate Pool Live</div><div class="val" style="color:var(--accent)" id="pHr">...</div><div class="sub" id="pMode">PPLNS</div></div>
+    <div class="stat"><div class="lbl">Workers Actifs</div><div class="val" id="pWorkers">...</div><div class="sub" id="pShares">0 shares</div></div>
+    <div class="stat"><div class="lbl">Blocs Pool / Hauteur</div><div class="val" id="pBlocks">...</div><div class="sub" id="pDiff">Diff: ...</div></div>
+    <div class="stat"><div class="lbl">Frais Pool &amp; Diff Share</div><div class="val" id="pFee">...</div><div class="sub">Paiement direct coinbase</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Workers Connectés (Live) <span class="pill pill-green" id="pRefresh">Auto-refresh 4s</span></h2>
+    <table>
+      <thead><tr><th>Statut</th><th>Worker</th><th>Adresse</th><th>Hashrate Live</th><th>Shares (OK / Rej)</th><th>Meilleure Affinité</th><th>Dernier Share</th></tr></thead>
+      <tbody id="tbWorkers"><tr><td colspan="7">Chargement...</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>Statistiques Mineur par Adresse</h2>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+        <input type="text" id="addrInput" placeholder="cura1...">
+        <button class="btn btn-primary" onclick="lookupMiner()">Consulter</button>
+      </div>
+      <div id="minerOut" style="color:var(--muted);font-size:0.9rem;">Entrez votre adresse <code>cura1...</code> pour voir vos shares, votre part PPLNS et vos workers.</div>
+    </div>
+
+    <div class="card">
+      <h2>Connecter un Mineur (NVIDIA / AMD / Intel / CPU)</h2>
+      <pre id="cmdBox">./cura-miner --node https://curahash.94.104.195.130.sslip.io \
+  --address VOTRE_ADRESSE_CURA1 \
+  --worker mon_rig --backend auto --devices all</pre>
+      <p style="color:var(--muted);font-size:0.84rem;margin:10px 0 0;">API Opérateurs : <code>/api/pool/stats</code> · <code>/api/pool/workers</code> · <code>/api/pool/miner/:addr</code> · JSON-RPC <code>/rpc</code></p>
     </div>
   </div>
 
   <div class="card">
-    <h2>Mineurs &amp; Hashrate Live (Pool Intégrée)</h2>
+    <h2>Derniers Blocs Trouvés</h2>
     <table>
-      <thead><tr><th>Worker</th><th>Adresse</th><th>Hashrate Live</th><th>Shares (OK / Rej)</th><th>Meilleure Affinité</th></tr></thead>
-      <tbody id="tbWorkers"><tr><td colspan="5">Aucun worker actif...</td></tr></tbody>
-    </table>
-  </div>
-
-  <div class="card">
-    <h2>Campagnes Scientifiques Actives (Vraies Poches RCSB PDB)</h2>
-    <table>
-      <thead><tr><th>ID</th><th>Protéine Cible</th><th>Maladie</th><th>PDB</th><th>Bonus Pool</th><th>Meilleure Affinité</th><th>Candidats</th></tr></thead>
-      <tbody id="tbCampaigns"><tr><td colspan="7">Chargement…</td></tr></tbody>
-    </table>
-  </div>
-
-  <div class="card">
-    <h2>Meilleures Molécules Découvertes (Open-Source) <a class="btn" href="/api/discoveries.csv">Télécharger CSV</a></h2>
-    <table>
-      <thead><tr><th>Cible</th><th>Scaffold | SMILES Valide</th><th>Affinité (kcal/mol)</th><th>Masse (Da)</th><th>Atomes</th><th>Lipinski</th><th>Nonce</th></tr></thead>
-      <tbody id="tbDisc"><tr><td colspan="7">En attente des premiers blocs…</td></tr></tbody>
-    </table>
-  </div>
-
-  <div class="card">
-    <h2>Derniers Blocs &amp; Mineurs</h2>
-    <table>
-      <thead><tr><th>Hauteur</th><th>Hash</th><th>Cible</th><th>Affinité</th><th>Mineur</th><th>Tx / Payouts</th></tr></thead>
-      <tbody id="tbBlocks"><tr><td colspan="6">Chargement…</td></tr></tbody>
+      <thead><tr><th>Hauteur</th><th>Hash Bloc</th><th>Difficulté</th><th>Récompense</th><th>Cible PDB</th><th>Affinité</th></tr></thead>
+      <tbody id="tbBlocks"><tr><td colspan="6">Chargement...</td></tr></tbody>
     </table>
   </div>
 </div>
 <script>
-async function refresh() {
-  try {
-    const [info, blocks, camps, disc, wk] = await Promise.all([
-      fetch('/api/info').then(r=>r.json()),
-      fetch('/api/blocks').then(r=>r.json()),
-      fetch('/api/campaigns').then(r=>r.json()),
-      fetch('/api/discoveries').then(r=>r.json()),
-      fetch('/api/pool/workers').then(r=>r.json()),
-    ]);
-    const fmtHr = (v) => v >= 1e6 ? (v/1e6).toFixed(2)+' M lig/s' : (v >= 1e3 ? (v/1e3).toFixed(1)+' k lig/s' : v.toFixed(0)+' lig/s');
-    document.getElementById('netBadge').textContent = (info.testnet ? 'TESTNET' : 'MAINNET') + ' · MolHash-V1';
-    document.getElementById('poolBadge').textContent = 'Pool: ' + (info.pool?.mode || 'solo').toUpperCase();
-    document.getElementById('stHeight').textContent = '#' + info.height;
-    document.getElementById('stPeers').textContent = 'Pairs P2P : ' + info.peers;
-    document.getElementById('stDiff').textContent = info.difficulty;
-    document.getElementById('stReward').textContent = 'Récompense : ' + info.block_reward;
-    document.getElementById('stPoolMode').textContent = (info.pool?.mode || 'solo').toUpperCase() + ' (' + ((info.pool?.fee_bps||0)/100).toFixed(1) + '%)';
-    document.getElementById('stWorkers').textContent = 'Hashrate: ' + fmtHr(info.pool?.est_pool_hashrate_lps || 0) + ' · Workers: ' + (info.pool?.active_workers ?? 0);
-    const minted = (info.total_minted_mol / 1e8).toFixed(2);
-    const burned = (info.total_burned_mol / 1e8).toFixed(2);
-    document.getElementById('stSupply').textContent = minted + ' / ' + burned;
-    document.getElementById('stDisc').textContent = 'Molécules publiées : ' + info.discoveries_count;
+const fmtHr = v => v >= 1e6 ? (v/1e6).toFixed(2)+' M lig/s' : (v >= 1e3 ? (v/1e3).toFixed(1)+' k lig/s' : (v||0).toFixed(0)+' lig/s');
+const ago = ts => { const d = Math.max(0, Math.floor(Date.now()/1000) - ts); return d < 60 ? d+'s' : Math.floor(d/60)+'m'; };
 
-    const ws = wk.workers || [];
-    document.getElementById('tbWorkers').innerHTML = ws.length ? ws.map(w => `<tr><td><strong>${w.worker}</strong></td><td class="mono">${w.address.slice(0,24)}...</td><td style="color:var(--accent);font-weight:700;">${fmtHr(w.est_hashrate_lps || 0)}</td><td>${w.shares_accepted} / ${w.shares_rejected}</td><td style="color:var(--green);font-weight:700;">${(w.best_affinity_mkcal/1000).toFixed(3)} kcal/mol</td></tr>`).join('') : '<tr><td colspan="5">Aucun worker actif...</td></tr>';
+async function loadPool(){
+  const [info, wk, bl] = await Promise.all([
+    fetch('/api/info').then(r=>r.json()),
+    fetch('/api/pool/workers').then(r=>r.json()),
+    fetch('/api/blocks').then(r=>r.json()),
+  ]);
+  const pool = info.pool || {};
+  document.getElementById('pHr').textContent = fmtHr(pool.est_pool_hashrate_lps || 0);
+  document.getElementById('pMode').textContent = 'Mode ' + String(pool.mode || 'pplns').toUpperCase() + ' · Fenêtre ' + (pool.window_size || 500);
+  document.getElementById('pWorkers').textContent = pool.active_workers ?? 0;
+  document.getElementById('pShares').textContent = (pool.total_shares_accepted || 0) + ' shares acceptés';
+  document.getElementById('pBlocks').textContent = (pool.blocks_found || 0) + ' / #' + info.height;
+  document.getElementById('pDiff').textContent = 'Difficulté réseau : ' + info.difficulty;
+  document.getElementById('pFee').textContent = ((pool.fee_bps || 0)/100).toFixed(2) + '% · diff ' + (pool.share_difficulty || 16);
 
-    document.getElementById('tbCampaigns').innerHTML = (camps.campaigns || []).map(c => `
-      <tr>
-        <td class="mono">${c.target_id}</td>
-        <td><strong>${c.name}</strong></td>
-        <td>${c.disease}</td>
-        <td class="mono">${c.pdb}</td>
-        <td>${c.bonus_pool_cura.toFixed(2)} CURA</td>
-        <td style="color:var(--green);font-weight:700;">${c.candidates_found ? c.best_affinity_kcal.toFixed(3)+' kcal/mol' : '—'}</td>
-        <td>${c.candidates_found}</td>
-      </tr>`).join('');
+  const now = Math.floor(Date.now()/1000);
+  const ws = (wk.workers || []).sort((a,b) => b.last_seen - a.last_seen);
+  document.getElementById('tbWorkers').innerHTML = ws.length ? ws.map(w => {
+    const online = (now - w.last_seen) <= 120;
+    return `<tr>
+      <td><span class="pill ${online ? 'pill-green' : 'pill-amber'}">${online ? 'ACTIF' : 'INACTIF'}</span></td>
+      <td><strong>${w.worker}</strong></td>
+      <td class="mono">${w.address.slice(0,22)}...</td>
+      <td style="color:${online ? 'var(--accent)' : 'var(--muted)'};font-weight:700;">${online ? fmtHr(w.est_hashrate_lps) : '0 lig/s'}</td>
+      <td>${w.shares_accepted} / ${w.shares_rejected}</td>
+      <td style="color:var(--green);font-weight:700;">${(w.best_affinity_mkcal/1000).toFixed(3)} kcal/mol</td>
+      <td style="color:var(--muted)">il y a ${ago(w.last_seen)}</td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="7">Aucun worker connecté.</td></tr>';
 
-    const ds = disc.discoveries || [];
-    document.getElementById('tbDisc').innerHTML = ds.length ? ds.slice(0,15).map(d => `
-      <tr>
-        <td class="mono">${d.target_id}</td>
-        <td class="mono">${d.formula}</td>
-        <td style="color:var(--green);font-weight:700;">${(d.affinity_mkcal/1000).toFixed(3)}</td>
-        <td>${d.molecular_weight_da} Da</td>
-        <td>${d.heavy_atoms}</td>
-        <td>${d.lipinski_pass ? 'PASS' : 'WARN'}</td>
-        <td class="mono">${d.nonce}</td>
-      </tr>`).join('') : '<tr><td colspan="7">En attente des premiers blocs minés…</td></tr>';
-
-    document.getElementById('tbBlocks').innerHTML = (blocks.blocks || []).slice(0,15).map(b => `
-      <tr>
-        <td><strong>#${b.height}</strong></td>
-        <td class="mono">${b.hash.slice(0,16)}…</td>
-        <td class="mono">${b.target_id}</td>
-        <td style="color:var(--green);">${b.height ? b.affinity_kcal.toFixed(3)+' kcal/mol' : 'Genesis'}</td>
-        <td class="mono">${b.miner ? b.miner.slice(0,22)+'…' : 'Genesis (0 pre-mine)'}</td>
-        <td>${b.tx_count} tx · ${b.payouts} out</td>
-      </tr>`).join('');
-  } catch (e) { console.error(e); }
+  const blocks = (bl.blocks || []).slice(0, 15);
+  document.getElementById('tbBlocks').innerHTML = blocks.map(b => `
+    <tr>
+      <td><strong>#${b.height}</strong></td>
+      <td class="mono">${b.hash.slice(0,20)}...</td>
+      <td>${b.difficulty}</td>
+      <td>${(b.reward_mol/1e8).toFixed(2)} CURA</td>
+      <td><span class="pill pill-blue">${b.target_id}</span></td>
+      <td style="color:var(--green);font-weight:700;">${(b.affinity_mkcal/1000).toFixed(3)} kcal/mol</td>
+    </tr>`).join('');
 }
-refresh();
-setInterval(refresh, 4000);
-</script>
-</body>
-</html>
-"#;
+
+async function lookupMiner(){
+  const addr = document.getElementById('addrInput').value.trim();
+  if(!addr) return;
+  const r = await fetch('/api/pool/miner/' + encodeURIComponent(addr)).then(x=>x.json());
+  document.getElementById('minerOut').innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
+      <div class="stat"><div class="lbl">Shares Fenêtre PPLNS</div><div class="val" style="font-size:1.3rem">${r.window_shares ?? 0}</div></div>
+      <div class="stat"><div class="lbl">Part PPLNS Estimée</div><div class="val" style="font-size:1.3rem;color:var(--green)">${((r.est_pplns_share_pct || 0)).toFixed(2)}%</div></div>
+      <div class="stat"><div class="lbl">Workers</div><div class="val" style="font-size:1.3rem">${(r.workers || []).length}</div></div>
+    </div>`;
+}
+loadPool(); setInterval(loadPool, 4000);
+</script></body></html>"#;
+
+const EXPLORER_HTML: &str = r#"<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CuraHash Explorer — Blocs, Campagnes PDB &amp; Molécules</title>
+<style>
+:root { --bg:#070b14; --card:#0f172a; --card2:#131d33; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --green:#34d399; --amber:#fbbf24; --red:#f87171; }
+* { box-sizing:border-box; }
+body { margin:0; font-family:Inter,system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+nav { position:sticky; top:0; z-index:20; background:rgba(7,11,20,0.92); backdrop-filter:blur(10px); border-bottom:1px solid var(--border); }
+.nav-in { max-width:1240px; margin:0 auto; padding:14px 20px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+.brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:1.15rem; color:#fff; text-decoration:none; letter-spacing:-0.02em; }
+.brand span { color:var(--accent); }
+.nav-links { display:flex; gap:8px; flex-wrap:wrap; }
+.nav-links a { color:var(--muted); text-decoration:none; padding:7px 14px; border-radius:8px; font-size:0.9rem; font-weight:600; border:1px solid transparent; transition:all .15s; }
+.nav-links a:hover { color:#fff; background:var(--card); border-color:var(--border); }
+.nav-links a.active { color:#070b14; background:var(--accent); }
+.wrap { max-width:1240px; margin:0 auto; padding:28px 20px 60px; }
+.hero { background:linear-gradient(135deg,#0f172a 0%,#0b1f3a 100%); border:1px solid var(--border); border-radius:16px; padding:34px; margin-bottom:24px; }
+.hero h1 { margin:0 0 10px; font-size:2rem; color:#fff; letter-spacing:-0.03em; }
+.hero p { margin:0; color:var(--muted); max-width:780px; font-size:1.02rem; }
+.cta-row { display:flex; gap:12px; margin-top:20px; flex-wrap:wrap; }
+.btn { display:inline-block; padding:10px 18px; border-radius:10px; font-weight:700; text-decoration:none; font-size:0.92rem; border:1px solid var(--border); cursor:pointer; }
+.btn-primary { background:var(--accent); color:#070b14; border-color:var(--accent); }
+.btn-ghost { background:var(--card2); color:#fff; }
+.grid4 { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:22px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:18px; margin-bottom:22px; }
+.stat { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
+.stat .lbl { font-size:0.78rem; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted); }
+.stat .val { font-size:1.65rem; font-weight:800; color:#fff; margin-top:4px; }
+.stat .sub { font-size:0.82rem; color:var(--green); margin-top:4px; }
+.card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:20px; margin-bottom:20px; overflow-x:auto; }
+.card h2 { margin:0 0 14px; font-size:1.12rem; color:#fff; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+table { width:100%; border-collapse:collapse; font-size:0.88rem; }
+th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--border); }
+th { color:var(--muted); font-weight:600; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.04em; }
+.mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.83rem; }
+.pill { display:inline-block; padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700; }
+.pill-green { background:rgba(52,211,153,0.14); color:var(--green); }
+.pill-blue { background:rgba(56,189,248,0.14); color:var(--accent); }
+.pill-amber { background:rgba(251,191,36,0.14); color:var(--amber); }
+pre { background:#060a12; border:1px solid var(--border); border-radius:10px; padding:14px; overflow-x:auto; font-size:0.84rem; color:#cbd5e1; margin:0; }
+input[type=text] { background:#060a12; border:1px solid var(--border); color:#fff; padding:10px 14px; border-radius:10px; width:100%; max-width:460px; font-family:ui-monospace,monospace; font-size:0.86rem; }
+.footer { text-align:center; color:var(--muted); font-size:0.82rem; margin-top:40px; }
+</style></head><body>
+<nav><div class="nav-in">
+  <a class="brand" href="/">Cura<span>Hash</span> <small style="font-weight:500;color:var(--accent);font-size:0.8rem;">EXPLORER</small></a>
+  <div class="nav-links">
+    <a href="/">Projet</a>
+    <a href="/pool">Pool Minage</a>
+    <a href="/explorer" class="active">Explorer &amp; Molécules</a>
+  </div>
+</div></nav>
+<div class="wrap">
+  <div class="card">
+    <h2>Campagnes Protéiques Actives (Structures RCSB PDB Réelles)</h2>
+    <table>
+      <thead><tr><th>ID</th><th>Cible Protéique</th><th>Maladie</th><th>Référence PDB</th><th>Affinité Seuil</th><th>Meilleur Score</th><th>Candidats</th></tr></thead>
+      <tbody id="tbCamps"><tr><td colspan="7">Chargement...</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Dernières Molécules SMILES Découvertes <a class="btn btn-ghost" style="padding:6px 12px;font-size:0.8rem;" href="/api/discoveries.csv">Export CSV</a></h2>
+    <table>
+      <thead><tr><th>Cible</th><th>Affinité</th><th>Scaffold | SMILES</th><th>Poids Mol.</th><th>Lipinski</th><th>Hash Preuve</th></tr></thead>
+      <tbody id="tbDisc"><tr><td colspan="6">Chargement...</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Blocs Récents</h2>
+    <table>
+      <thead><tr><th>Hauteur</th><th>Hash</th><th>Difficulté</th><th>Tx</th><th>Récompense</th><th>Cible</th></tr></thead>
+      <tbody id="tbBlocks"><tr><td colspan="6">Chargement...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+<script>
+async function loadExp(){
+  const [camps, disc, bl] = await Promise.all([
+    fetch('/api/campaigns').then(r=>r.json()),
+    fetch('/api/discoveries').then(r=>r.json()),
+    fetch('/api/blocks').then(r=>r.json()),
+  ]);
+  document.getElementById('tbCamps').innerHTML = (camps.campaigns || []).map(c => `
+    <tr>
+      <td><span class="pill pill-blue">${c.target_id}</span></td>
+      <td><strong>${c.name}</strong></td>
+      <td style="color:var(--muted)">${c.disease}</td>
+      <td class="mono">${c.pdb_reference}</td>
+      <td>${(c.min_affinity_mkcal/1000).toFixed(2)} kcal/mol</td>
+      <td style="color:var(--green);font-weight:700;">${c.best_affinity_mkcal < 0 ? (c.best_affinity_mkcal/1000).toFixed(3)+' kcal/mol' : '—'}</td>
+      <td>${c.discoveries_count}</td>
+    </tr>`).join('');
+
+  document.getElementById('tbDisc').innerHTML = (disc.discoveries || []).slice(0, 30).map(d => `
+    <tr>
+      <td><span class="pill pill-blue">${d.target_id}</span></td>
+      <td style="color:var(--green);font-weight:700;">${(d.affinity_mkcal/1000).toFixed(3)} kcal/mol</td>
+      <td class="mono">${d.formula}</td>
+      <td>${d.molecular_weight_da} Da</td>
+      <td><span class="pill ${d.lipinski_pass ? 'pill-green' : 'pill-amber'}">${d.lipinski_pass ? 'PASS' : 'WARN'}</span></td>
+      <td class="mono">${(d.proof_hash || '').slice(0,16)}...</td>
+    </tr>`).join('');
+
+  document.getElementById('tbBlocks').innerHTML = (bl.blocks || []).slice(0, 25).map(b => `
+    <tr>
+      <td><strong>#${b.height}</strong></td>
+      <td class="mono">${b.hash.slice(0,22)}...</td>
+      <td>${b.difficulty}</td>
+      <td>${b.tx_count}</td>
+      <td>${(b.reward_mol/1e8).toFixed(2)} CURA</td>
+      <td><span class="pill pill-blue">${b.target_id}</span></td>
+    </tr>`).join('');
+}
+loadExp(); setInterval(loadExp, 6000);
+</script></body></html>"#;
