@@ -1910,7 +1910,7 @@ async function refreshPool(){
     document.getElementById('wkBadge').textContent=lastWorkers.length+' actif(s)';
     document.getElementById('wkBody').innerHTML=lastWorkers.length?lastWorkers.map(w=>{
       const ok=w.shares_accepted||0, rj=w.shares_rejected||0;
-      return `<tr><td><span class="sdot sdot-g"></span></td><td class="mono"><strong>${escH(w.worker)}</strong> <span class="pill ${(w.mode==='solo')?'pill-a':'pill-b'}">${(w.mode||'pplns').toUpperCase()}</span></td><td class="mono"><a href="javascript:void(0)" onclick="document.getElementById('addrLookup').value='${escH(w.address)}';lookupMine()">${escH(shortA(w.address))}</a></td><td><strong>${fmtH(w.reported_hashrate_lps)}</strong></td><td class="mono">${w.current_share_diff}</td><td>${(w.mode==='solo')?'<span class="pill pill-a">Direct Bloc</span>':('<span class="pill pill-g">'+ok+'</span> <span class="pill '+(rj?'pill-r':'pill-b')+'">'+rj+'</span>')}</td><td class="mono" style="color:#2dd4bf">${((w.best_affinity_mkcal||0)/1000).toFixed(3)} kcal/mol</td></tr>`;
+      return `<tr><td><span class="sdot sdot-g"></span></td><td class="mono"><strong>${escH(w.worker)}</strong> <span class="pill ${(w.mode==='solo')?'pill-a':'pill-b'}">${(w.mode||'pplns').toUpperCase()}</span></td><td class="mono"><a href="javascript:void(0)" onclick="document.getElementById('addrLookup').value='${escH(w.address)}';lookupMine()">${escH(shortA(w.address))}</a></td><td><strong>${fmtH(w.reported_hashrate_lps)}</strong></td><td class="mono">${(w.mode==='solo')?'Réseau (SOLO)':w.current_share_diff}</td><td>${(w.mode==='solo')?'<span class="pill pill-a">Direct Bloc</span>':('<span class="pill pill-g">'+ok+'</span> <span class="pill '+(rj?'pill-r':'pill-b')+'">'+rj+'</span>')}</td><td class="mono" style="color:#2dd4bf">${((w.best_affinity_mkcal||0)/1000).toFixed(3)} kcal/mol</td></tr>`;
     }).join(''):'<tr><td colspan="7" class="muted">Aucun worker connecté.</td></tr>';
     if(document.getElementById('addrLookup').value.trim()) lookupMine(true);
   }catch(e){
@@ -3282,6 +3282,7 @@ const I18N_JS: &str = r##"(function(){
     ["Compteur total exact depuis le bloc #1 (1 paiement = SOLO · multi-paiements = PPLNS)","Exact total count since block #1 (1 payout = SOLO · multi-payout = PPLNS)"],
     ["Blocs PPLNS","PPLNS Blocks"],
     ["Blocs SOLO","SOLO Blocks"],
+    ["Réseau (SOLO)","Network (SOLO)"],
     ["Dernier :","Latest:"],
     ["Aucun bloc SOLO","No SOLO blocks yet"],
     ["Frais 2 % (Pot de Listing)","2% Fee (Listing Treasury)"],
