@@ -1462,6 +1462,7 @@ async fn serve_logo_svg() -> impl IntoResponse {
 
 async fn serve_miner_linux() -> impl IntoResponse {
     let candidates = [
+        "/home/aque/curahash/dist/curahash-v1.0.1-testnet-linux-x86_64.tar.gz",
         "/home/aque/curahash/dist/curahash-v0.7.0-linux-x86_64.tar.gz",
         "/home/aque/curahash/dist/curahash-v0.5.0-linux-x86_64.tar.gz",
     ];
@@ -2552,7 +2553,7 @@ const POOL_HTML: &str = r###"<!doctype html>
         <span class="ch-badge ch-badge-cyan">Fenêtre 500 shares · Frais 2 %</span>
       </div>
       <p class="small muted" style="margin:0 0 8px">Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.</p>
-      <div class="ch-code-box" id="cmdPplns">./cura-miner --node https://curahash.be --address VOTRE_ADRESSE_CURA1 --worker rig01 --gpu<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(this.parentNode.childNodes[0].textContent,this)">Copier</button></div>
+      <div class="ch-code-box" id="cmdPplns">./cura-miner --node https://curahash.be --address VOTRE_ADRESSE_CURA1 --worker rig01<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(this.parentNode.childNodes[0].textContent,this)">Copier</button></div>
     </div>
     <div class="ch-card">
       <div class="ch-card-head">
@@ -2564,7 +2565,7 @@ const POOL_HTML: &str = r###"<!doctype html>
         <a class="ch-btn ch-btn-teal ch-btn-sm" href="https://github.com/Curahash/curahash/releases" target="_blank" rel="noopener">Télécharger cura-node (GitHub) ↗</a>
       </div>
       <p class="small muted" style="margin:0 0 8px">Minez en SOLO directement sur votre nœud local (<span class="mono">./cura-node --peers 94.104.195.130:8350</span>) :</p>
-      <div class="ch-code-box" id="cmdSolo">./cura-miner --node http://127.0.0.1:8352 --address VOTRE_ADRESSE_CURA1 --worker solo01 --gpu --solo<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(this.parentNode.childNodes[0].textContent,this)">Copier</button></div>
+      <div class="ch-code-box" id="cmdSolo">./cura-miner --node http://127.0.0.1:8352 --address VOTRE_ADRESSE_CURA1 --worker solo01 --solo<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(this.parentNode.childNodes[0].textContent,this)">Copier</button></div>
     </div>
   </div>
 

@@ -33,7 +33,8 @@ enum BackendArg {
 #[derive(Parser)]
 #[command(
     name = "cura-miner",
-    about = "CuraHash (CURA) All-in-One GPU (NVIDIA/AMD/Intel) & CPU MolHash-V1 Miner"
+    version = "1.0.1-testnet",
+    about = "CuraHash (CURA) All-in-One GPU (NVIDIA/AMD/Intel) & CPU MolHash-V2 Miner"
 )]
 struct Cli {
     /// Node/Pool HTTP RPC URL
