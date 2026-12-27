@@ -1128,6 +1128,7 @@ const MINER_HTML: &str = r###"<!doctype html>
     return txt;
   }
   const CH_ORIG = new WeakMap();
+  const CH_LAST = new WeakMap();
   const CH_PH_ORIG = new WeakMap();
   function applyChLang(lang){
     document.documentElement.lang = lang;
@@ -1138,19 +1139,19 @@ const MINER_HTML: &str = r###"<!doctype html>
     while((n = w.nextNode())){
       if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
       const cur = n.nodeValue;
-      // Refresh original if JS dynamically updated the text since last translation
-      if(!CH_ORIG.has(n)) CH_ORIG.set(n, cur);
+      if(!CH_ORIG.has(n) || (CH_LAST.has(n) && cur !== CH_LAST.get(n))) CH_ORIG.set(n, cur);
       const orig = CH_ORIG.get(n);
       const trimmed = orig.trim();
+      let target;
       if(lang === 'fr'){
         const mapped = CH_EN_TO_FR[trimmed];
-        const target = mapped ? orig.replace(trimmed, mapped) : orig;
-        if(n.nodeValue !== target) n.nodeValue = target;
+        target = mapped ? orig.replace(trimmed, mapped) : orig;
       } else {
         const mapped = CH_FR_TO_EN[trimmed];
-        const target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
-        if(n.nodeValue !== target) n.nodeValue = target;
+        target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
       }
+      if(n.nodeValue !== target) n.nodeValue = target;
+      CH_LAST.set(n, target);
     }
     document.querySelectorAll('input[placeholder]').forEach(inp=>{
       if(!CH_PH_ORIG.has(inp)) CH_PH_ORIG.set(inp, inp.placeholder);
@@ -2190,6 +2191,7 @@ const SITE_HTML: &str = r###"<!doctype html>
     return txt;
   }
   const CH_ORIG = new WeakMap();
+  const CH_LAST = new WeakMap();
   const CH_PH_ORIG = new WeakMap();
   function applyChLang(lang){
     document.documentElement.lang = lang;
@@ -2200,19 +2202,19 @@ const SITE_HTML: &str = r###"<!doctype html>
     while((n = w.nextNode())){
       if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
       const cur = n.nodeValue;
-      // Refresh original if JS dynamically updated the text since last translation
-      if(!CH_ORIG.has(n)) CH_ORIG.set(n, cur);
+      if(!CH_ORIG.has(n) || (CH_LAST.has(n) && cur !== CH_LAST.get(n))) CH_ORIG.set(n, cur);
       const orig = CH_ORIG.get(n);
       const trimmed = orig.trim();
+      let target;
       if(lang === 'fr'){
         const mapped = CH_EN_TO_FR[trimmed];
-        const target = mapped ? orig.replace(trimmed, mapped) : orig;
-        if(n.nodeValue !== target) n.nodeValue = target;
+        target = mapped ? orig.replace(trimmed, mapped) : orig;
       } else {
         const mapped = CH_FR_TO_EN[trimmed];
-        const target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
-        if(n.nodeValue !== target) n.nodeValue = target;
+        target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
       }
+      if(n.nodeValue !== target) n.nodeValue = target;
+      CH_LAST.set(n, target);
     }
     document.querySelectorAll('input[placeholder]').forEach(inp=>{
       if(!CH_PH_ORIG.has(inp)) CH_PH_ORIG.set(inp, inp.placeholder);
@@ -2856,6 +2858,7 @@ const POOL_HTML: &str = r###"<!doctype html>
     return txt;
   }
   const CH_ORIG = new WeakMap();
+  const CH_LAST = new WeakMap();
   const CH_PH_ORIG = new WeakMap();
   function applyChLang(lang){
     document.documentElement.lang = lang;
@@ -2866,19 +2869,19 @@ const POOL_HTML: &str = r###"<!doctype html>
     while((n = w.nextNode())){
       if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
       const cur = n.nodeValue;
-      // Refresh original if JS dynamically updated the text since last translation
-      if(!CH_ORIG.has(n)) CH_ORIG.set(n, cur);
+      if(!CH_ORIG.has(n) || (CH_LAST.has(n) && cur !== CH_LAST.get(n))) CH_ORIG.set(n, cur);
       const orig = CH_ORIG.get(n);
       const trimmed = orig.trim();
+      let target;
       if(lang === 'fr'){
         const mapped = CH_EN_TO_FR[trimmed];
-        const target = mapped ? orig.replace(trimmed, mapped) : orig;
-        if(n.nodeValue !== target) n.nodeValue = target;
+        target = mapped ? orig.replace(trimmed, mapped) : orig;
       } else {
         const mapped = CH_FR_TO_EN[trimmed];
-        const target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
-        if(n.nodeValue !== target) n.nodeValue = target;
+        target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
       }
+      if(n.nodeValue !== target) n.nodeValue = target;
+      CH_LAST.set(n, target);
     }
     document.querySelectorAll('input[placeholder]').forEach(inp=>{
       if(!CH_PH_ORIG.has(inp)) CH_PH_ORIG.set(inp, inp.placeholder);
@@ -3575,6 +3578,7 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
     return txt;
   }
   const CH_ORIG = new WeakMap();
+  const CH_LAST = new WeakMap();
   const CH_PH_ORIG = new WeakMap();
   function applyChLang(lang){
     document.documentElement.lang = lang;
@@ -3585,19 +3589,19 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
     while((n = w.nextNode())){
       if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
       const cur = n.nodeValue;
-      // Refresh original if JS dynamically updated the text since last translation
-      if(!CH_ORIG.has(n)) CH_ORIG.set(n, cur);
+      if(!CH_ORIG.has(n) || (CH_LAST.has(n) && cur !== CH_LAST.get(n))) CH_ORIG.set(n, cur);
       const orig = CH_ORIG.get(n);
       const trimmed = orig.trim();
+      let target;
       if(lang === 'fr'){
         const mapped = CH_EN_TO_FR[trimmed];
-        const target = mapped ? orig.replace(trimmed, mapped) : orig;
-        if(n.nodeValue !== target) n.nodeValue = target;
+        target = mapped ? orig.replace(trimmed, mapped) : orig;
       } else {
         const mapped = CH_FR_TO_EN[trimmed];
-        const target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
-        if(n.nodeValue !== target) n.nodeValue = target;
+        target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
       }
+      if(n.nodeValue !== target) n.nodeValue = target;
+      CH_LAST.set(n, target);
     }
     document.querySelectorAll('input[placeholder]').forEach(inp=>{
       if(!CH_PH_ORIG.has(inp)) CH_PH_ORIG.set(inp, inp.placeholder);
@@ -4165,6 +4169,7 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
     return txt;
   }
   const CH_ORIG = new WeakMap();
+  const CH_LAST = new WeakMap();
   const CH_PH_ORIG = new WeakMap();
   function applyChLang(lang){
     document.documentElement.lang = lang;
@@ -4175,19 +4180,19 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
     while((n = w.nextNode())){
       if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
       const cur = n.nodeValue;
-      // Refresh original if JS dynamically updated the text since last translation
-      if(!CH_ORIG.has(n)) CH_ORIG.set(n, cur);
+      if(!CH_ORIG.has(n) || (CH_LAST.has(n) && cur !== CH_LAST.get(n))) CH_ORIG.set(n, cur);
       const orig = CH_ORIG.get(n);
       const trimmed = orig.trim();
+      let target;
       if(lang === 'fr'){
         const mapped = CH_EN_TO_FR[trimmed];
-        const target = mapped ? orig.replace(trimmed, mapped) : orig;
-        if(n.nodeValue !== target) n.nodeValue = target;
+        target = mapped ? orig.replace(trimmed, mapped) : orig;
       } else {
         const mapped = CH_FR_TO_EN[trimmed];
-        const target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
-        if(n.nodeValue !== target) n.nodeValue = target;
+        target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
       }
+      if(n.nodeValue !== target) n.nodeValue = target;
+      CH_LAST.set(n, target);
     }
     document.querySelectorAll('input[placeholder]').forEach(inp=>{
       if(!CH_PH_ORIG.has(inp)) CH_PH_ORIG.set(inp, inp.placeholder);
@@ -4866,6 +4871,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     return txt;
   }
   const CH_ORIG = new WeakMap();
+  const CH_LAST = new WeakMap();
   const CH_PH_ORIG = new WeakMap();
   function applyChLang(lang){
     document.documentElement.lang = lang;
@@ -4876,19 +4882,19 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     while((n = w.nextNode())){
       if(!n.parentElement || /^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(n.parentElement.tagName)) continue;
       const cur = n.nodeValue;
-      // Refresh original if JS dynamically updated the text since last translation
-      if(!CH_ORIG.has(n)) CH_ORIG.set(n, cur);
+      if(!CH_ORIG.has(n) || (CH_LAST.has(n) && cur !== CH_LAST.get(n))) CH_ORIG.set(n, cur);
       const orig = CH_ORIG.get(n);
       const trimmed = orig.trim();
+      let target;
       if(lang === 'fr'){
         const mapped = CH_EN_TO_FR[trimmed];
-        const target = mapped ? orig.replace(trimmed, mapped) : orig;
-        if(n.nodeValue !== target) n.nodeValue = target;
+        target = mapped ? orig.replace(trimmed, mapped) : orig;
       } else {
         const mapped = CH_FR_TO_EN[trimmed];
-        const target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
-        if(n.nodeValue !== target) n.nodeValue = target;
+        target = mapped ? orig.replace(trimmed, mapped) : chTranslateDynamic(orig, 'en');
       }
+      if(n.nodeValue !== target) n.nodeValue = target;
+      CH_LAST.set(n, target);
     }
     document.querySelectorAll('input[placeholder]').forEach(inp=>{
       if(!CH_PH_ORIG.has(inp)) CH_PH_ORIG.set(inp, inp.placeholder);
