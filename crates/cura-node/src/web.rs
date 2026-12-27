@@ -81,6 +81,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/certified/:file", get(api_certified_sdf))
         // Pool Operator & Explorer public REST API
         .route("/api/info", get(api_info))
+        .route("/api/network/stats", get(api_network_stats))
         .route("/api/blocks", get(api_blocks))
         .route("/api/campaigns", get(api_campaigns))
         .route("/api/discoveries", get(api_discoveries))
@@ -122,6 +123,7 @@ async fn dispatch_rpc(
         "getinfo" => {
             let c = st.chain.read().await;
             let peers = st.p2p.peer_count().await;
+    let (net_nodes, net_workers, net_miners, net_hr, _) = st.p2p.network_summary().await;
             let pool = st.pool.read().await.stats();
             Ok(serde_json::json!({
                 "name": "CuraHash",
@@ -138,6 +140,12 @@ async fn dispatch_rpc(
                 "supply_cap_cura": INITIAL_SUPPLY_CAP_CURA,
                 "mempool_size": c.mempool.len(),
                 "peers": peers,
+        "network": {
+            "total_nodes": net_nodes,
+            "total_workers": net_workers,
+            "total_miners": net_miners,
+            "total_hashrate_lps": net_hr,
+        },
                 "campaigns": c.state.campaigns.len(),
                 "discoveries_count": c.discoveries.len(),
                 "pool": pool,
@@ -362,6 +370,17 @@ async fn dispatch_rpc(
         }
         other => Err(anyhow::anyhow!("unknown RPC method: {other}")),
     }
+}
+
+async fn api_network_stats(State(st): State<Arc<AppState>>) -> Json<serde_json::Value> {
+    let (total_nodes, total_workers, total_miners, total_hashrate_lps, nodes) = st.p2p.network_summary().await;
+    Json(serde_json::json!({
+        "total_nodes": total_nodes,
+        "total_workers": total_workers,
+        "total_miners": total_miners,
+        "total_hashrate_lps": total_hashrate_lps,
+        "nodes": nodes,
+    }))
 }
 
 async fn api_info(State(st): State<Arc<AppState>>) -> impl IntoResponse {
@@ -1565,6 +1584,7 @@ footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--border);color
     <div class="kpi"><div class="lbl">Difficulté Réseau</div><div class="val" id="pDiff">—</div><div class="sub" id="pShareDiff">VarDiff auto</div></div>
     <div class="kpi"><div class="lbl">Blocs Trouvés / Hauteur</div><div class="val" id="pBlocks">—</div><div class="sub" id="pReward">10 tCURA / bloc</div></div>
     <div class="kpi"><div class="lbl">Validité Shares Pool</div><div class="val" id="pValid" style="color:#34d399">—</div><div class="sub" id="pSharesSub">Fenêtre PPLNS 500</div></div>
+    <div class="kpi" style="border-color:rgba(129,140,248,.45)"><div class="lbl">Réseau Global Blockchain</div><div class="val" id="pNetNodes" style="color:#a5b4fc">—</div><div class="sub" id="pNetSub">Nœuds · Mineurs globaux</div></div>
   </section>
 
   <!-- PERSONAL MINER LOOKUP DASHBOARD (2Miners / HeroMiners style) -->
@@ -1736,6 +1756,7 @@ async function refreshPool(){
     document.getElementById('pBlocks').textContent=info.pool.blocks_found+' / #'+info.height;
     document.getElementById('pValid').textContent=vpct.toFixed(1)+' %';
     document.getElementById('pSharesSub').textContent=totOk+' valides · '+totRej+' rejets';
+    const net=info.network||{total_nodes:1,total_workers:lastWorkers.length,total_miners:uniq,total_hashrate_lps:totH}; document.getElementById('pNetNodes').textContent=net.total_nodes+' nœud(s)'; document.getElementById('pNetSub').textContent=net.total_workers+' workers · '+fmtH(net.total_hashrate_lps);
     document.getElementById('wkBadge').textContent=lastWorkers.length+' actif(s)';
     document.getElementById('wkBody').innerHTML=lastWorkers.length?lastWorkers.map(w=>{
       const ok=w.shares_accepted||0, rj=w.shares_rejected||0;

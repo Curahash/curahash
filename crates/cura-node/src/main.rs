@@ -109,6 +109,59 @@ async fn main() -> Result<()> {
 
     start_p2p(p2p_bind, hub.clone(), chain.clone()).await?;
 
+    // Decentralized P2P network telemetry gossip (nodes, miners & hashrate across the whole blockchain)
+    {
+        let hb_hub = hub.clone();
+        let hb_chain = chain.clone();
+        let hb_pool = pool.clone();
+        let node_id = blake3::hash(format!("{}-{}", hb_hub.listen_addr, std::process::id()).as_bytes())
+            .to_hex()[..16]
+            .to_string();
+        tokio::spawn(async move {
+            loop {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                let height = hb_chain.read().await.height();
+                let (active_workers, active_miners, pool_hashrate_lps) = {
+                    let p = hb_pool.read().await;
+                    let mut uniq = std::collections::BTreeSet::new();
+                    let mut wcnt = 0usize;
+                    let mut hr = 0.0f64;
+                    for w in p.workers.values() {
+                        if now.saturating_sub(w.last_seen) <= 180 {
+                            wcnt += 1;
+                            uniq.insert(w.address.clone());
+                            hr += w.reported_hashrate_lps;
+                        }
+                    }
+                    (wcnt, uniq.len(), hr)
+                };
+                let entry = crate::p2p::NodeStatEntry {
+                    node_id: node_id.clone(),
+                    listen_addr: hb_hub.listen_addr.clone(),
+                    active_workers,
+                    active_miners,
+                    pool_hashrate_lps,
+                    height,
+                    ts: now,
+                };
+                hb_hub.record_node_stats(entry).await;
+                hb_hub.broadcast(crate::p2p::P2pMsg::NodeStats {
+                    node_id: node_id.clone(),
+                    listen_addr: hb_hub.listen_addr.clone(),
+                    active_workers,
+                    active_miners,
+                    pool_hashrate_lps,
+                    height,
+                    ts: now,
+                });
+                tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+            }
+        });
+    }
+
     let app_state = Arc::new(AppState {
         chain: chain.clone(),
         p2p: hub.clone(),

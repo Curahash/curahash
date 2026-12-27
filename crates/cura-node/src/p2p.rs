@@ -1,7 +1,7 @@
 //! Decentralized equal-peer TCP P2P gossip with automatic peer discovery & persistent peers.json.
 //! Zero single point of failure: every node is identical and shares peers, blocks, and transactions.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -43,12 +43,33 @@ pub enum P2pMsg {
     NewTx {
         tx: Transaction,
     },
+    NodeStats {
+        node_id: String,
+        listen_addr: String,
+        active_workers: usize,
+        active_miners: usize,
+        pool_hashrate_lps: f64,
+        height: u64,
+        ts: u64,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NodeStatEntry {
+    pub node_id: String,
+    pub listen_addr: String,
+    pub active_workers: usize,
+    pub active_miners: usize,
+    pub pool_hashrate_lps: f64,
+    pub height: u64,
+    pub ts: u64,
 }
 
 pub struct P2pHub {
     pub listen_addr: String,
     pub known_peers: RwLock<BTreeSet<String>>,
     pub connected_peers: RwLock<BTreeSet<String>>,
+    pub network_nodes: RwLock<BTreeMap<String, NodeStatEntry>>,
     pub gossip_tx: broadcast::Sender<P2pMsg>,
 }
 
@@ -65,6 +86,7 @@ impl P2pHub {
             listen_addr,
             known_peers: RwLock::new(set),
             connected_peers: RwLock::new(BTreeSet::new()),
+            network_nodes: RwLock::new(BTreeMap::new()),
             gossip_tx,
         })
     }
@@ -81,6 +103,45 @@ impl P2pHub {
         let conn = self.connected_peers.read().await.iter().cloned().collect();
         let known = self.known_peers.read().await.iter().cloned().collect();
         (conn, known)
+    }
+
+    /// Record a node telemetry heartbeat; returns true if newer (should be re-gossiped).
+    pub async fn record_node_stats(&self, entry: NodeStatEntry) -> bool {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let mut map = self.network_nodes.write().await;
+        map.retain(|_, v| now.saturating_sub(v.ts) <= 120);
+        if let Some(prev) = map.get(&entry.node_id) {
+            if entry.ts <= prev.ts {
+                return false;
+            }
+        }
+        if map.len() < 256 || map.contains_key(&entry.node_id) {
+            map.insert(entry.node_id.clone(), entry);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub async fn network_summary(&self) -> (usize, usize, usize, f64, Vec<NodeStatEntry>) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let map = self.network_nodes.read().await;
+        let active: Vec<NodeStatEntry> = map
+            .values()
+            .filter(|v| now.saturating_sub(v.ts) <= 120)
+            .cloned()
+            .collect();
+        let nodes = active.len().max(1);
+        let workers: usize = active.iter().map(|v| v.active_workers).sum();
+        let miners: usize = active.iter().map(|v| v.active_miners).sum();
+        let hashrate: f64 = active.iter().map(|v| v.pool_hashrate_lps).sum();
+        (nodes, workers, miners, hashrate, active)
     }
 }
 
@@ -277,6 +338,36 @@ async fn handle_peer(
                         let mut c = chain.write().await;
                         if let Ok((_, true)) = c.add_tx(tx.clone()) {
                             hub.broadcast(P2pMsg::NewTx { tx });
+                        }
+                    }
+                    P2pMsg::NodeStats {
+                        node_id,
+                        listen_addr,
+                        active_workers,
+                        active_miners,
+                        pool_hashrate_lps,
+                        height,
+                        ts,
+                    } => {
+                        let entry = NodeStatEntry {
+                            node_id: node_id.clone(),
+                            listen_addr: listen_addr.clone(),
+                            active_workers,
+                            active_miners,
+                            pool_hashrate_lps,
+                            height,
+                            ts,
+                        };
+                        if hub.record_node_stats(entry).await {
+                            hub.broadcast(P2pMsg::NodeStats {
+                                node_id,
+                                listen_addr,
+                                active_workers,
+                                active_miners,
+                                pool_hashrate_lps,
+                                height,
+                                ts,
+                            });
                         }
                     }
                 }
