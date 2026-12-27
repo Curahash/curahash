@@ -1732,11 +1732,24 @@ async function lookupMine(silent){
     document.getElementById('myHash').textContent=fmtH(myH);
     document.getElementById('myWkCnt').textContent=mine.length+' worker(s) connecté(s)';
     const allSolo=mine.length>0 && mine.every(w=>w.mode==='solo');
-    document.getElementById('mySharePct').textContent=allSolo?'SOLO (100 %)':(pct.toFixed(1)+' %');
-    document.getElementById('myEstBlk').textContent=allSolo?'10.000 tCURA / bloc trouvé':('~'+(10*0.99*pct/100).toFixed(3)+' tCURA / bloc');
-    document.getElementById('myShares').textContent=accS+' / '+rejS;
-    document.getElementById('myBestAff').textContent=bestA?(bestA/1000).toFixed(3)+' kcal/mol':'En attente…';
-    document.getElementById('myWkBody').innerHTML=mine.length?mine.map(w=>`<tr><td class="mono"><strong>${w.worker}</strong> <span class="pill ${(w.mode==='solo')?'pill-a':'pill-b'}">${(w.mode||'pplns').toUpperCase()}</span></td><td>${fmtH(w.reported_hashrate_lps)}</td><td><span class="pill pill-g">${w.shares_accepted}</span> <span class="pill ${w.shares_rejected?'pill-r':'pill-b'}">${w.shares_rejected}</span></td><td><span class="sdot sdot-g"></span> Actif</td></tr>`).join(''):'<tr><td colspan="4" class="muted">Aucun worker actif sur cette adresse.</td></tr>';
+    const plistAll=(txs.transactions||txs.txs||txs.items||[]);
+    const soloBlocks=plistAll.filter(t=>(t.type||'')==='Coinbase').length;
+    if(allSolo){
+      document.getElementById('myModeLbl').textContent='Blocs SOLO Trouvés';
+      document.getElementById('mySharePct').textContent=soloBlocks+' bloc'+(soloBlocks>1?'s':'');
+      document.getElementById('myEstBlk').textContent='Mode SOLO · 100 % (10 tCURA / bloc)';
+      document.getElementById('mySharesLbl').textContent='Mode de Minage';
+      document.getElementById('myShares').textContent='SOLO Direct';
+      document.getElementById('myBestAff').textContent='Vise la diff. bloc (sans shares PPLNS)';
+    }else{
+      document.getElementById('myModeLbl').textContent='Ma Part PPLNS';
+      document.getElementById('mySharePct').textContent=pct.toFixed(1)+' %';
+      document.getElementById('myEstBlk').textContent='~'+(10*0.99*pct/100).toFixed(3)+' tCURA / bloc';
+      document.getElementById('mySharesLbl').textContent='Mes Shares (Valides / Rejets)';
+      document.getElementById('myShares').textContent=accS+' / '+rejS;
+      document.getElementById('myBestAff').textContent=bestA?(bestA/1000).toFixed(3)+' kcal/mol':'En attente…';
+    }
+    document.getElementById('myWkBody').innerHTML=mine.length?mine.map(w=>`<tr><td class="mono"><strong>${w.worker}</strong> <span class="pill ${(w.mode==='solo')?'pill-a':'pill-b'}">${(w.mode||'pplns').toUpperCase()}</span></td><td>${fmtH(w.reported_hashrate_lps)}</td><td>${(w.mode==='solo')?'<span class="pill pill-a">Direct Bloc</span>':('<span class="pill pill-g">'+w.shares_accepted+'</span> <span class="pill '+(w.shares_rejected?'pill-r':'pill-b')+'">'+w.shares_rejected+'</span>')}</td><td><span class="sdot sdot-g"></span> Actif</td></tr>`).join(''):'<tr><td colspan="4" class="muted">Aucun worker actif sur cette adresse.</td></tr>';
     const plist=(txs.transactions||txs.txs||txs.items||[]).slice(0,10);
     document.getElementById('myPayBody').innerHTML=plist.length?plist.map(t=>`<tr><td class="mono">#${t.block_height||t.height||'—'}</td><td><span class="pill pill-g">${t.type||t.kind||'Coinbase'}</span></td><td class="mono" style="color:#34d399">+${Number(t.amount_cura||0).toFixed(4)} tCURA</td></tr>`).join(''):'<tr><td colspan="3" class="muted">Paiements affichés dès le prochain bloc.</td></tr>';
   }catch(e){ if(!silent) console.error(e); }
