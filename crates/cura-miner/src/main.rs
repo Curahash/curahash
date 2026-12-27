@@ -1,33 +1,68 @@
-//! CuraHash (CURA) MolHash-V1 Proof-of-Useful-Work Miner.
-//! Works directly against any equal-peer `cura-node` in either Solo or built-in PPLNS Pool mode.
+//! CuraHash (CURA) All-in-One GPU/CPU Miner (`MolHash-V1`).
+//! Supports NVIDIA, AMD, and Intel GPUs via portable OpenCL 1.2 + multi-threaded CPU fallback.
+
+mod opencl;
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, Result};
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use cura_core::{Block, BlockHeader, PayoutOutput, Transaction};
-use cura_pouw::{difficulty_to_target, evaluate_candidate, hash_meets_target, MolecularCandidate, ProteinTarget};
+use cura_pouw::{
+    difficulty_to_target, evaluate_candidate, genesis_targets, hash_meets_target,
+    MolecularCandidate, ProteinTarget,
+};
 use rand::Rng;
 use rayon::prelude::*;
 use serde::Deserialize;
 
+use crate::opencl::{list_opencl_gpus, OpenClWorker};
+
+#[derive(Debug, Clone, Copy, ValueEnum, PartialEq, Eq)]
+enum BackendArg {
+    /// Auto-detect NVIDIA / AMD / Intel GPUs via OpenCL, falling back to CPU
+    Auto,
+    /// OpenCL GPU backend (NVIDIA + AMD + Intel)
+    Opencl,
+    /// Multi-threaded CPU backend
+    Cpu,
+}
+
 #[derive(Parser)]
-#[command(name = "cura-miner", about = "CuraHash (CURA) MolHash-V1 Useful-Work Miner")]
+#[command(
+    name = "cura-miner",
+    about = "CuraHash (CURA) All-in-One GPU (NVIDIA/AMD/Intel) & CPU MolHash-V1 Miner"
+)]
 struct Cli {
     /// Node/Pool HTTP RPC URL
     #[arg(long, default_value = "http://127.0.0.1:8352")]
     node: String,
     /// Payout address (cura1...)
-    #[arg(long)]
+    #[arg(long, default_value = "")]
     address: String,
     /// Worker name reported to the node's built-in pool
     #[arg(long, default_value = "rig1")]
     worker: String,
-    /// Number of CPU worker threads (0 = all logical cores)
+    /// Compute backend: auto, opencl (NVIDIA/AMD/Intel), or cpu
+    #[arg(long, value_enum, default_value_t = BackendArg::Auto)]
+    backend: BackendArg,
+    /// GPU device indices to use (e.g. "all", "0", "0,1")
+    #[arg(long, default_value = "all")]
+    devices: String,
+    /// Ligands evaluated per GPU kernel batch
+    #[arg(long, default_value_t = 131072)]
+    batch_size: u32,
+    /// Number of CPU threads when using CPU backend (0 = all logical cores)
     #[arg(long, default_value_t = 0)]
     threads: usize,
+    /// List detected NVIDIA / AMD / Intel OpenCL GPUs and exit
+    #[arg(long, default_value_t = false)]
+    list_devices: bool,
+    /// Run a bit-exact GPU-vs-CPU consensus self-test on all selected GPUs and exit
+    #[arg(long, default_value_t = false)]
+    self_test: bool,
     /// Stop after finding N blocks (0 = run forever)
     #[arg(long, default_value_t = 0)]
     max_blocks: u64,
@@ -43,7 +78,73 @@ struct WorkTemplate {
     pool_mode: String,
 }
 
-async fn rpc_call(client: &reqwest::Client, node: &str, method: &str, params: serde_json::Value) -> Result<serde_json::Value> {
+fn select_gpus(devices_arg: &str) -> Result<Vec<opencl::GpuDeviceInfo>> {
+    let all = list_opencl_gpus()?;
+    if devices_arg.eq_ignore_ascii_case("all") {
+        return Ok(all);
+    }
+    let indices: Vec<usize> = devices_arg
+        .split(',')
+        .filter_map(|s| s.trim().parse::<usize>().ok())
+        .collect();
+    Ok(all
+        .into_iter()
+        .filter(|d| indices.contains(&d.index))
+        .collect())
+}
+
+fn run_gpu_self_test(devices_arg: &str) -> Result<()> {
+    let gpus = select_gpus(devices_arg)?;
+    if gpus.is_empty() {
+        return Err(anyhow!("no OpenCL GPUs detected for --self-test"));
+    }
+    let targets = genesis_targets();
+    let target = &targets[0];
+    let prefix = b"curahash_bitexact_selftest_header_v1";
+    let easy_target = difficulty_to_target(4);
+
+    for gpu in gpus {
+        println!(
+            "[self-test] GPU #{}: {} ({}) | {} MiB VRAM | {} CUs",
+            gpu.index, gpu.name, gpu.vendor, gpu.vram_mib, gpu.compute_units
+        );
+        let worker = OpenClWorker::new(gpu)?;
+        let t0 = Instant::now();
+        let hit = worker.search_batch(prefix, target, &easy_target, 0, 65_536)?;
+        let dt = t0.elapsed();
+        let (nonce, gpu_aff, gpu_proof) =
+            hit.ok_or_else(|| anyhow!("GPU self-test did not find a hit in 65536 nonces"))?;
+        let cpu = evaluate_candidate(prefix, target, nonce);
+        if cpu.affinity_mkcal != gpu_aff || cpu.proof_hash != gpu_proof {
+            return Err(anyhow!(
+                "BIT-EXACT MISMATCH at nonce {nonce}: GPU aff={gpu_aff} vs CPU aff={}, proof match={}",
+                cpu.affinity_mkcal,
+                cpu.proof_hash == gpu_proof
+            ));
+        }
+        // Benchmark 262,144 ligands with impossible target to measure raw GPU throughput
+        let hard_target = [0u8; 32];
+        let b0 = Instant::now();
+        let _ = worker.search_batch(prefix, target, &hard_target, 1_000_000, 262_144)?;
+        let bdt = b0.elapsed().as_secs_f64().max(0.0001);
+        let lps = 262_144.0 / bdt;
+        println!(
+            "  PASS bit-exact match! nonce={nonce} affinity={:.3} kcal/mol ({}) | verify={:?} | bench={:.0} ligands/s",
+            (cpu.affinity_mkcal as f64) / 1000.0,
+            cpu.formula,
+            dt,
+            lps
+        );
+    }
+    Ok(())
+}
+
+async fn rpc_call(
+    client: &reqwest::Client,
+    node: &str,
+    method: &str,
+    params: serde_json::Value,
+) -> Result<serde_json::Value> {
     let body = serde_json::json!({
         "jsonrpc": "2.0",
         "id": 1,
@@ -66,20 +167,91 @@ async fn rpc_call(client: &reqwest::Client, node: &str, method: &str, params: se
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
+
+    if cli.list_devices {
+        match list_opencl_gpus() {
+            Ok(gpus) if !gpus.is_empty() => {
+                println!("Detected OpenCL GPUs (NVIDIA / AMD / Intel):");
+                for g in gpus {
+                    println!(
+                        "  [GPU #{}] {} | vendor={} | platform={} | {} MiB VRAM | {} CUs",
+                        g.index, g.name, g.vendor, g.platform, g.vram_mib, g.compute_units
+                    );
+                }
+            }
+            Ok(_) => println!("No OpenCL GPUs detected (CPU backend available)."),
+            Err(e) => println!("OpenCL runtime unavailable ({e}); CPU backend available."),
+        }
+        return Ok(());
+    }
+
+    if cli.self_test {
+        return run_gpu_self_test(&cli.devices);
+    }
+
+    if cli.address.is_empty() {
+        return Err(anyhow!("--address cura1... is required for mining"));
+    }
+
+    // Initialize GPU workers if Auto or OpenCL
+    let mut gpu_workers: Vec<Arc<OpenClWorker>> = Vec::new();
+    if cli.backend != BackendArg::Cpu {
+        match select_gpus(&cli.devices) {
+            Ok(gpus) if !gpus.is_empty() => {
+                for g in gpus {
+                    match OpenClWorker::new(g.clone()) {
+                        Ok(w) => {
+                            println!(
+                                "[GPU #{}] Initialized OpenCL MolHash-V1 on {} ({}, {} MiB VRAM)",
+                                g.index, g.name, g.vendor, g.vram_mib
+                            );
+                            gpu_workers.push(Arc::new(w));
+                        }
+                        Err(e) => eprintln!("[GPU #{}] Failed to init {}: {e}", g.index, g.name),
+                    }
+                }
+            }
+            Ok(_) => {
+                if cli.backend == BackendArg::Opencl {
+                    return Err(anyhow!("--backend opencl requested, but no OpenCL GPUs found"));
+                }
+            }
+            Err(e) => {
+                if cli.backend == BackendArg::Opencl {
+                    return Err(e);
+                }
+            }
+        }
+    }
+
+    let use_gpu = !gpu_workers.is_empty();
     let threads = if cli.threads == 0 {
-        std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4)
+        std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4)
     } else {
         cli.threads
     };
-    rayon::ThreadPoolBuilder::new().num_threads(threads).build_global()?;
+    if !use_gpu {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build_global()?;
+    }
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
         .build()?;
 
     println!(
-        "CuraHash Miner v0.1.0 | MolHash-V1 | threads={threads} | node={} | worker={}.{}",
-        cli.node, cli.address, cli.worker
+        "CuraHash All-in-One Miner v0.2.0 | backend={} | node={} | worker={}.{}",
+        if use_gpu {
+            format!("OpenCL ({} GPU)", gpu_workers.len())
+        } else {
+            format!("CPU ({threads} threads)")
+        },
+        cli.node,
+        cli.address,
+        cli.worker
     );
 
     let mut blocks_accepted = 0u64;
@@ -106,20 +278,38 @@ async fn main() -> Result<()> {
         let prefix = work.header.pow_prefix();
         let block_target = difficulty_to_target(work.header.difficulty);
         let share_target = difficulty_to_target(work.share_difficulty);
-        let min_aff = work.target.min_affinity_mkcal;
         let is_pplns = work.pool_mode.eq_ignore_ascii_case("pplns");
+        let active_target = if is_pplns { share_target } else { block_target };
 
-        let found_flag = Arc::new(AtomicBool::new(false));
-        let eval_count = Arc::new(AtomicU64::new(0));
-        let best_aff = Arc::new(AtomicI32::new(0));
         let start_nonce: u64 = rand::thread_rng().gen();
         let t0 = Instant::now();
 
-        // Screen a batch of 25,000 ligands per round before refreshing tip template
-        let batch_size: u64 = 25_000;
-        let winner: Option<(MolecularCandidate, bool)> = (0..batch_size)
-            .into_par_iter()
-            .find_map_any(|i| {
+        let (winner, screened): (Option<(MolecularCandidate, bool)>, u64) = if use_gpu {
+            let batch = cli.batch_size;
+            let n_gpus = gpu_workers.len() as u64;
+            let hit: Option<(MolecularCandidate, bool)> = gpu_workers
+                .par_iter()
+                .enumerate()
+                .find_map_any(|(idx, w)| {
+                    let nonce0 = start_nonce.wrapping_add((idx as u64) * (batch as u64));
+                    match w.search_batch(&prefix, &work.target, &active_target, nonce0, batch) {
+                        Ok(Some((nonce, _gpu_aff, _gpu_proof))) => {
+                            // Consensus-safe CPU re-verification (< 0.05 ms)
+                            let cand = evaluate_candidate(&prefix, &work.target, nonce);
+                            let is_block = hash_meets_target(&cand.proof_hash, &block_target);
+                            Some((cand, is_block))
+                        }
+                        _ => None,
+                    }
+                });
+            (hit, n_gpus * (batch as u64))
+        } else {
+            let found_flag = Arc::new(AtomicBool::new(false));
+            let eval_count = Arc::new(AtomicU64::new(0));
+            let best_aff = Arc::new(AtomicI32::new(0));
+            let min_aff = work.target.min_affinity_mkcal;
+            let batch_size: u64 = 25_000;
+            let hit = (0..batch_size).into_par_iter().find_map_any(|i| {
                 if found_flag.load(Ordering::Relaxed) {
                     return None;
                 }
@@ -130,7 +320,6 @@ async fn main() -> Result<()> {
                 if prev == 0 || cand.affinity_mkcal < prev {
                     best_aff.store(cand.affinity_mkcal, Ordering::Relaxed);
                 }
-
                 if cand.affinity_mkcal <= min_aff {
                     let is_block = hash_meets_target(&cand.proof_hash, &block_target);
                     let is_share = is_pplns && hash_meets_target(&cand.proof_hash, &share_target);
@@ -141,11 +330,11 @@ async fn main() -> Result<()> {
                 }
                 None
             });
+            (hit, eval_count.load(Ordering::Relaxed))
+        };
 
-        let dt = t0.elapsed().as_secs_f64().max(0.001);
-        let screened = eval_count.load(Ordering::Relaxed);
+        let dt = t0.elapsed().as_secs_f64().max(0.0001);
         let rate = (screened as f64) / dt;
-        let best = (best_aff.load(Ordering::Relaxed) as f64) / 1000.0;
 
         if let Some((cand, is_block)) = winner {
             let mut header = work.header.clone();
@@ -179,7 +368,7 @@ async fn main() -> Result<()> {
                             blocks_accepted += 1;
                         }
                         println!(
-                            "[PPLNS] height=#{} | {:.0} ligands/s | share={} block={} | {} | affinity={:.3} kcal/mol | total_shares={} total_blocks={}",
+                            "[PPLNS] height=#{} | {:.0} ligands/s | share={} block={} | {} | affinity={:.3} kcal/mol | shares={} blocks={}",
                             work.header.height,
                             rate,
                             res["share_accepted"],
@@ -226,8 +415,8 @@ async fn main() -> Result<()> {
             }
         } else {
             println!(
-                "[screening] height=#{} target={} diff={} | {:.0} ligands/s | best={:.3} kcal/mol",
-                work.header.height, work.target.target_id, work.header.difficulty, rate, best
+                "[screening] height=#{} target={} diff={} | {:.0} ligands/s",
+                work.header.height, work.target.target_id, work.header.difficulty, rate
             );
         }
     }

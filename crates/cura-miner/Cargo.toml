@@ -3,7 +3,11 @@ name = "cura-miner"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "CuraHash (CURA) MolHash-V1 Proof-of-Useful-Work CPU/GPU Miner (Solo & PPLNS)"
+description = "CuraHash (CURA) All-in-One GPU/CPU Miner (NVIDIA CUDA + OpenCL for NVIDIA/AMD/Intel + CPU)"
+
+[features]
+default = []
+cuda = []
 
 [dependencies]
 cura-core = { path = "../cura-core" }
@@ -17,3 +21,4 @@ rayon.workspace = true
 reqwest.workspace = true
 tokio.workspace = true
 rand.workspace = true
+libloading = "0.8"
