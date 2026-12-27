@@ -561,7 +561,7 @@ input[type=text] { background:#060a12; border:1px solid var(--border); color:#ff
       <p style="color:var(--muted);margin-top:0;">Calcul 100 % entier (<code>i32/i64</code>, zéro flottant) garantissant une reproductibilité bit-à-bit entre <strong>NVIDIA, AMD, Intel et CPU</strong>.</p>
       <ul style="color:var(--muted);padding-left:18px;margin:0;">
         <li>Vraies structures X-ray RCSB PDB : <strong>1VQQ</strong> (MRSA PBP2a), <strong>4TZK</strong> (Tuberculose InhA), <strong>3QGT</strong> (Paludisme PfDHFR).</li>
-        <li>8 scaffolds antibiotiques x 16^3 radicaux = <strong>32 768 molécules SMILES</strong> évaluées en pose 3D rigide.</li>
+        <li>32 scaffolds antibiotiques x 32^3 radicaux = <strong>1 048 576 molécules SMILES</strong> (validées RDKit) évaluées en pose 3D rigide.</li>
         <li>Vérification de chaque bloc sur CPU en <strong>&lt; 10 ms</strong>, <strong>&lt; 50 Mo VRAM</strong> par GPU.</li>
       </ul>
     </div>

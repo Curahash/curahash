@@ -300,10 +300,10 @@ pub fn evaluate_candidate(
     let seed = *h.finalize().as_bytes();
 
     // Select real medicinal scaffold (0..8) and 3 R-groups (0..16 each) = 32,768 valid SMILES molecules
-    let scaf_idx = (seed[0] & 7) as usize;
-    let r1 = (seed[1] & 15) as usize;
-    let r2 = (seed[2] & 15) as usize;
-    let r3 = (seed[3] & 15) as usize;
+    let scaf_idx = (seed[0] & 31) as usize;
+    let r1 = (seed[1] & 31) as usize;
+    let r2 = (seed[2] & 31) as usize;
+    let r3 = (seed[3] & 31) as usize;
 
     // Select rigid 3D pose (Euler rotation indices 0..16 + translation -2.5 A .. +2.5 A inside PDB cleft)
     let ax = (seed[4] & 15) as usize;
