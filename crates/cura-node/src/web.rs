@@ -2691,7 +2691,7 @@ label{display:block;font-size:13px;font-weight:600;color:#94a3b8;margin-top:10px
       </div>
       <div class="grid2" style="margin-top:14px">
         <div class="box">Solde: <strong id="wBal" style="color:#6ee7b7">0.00000000 CURA</strong><br>Nonce: <span id="wNonce">0</span> · Chain ID: <span id="wChain">2</span></div>
-        <div class="box">Airdrop Mainnet estimé (1 % Testnet):<br><strong id="wAir" style="color:#fcd34d">0.00 CURA</strong> (<span id="wPct">0.00</span> %)</div>
+        <div class="box">Part actuelle du Testnet :<br><strong id="wPct" style="color:#fcd34d">0.00 %</strong><br><span style="font-size:11px;color:#94a3b8">1 % de la totalité Mainnet redistribué au prorata au snapshot final</span></div>
       </div>
     </div>
     <div class="msg" id="wMsg"></div>
@@ -3061,8 +3061,7 @@ async function refreshBal(){
   document.getElementById('wBal').textContent=Number(d.balance_cura||0).toFixed(8)+' CURA';
   document.getElementById('wNonce').textContent=W.nonce;
   document.getElementById('wChain').textContent=W.chainId;
-  document.getElementById('wAir').textContent=Number(d.est_mainnet_reward_cura||0).toFixed(2)+' CURA';
-  document.getElementById('wPct').textContent=Number(d.testnet_share_pct||0).toFixed(2);
+  document.getElementById('wPct').textContent=Number(d.testnet_share_pct||0).toFixed(2)+' %';
 }
 
 async function exportKeystore(){
@@ -3202,6 +3201,8 @@ const I18N_JS: &str = r##"(function(){
     ["% de frais de la pool officielle sont reversés directement au financement du listing exchange :","% official pool fee goes directly to the public exchange listing treasury:"],
     ["Objectif :","Goal:"],
     ["Part Testnet :","Testnet Share:"],
+    ["Part actuelle du Testnet :","Current Testnet Share:"],
+    ["1 % de la totalité Mainnet redistribué au prorata au snapshot final","1% of total Mainnet supply redistributed pro-rata at final snapshot"],
     ["worker(s) connecté(s)","connected worker(s)"],
     ["actif(s)","active"],
     ["nœud(s)","node(s)"],
