@@ -1,0 +1,255 @@
+//! Decentralized equal-peer TCP P2P gossip with automatic peer discovery & persistent peers.json.
+//! Zero single point of failure: every node is identical and shares peers, blocks, and transactions.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+use std::time::Duration;
+
+use cura_core::{Block, Transaction};
+use serde::{Deserialize, Serialize};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{broadcast, RwLock};
+
+use crate::chain::Chain;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum P2pMsg {
+    Hello {
+        version: u32,
+        listen_addr: String,
+        height: u64,
+        genesis_hash: String,
+    },
+    GetPeers,
+    Peers {
+        addrs: Vec<String>,
+    },
+    GetChain {
+        from_height: u64,
+    },
+    ChainBlocks {
+        blocks: Vec<Block>,
+    },
+    NewBlock {
+        block: Block,
+    },
+    NewTx {
+        tx: Transaction,
+    },
+}
+
+pub struct P2pHub {
+    pub listen_addr: String,
+    pub known_peers: RwLock<BTreeSet<String>>,
+    pub connected_peers: RwLock<BTreeSet<String>>,
+    pub gossip_tx: broadcast::Sender<P2pMsg>,
+}
+
+impl P2pHub {
+    pub fn new(listen_addr: String, initial_peers: Vec<String>) -> Arc<Self> {
+        let (gossip_tx, _) = broadcast::channel(256);
+        let mut set = BTreeSet::new();
+        for p in initial_peers {
+            if !p.is_empty() && p != listen_addr {
+                set.insert(p);
+            }
+        }
+        Arc::new(Self {
+            listen_addr,
+            known_peers: RwLock::new(set),
+            connected_peers: RwLock::new(BTreeSet::new()),
+            gossip_tx,
+        })
+    }
+
+    pub fn broadcast(&self, msg: P2pMsg) {
+        let _ = self.gossip_tx.send(msg);
+    }
+
+    pub async fn peer_count(&self) -> usize {
+        self.connected_peers.read().await.len()
+    }
+
+    pub async fn list_peers(&self) -> (Vec<String>, Vec<String>) {
+        let conn = self.connected_peers.read().await.iter().cloned().collect();
+        let known = self.known_peers.read().await.iter().cloned().collect();
+        (conn, known)
+    }
+}
+
+pub async fn start_p2p(
+    listen_bind: String,
+    hub: Arc<P2pHub>,
+    chain: Arc<RwLock<Chain>>,
+) -> anyhow::Result<()> {
+    let listener = TcpListener::bind(&listen_bind).await?;
+    tracing::info!("P2P equal-peer listener active on {listen_bind}");
+
+    // Inbound connections task
+    {
+        let hub = hub.clone();
+        let chain = chain.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, addr)) = listener.accept().await {
+                let peer_label = addr.to_string();
+                let hub = hub.clone();
+                let chain = chain.clone();
+                tokio::spawn(async move {
+                    let _ = handle_peer(stream, peer_label, hub, chain).await;
+                });
+            }
+        });
+    }
+
+    // Outbound auto-reconnect + peer-book maintenance loop
+    {
+        let hub = hub.clone();
+        let chain = chain.clone();
+        tokio::spawn(async move {
+            loop {
+                let targets: Vec<String> = {
+                    let known = hub.known_peers.read().await;
+                    let conn = hub.connected_peers.read().await;
+                    known.difference(&conn).cloned().collect()
+                };
+                for target in targets {
+                    let hub = hub.clone();
+                    let chain = chain.clone();
+                    tokio::spawn(async move {
+                        if let Ok(Ok(stream)) =
+                            tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(&target)).await
+                        {
+                            let _ = handle_peer(stream, target, hub, chain).await;
+                        }
+                    });
+                }
+                // Persist peer book regularly
+                let peers_vec: Vec<String> = hub.known_peers.read().await.iter().cloned().collect();
+                chain.read().await.storage.save_peers(&peers_vec);
+                tokio::time::sleep(Duration::from_secs(10)).await;
+            }
+        });
+    }
+
+    Ok(())
+}
+
+async fn send_msg(w: &mut tokio::net::tcp::OwnedWriteHalf, msg: &P2pMsg) -> anyhow::Result<()> {
+    let mut line = serde_json::to_string(msg)?;
+    line.push('\n');
+    w.write_all(line.as_bytes()).await?;
+    Ok(())
+}
+
+async fn handle_peer(
+    stream: TcpStream,
+    peer_id: String,
+    hub: Arc<P2pHub>,
+    chain: Arc<RwLock<Chain>>,
+) -> anyhow::Result<()> {
+    hub.connected_peers.write().await.insert(peer_id.clone());
+    let (read_half, mut write_half) = stream.into_split();
+    let mut lines = BufReader::new(read_half).lines();
+    let mut rx = hub.gossip_tx.subscribe();
+
+    // Send Hello + ask for peers
+    {
+        let c = chain.read().await;
+        let hello = P2pMsg::Hello {
+            version: 1,
+            listen_addr: hub.listen_addr.clone(),
+            height: c.height(),
+            genesis_hash: c.blocks[0].header.block_hash_hex(),
+        };
+        let _ = send_msg(&mut write_half, &hello).await;
+        let _ = send_msg(&mut write_half, &P2pMsg::GetPeers).await;
+    }
+
+    loop {
+        tokio::select! {
+            line_res = lines.next_line() => {
+                let Some(line) = line_res? else { break; };
+                let Ok(msg) = serde_json::from_str::<P2pMsg>(&line) else { continue; };
+                match msg {
+                    P2pMsg::Hello { listen_addr, height, genesis_hash, .. } => {
+                        let (my_height, my_gen) = {
+                            let c = chain.read().await;
+                            (c.height(), c.blocks[0].header.block_hash_hex())
+                        };
+                        if genesis_hash != my_gen {
+                            tracing::warn!("Peer {peer_id} has different genesis, disconnecting");
+                            break;
+                        }
+                        if !listen_addr.is_empty() && listen_addr != hub.listen_addr {
+                            hub.known_peers.write().await.insert(listen_addr);
+                        }
+                        if height > my_height {
+                            let _ = send_msg(&mut write_half, &P2pMsg::GetChain { from_height: 0 }).await;
+                        }
+                    }
+                    P2pMsg::GetPeers => {
+                        let addrs: Vec<String> = hub.known_peers.read().await.iter().cloned().collect();
+                        let _ = send_msg(&mut write_half, &P2pMsg::Peers { addrs }).await;
+                    }
+                    P2pMsg::Peers { addrs } => {
+                        let mut known = hub.known_peers.write().await;
+                        for a in addrs {
+                            if !a.is_empty() && a != hub.listen_addr {
+                                known.insert(a);
+                            }
+                        }
+                    }
+                    P2pMsg::GetChain { from_height } => {
+                        let blocks: Vec<Block> = {
+                            let c = chain.read().await;
+                            c.blocks
+                                .iter()
+                                .filter(|b| b.header.height >= from_height)
+                                .cloned()
+                                .collect()
+                        };
+                        let _ = send_msg(&mut write_half, &P2pMsg::ChainBlocks { blocks }).await;
+                    }
+                    P2pMsg::ChainBlocks { blocks } => {
+                        let mut c = chain.write().await;
+                        match c.try_reorg(blocks) {
+                            Ok(true) => tracing::info!("Synced heavier chain from {peer_id}, new height {}", c.height()),
+                            Ok(false) => {}
+                            Err(e) => tracing::warn!("Rejected chain from {peer_id}: {e}"),
+                        }
+                    }
+                    P2pMsg::NewBlock { block } => {
+                        let mut c = chain.write().await;
+                        if block.header.height == c.height() + 1 {
+                            if c.accept_block(block.clone()).is_ok() {
+                                tracing::info!("Accepted P2P block #{} from {peer_id}", block.header.height);
+                                hub.broadcast(P2pMsg::NewBlock { block });
+                            }
+                        } else if block.header.height > c.height() + 1 {
+                            drop(c);
+                            let _ = send_msg(&mut write_half, &P2pMsg::GetChain { from_height: 0 }).await;
+                        }
+                    }
+                    P2pMsg::NewTx { tx } => {
+                        let mut c = chain.write().await;
+                        if c.add_tx(tx.clone()).is_ok() {
+                            hub.broadcast(P2pMsg::NewTx { tx });
+                        }
+                    }
+                }
+            }
+            gossip = rx.recv() => {
+                if let Ok(msg) = gossip {
+                    if send_msg(&mut write_half, &msg).await.is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    hub.connected_peers.write().await.remove(&peer_id);
+    Ok(())
+}

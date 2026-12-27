@@ -1,0 +1,23 @@
+[package]
+name = "cura-wallet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Secure Ed25519 + BIP39 + Argon2id/AES-256-GCM CLI wallet for CuraHash (CURA)"
+
+[dependencies]
+cura-core = { path = "../cura-core" }
+blake3.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+hex.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+ed25519-dalek.workspace = true
+rand.workspace = true
+bip39.workspace = true
+argon2.workspace = true
+aes-gcm.workspace = true
+zeroize.workspace = true
+reqwest.workspace = true
+tokio.workspace = true

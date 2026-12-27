@@ -1,0 +1,112 @@
+mod chain;
+mod p2p;
+mod pool;
+mod storage;
+mod web;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use anyhow::Result;
+use clap::{Parser, ValueEnum};
+use tokio::sync::RwLock;
+
+use crate::chain::Chain;
+use crate::p2p::{start_p2p, P2pHub};
+use crate::pool::{BuiltinPool, PoolMode};
+use crate::web::{build_router, AppState};
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum PoolModeArg {
+    Solo,
+    Pplns,
+}
+
+#[derive(Parser)]
+#[command(name = "cura-node", about = "CuraHash (CURA) Full Equal-Peer Node + Built-in Solo/PPLNS Pool + Explorer")]
+struct Cli {
+    #[arg(long, default_value = "./data")]
+    datadir: PathBuf,
+    #[arg(long, default_value = "0.0.0.0")]
+    listen: String,
+    #[arg(long, default_value_t = 8350)]
+    port: u16,
+    /// Publicly advertised P2P address (e.g. 94.104.195.130:8350)
+    #[arg(long)]
+    advertise: Option<String>,
+    /// Peer addresses to connect to (can be specified multiple times)
+    #[arg(long)]
+    connect: Vec<String>,
+    #[arg(long, default_value = "0.0.0.0")]
+    rpc_listen: String,
+    #[arg(long, default_value_t = 8352)]
+    rpc_port: u16,
+    /// Built-in pool mode: solo or pplns
+    #[arg(long, value_enum, default_value_t = PoolModeArg::Solo)]
+    pool_mode: PoolModeArg,
+    /// Pool operator fee in basis points (100 = 1.0%)
+    #[arg(long, default_value_t = 100)]
+    pool_fee_bps: u16,
+    /// Pool operator fee recipient address (cura1...)
+    #[arg(long, default_value = "")]
+    pool_fee_address: String,
+    /// PPLNS share window size
+    #[arg(long, default_value_t = 500)]
+    pool_window: usize,
+    /// Share difficulty for built-in pool
+    #[arg(long, default_value_t = 16)]
+    share_difficulty: u64,
+    /// Run on Testnet (lower starting difficulty for fast local testing)
+    #[arg(long, default_value_t = false)]
+    testnet: bool,
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "cura_node=info".into()),
+        )
+        .init();
+
+    let cli = Cli::parse();
+    let chain_obj = Chain::open(&cli.datadir, cli.testnet)?;
+    let mut initial_peers = chain_obj.storage.load_peers();
+    for p in cli.connect {
+        if !initial_peers.contains(&p) {
+            initial_peers.push(p);
+        }
+    }
+
+    let p2p_bind = format!("{}:{}", cli.listen, cli.port);
+    let advertise = cli.advertise.unwrap_or_else(|| format!("127.0.0.1:{}", cli.port));
+    let chain = Arc::new(RwLock::new(chain_obj));
+    let hub = P2pHub::new(advertise, initial_peers);
+
+    let mode = match cli.pool_mode {
+        PoolModeArg::Solo => PoolMode::Solo,
+        PoolModeArg::Pplns => PoolMode::Pplns,
+    };
+    let pool = Arc::new(RwLock::new(BuiltinPool::new(
+        mode,
+        cli.pool_fee_bps,
+        cli.pool_fee_address,
+        cli.pool_window,
+        cli.share_difficulty,
+    )));
+
+    start_p2p(p2p_bind, hub.clone(), chain.clone()).await?;
+
+    let app_state = Arc::new(AppState {
+        chain: chain.clone(),
+        p2p: hub.clone(),
+        pool: pool.clone(),
+    });
+    let router = build_router(app_state);
+    let rpc_bind = format!("{}:{}", cli.rpc_listen, cli.rpc_port);
+    let listener = tokio::net::TcpListener::bind(&rpc_bind).await?;
+    tracing::info!("CuraHash RPC + Pool API + Web Explorer listening on http://{rpc_bind}");
+    axum::serve(listener, router).await?;
+    Ok(())
+}

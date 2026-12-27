@@ -1,0 +1,235 @@
+//! In-memory chain + state, fork choice by cumulative work. Identical logic on every peer.
+
+use std::collections::VecDeque;
+use std::path::Path;
+
+use anyhow::{anyhow, Result};
+use cura_core::{
+    block_reward_mol, compute_merkle_root, genesis_block, next_difficulty, Block, BlockHeader,
+    ChainState, PayoutOutput, Transaction, LWMA_WINDOW, MIN_TX_FEE_MOL,
+};
+use cura_pouw::MolecularCandidate;
+
+use crate::storage::Storage;
+
+pub const MIN_DIFFICULTY_MAINNET: u64 = 2048;
+pub const MIN_DIFFICULTY_TESTNET: u64 = 64;
+
+pub struct Chain {
+    pub blocks: Vec<Block>,
+    pub state: ChainState,
+    pub storage: Storage,
+    pub testnet: bool,
+    pub mempool: Vec<Transaction>,
+    pub discoveries: VecDeque<MolecularCandidate>,
+}
+
+impl Chain {
+    pub fn open(datadir: &Path, testnet: bool) -> Result<Self> {
+        let storage = Storage::open(datadir)?;
+        let mut chain = Self {
+            blocks: vec![genesis_block(testnet)],
+            state: ChainState::new_genesis(),
+            storage,
+            testnet,
+            mempool: Vec::new(),
+            discoveries: VecDeque::new(),
+        };
+        let stored = chain.storage.load_blocks()?;
+        if stored.is_empty() {
+            chain.storage.append_block(&chain.blocks[0].clone())?;
+        } else {
+            let mut rebuilt = vec![stored[0].clone()];
+            let mut state = ChainState::new_genesis();
+            let mut discoveries = VecDeque::new();
+            for b in stored.iter().skip(1) {
+                let prev = rebuilt.last().unwrap().header.clone();
+                let diff = Self::expected_difficulty_for(&rebuilt, chain.min_difficulty());
+                match state.apply_block(b, &prev, diff) {
+                    Ok(cand) => {
+                        rebuilt.push(b.clone());
+                        discoveries.push_back(cand);
+                        while discoveries.len() > 500 {
+                            discoveries.pop_front();
+                        }
+                    }
+                    Err(e) => {
+                        tracing::warn!("stopping chain rebuild at height {}: {e}", b.header.height);
+                        break;
+                    }
+                }
+            }
+            chain.blocks = rebuilt;
+            chain.state = state;
+            chain.discoveries = discoveries;
+        }
+        Ok(chain)
+    }
+
+    pub fn min_difficulty(&self) -> u64 {
+        if self.testnet {
+            MIN_DIFFICULTY_TESTNET
+        } else {
+            MIN_DIFFICULTY_MAINNET
+        }
+    }
+
+    pub fn tip(&self) -> &BlockHeader {
+        &self.blocks.last().unwrap().header
+    }
+
+    pub fn height(&self) -> u64 {
+        self.tip().height
+    }
+
+    pub fn cumulative_work(&self) -> u128 {
+        self.blocks.iter().map(|b| b.header.difficulty as u128).sum()
+    }
+
+    fn expected_difficulty_for(blocks: &[Block], min_diff: u64) -> u64 {
+        let start = blocks.len().saturating_sub(LWMA_WINDOW);
+        let headers: Vec<BlockHeader> = blocks[start..].iter().map(|b| b.header.clone()).collect();
+        next_difficulty(&headers, min_diff)
+    }
+
+    pub fn next_difficulty(&self) -> u64 {
+        Self::expected_difficulty_for(&self.blocks, self.min_difficulty())
+    }
+
+    pub fn add_tx(&mut self, tx: Transaction) -> Result<String> {
+        tx.verify_signature()?;
+        if tx.fee_mol < MIN_TX_FEE_MOL {
+            return Err(anyhow!("fee below minimum {MIN_TX_FEE_MOL} mol"));
+        }
+        let txid = tx.txid_hex();
+        if self.mempool.iter().any(|t| t.txid_hex() == txid) {
+            return Ok(txid);
+        }
+        // Dry-run against current state so we never gossip invalid transactions.
+        let mut probe = self.state.clone();
+        probe.apply_tx(&tx)?;
+        self.mempool.push(tx);
+        Ok(txid)
+    }
+
+    /// Assemble a mining template at the current tip.
+    pub fn build_template(
+        &self,
+        miner_address: &str,
+        payouts: Vec<PayoutOutput>,
+        timestamp: u64,
+    ) -> (BlockHeader, Vec<Transaction>, Vec<PayoutOutput>, String) {
+        let difficulty = self.next_difficulty();
+        let height = self.height() + 1;
+        let target = self.state.active_target_for_height(height);
+        let target_id = target.target_id.clone();
+
+        let mut txs = Vec::new();
+        let mut probe = self.state.clone();
+        let mut fees = 0u64;
+        for tx in self.mempool.iter().take(500) {
+            if let Ok(f) = probe.apply_tx(tx) {
+                fees += f;
+                txs.push(tx.clone());
+            }
+        }
+
+        let subsidy = block_reward_mol(height);
+        let total = subsidy + fees;
+        let payouts = if payouts.is_empty() {
+            vec![PayoutOutput {
+                address: miner_address.to_string(),
+                amount_mol: total,
+            }]
+        } else {
+            // PPLNS mode: scale provided share-weights to the total reward.
+            let weight_sum: u128 = payouts.iter().map(|p| p.amount_mol as u128).sum();
+            if weight_sum == 0 {
+                vec![PayoutOutput {
+                    address: miner_address.to_string(),
+                    amount_mol: total,
+                }]
+            } else {
+                let mut out: Vec<PayoutOutput> = payouts
+                    .iter()
+                    .map(|p| PayoutOutput {
+                        address: p.address.clone(),
+                        amount_mol: ((total as u128 * p.amount_mol as u128) / weight_sum) as u64,
+                    })
+                    .filter(|p| p.amount_mol > 0)
+                    .collect();
+                if out.is_empty() {
+                    out.push(PayoutOutput {
+                        address: miner_address.to_string(),
+                        amount_mol: total,
+                    });
+                }
+                out
+            }
+        };
+
+        let merkle_root = compute_merkle_root(&payouts, &txs);
+        let header = BlockHeader {
+            version: 1,
+            height,
+            prev_hash: self.tip().block_hash(),
+            merkle_root,
+            timestamp: timestamp.max(self.tip().timestamp),
+            difficulty,
+            target_id: target_id.clone(),
+            miner_address: miner_address.to_string(),
+            nonce: 0,
+            affinity_mkcal: 0,
+            ligand_hash: [0u8; 32],
+        };
+        (header, txs, payouts, target_id)
+    }
+
+    /// Validate and connect a block at the tip.
+    pub fn accept_block(&mut self, block: Block) -> Result<MolecularCandidate> {
+        let prev = self.tip().clone();
+        let diff = self.next_difficulty();
+        let cand = self.state.apply_block(&block, &prev, diff)?;
+        let txids: Vec<String> = block.transactions.iter().map(|t| t.txid_hex()).collect();
+        self.mempool.retain(|t| !txids.contains(&t.txid_hex()));
+        self.storage.append_block(&block)?;
+        self.blocks.push(block);
+        self.discoveries.push_back(cand.clone());
+        while self.discoveries.len() > 500 {
+            self.discoveries.pop_front();
+        }
+        Ok(cand)
+    }
+
+    /// Replace the local chain with a heavier valid chain received from a peer (reorg).
+    pub fn try_reorg(&mut self, candidate_blocks: Vec<Block>) -> Result<bool> {
+        if candidate_blocks.is_empty() {
+            return Ok(false);
+        }
+        if candidate_blocks[0].header.block_hash() != self.blocks[0].header.block_hash() {
+            return Err(anyhow!("genesis mismatch: different network"));
+        }
+        let mut state = ChainState::new_genesis();
+        let mut accepted = vec![candidate_blocks[0].clone()];
+        let mut discoveries = VecDeque::new();
+        for b in candidate_blocks.iter().skip(1) {
+            let prev = accepted.last().unwrap().header.clone();
+            let diff = Self::expected_difficulty_for(&accepted, self.min_difficulty());
+            let cand = state.apply_block(b, &prev, diff)?;
+            accepted.push(b.clone());
+            discoveries.push_back(cand);
+            while discoveries.len() > 500 {
+                discoveries.pop_front();
+            }
+        }
+        let new_work: u128 = accepted.iter().map(|b| b.header.difficulty as u128).sum();
+        if new_work <= self.cumulative_work() {
+            return Ok(false);
+        }
+        self.storage.rewrite_chain(&accepted)?;
+        self.blocks = accepted;
+        self.state = state;
+        self.discoveries = discoveries;
+        Ok(true)
+    }
+}

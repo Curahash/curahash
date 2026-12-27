@@ -1,0 +1,16 @@
+[package]
+name = "cura-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Core protocol types, consensus rules, tokenomics, and state machine for CuraHash (CURA)"
+
+[dependencies]
+cura-pouw = { path = "../cura-pouw" }
+blake3.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+hex.workspace = true
+thiserror.workspace = true
+ed25519-dalek.workspace = true
+bech32.workspace = true

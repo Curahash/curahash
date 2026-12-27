@@ -1,0 +1,20 @@
+[package]
+name = "cura-node"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CuraHash (CURA) full equal-peer node with built-in Solo/PPLNS pool and web explorer"
+
+[dependencies]
+cura-core = { path = "../cura-core" }
+cura-pouw = { path = "../cura-pouw" }
+blake3.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+hex.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+tokio.workspace = true
+axum.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

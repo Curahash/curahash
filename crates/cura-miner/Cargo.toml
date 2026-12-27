@@ -1,0 +1,19 @@
+[package]
+name = "cura-miner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CuraHash (CURA) MolHash-V1 Proof-of-Useful-Work CPU/GPU Miner (Solo & PPLNS)"
+
+[dependencies]
+cura-core = { path = "../cura-core" }
+cura-pouw = { path = "../cura-pouw" }
+serde.workspace = true
+serde_json.workspace = true
+hex.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+rayon.workspace = true
+reqwest.workspace = true
+tokio.workspace = true
+rand.workspace = true

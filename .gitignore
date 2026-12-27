@@ -1,0 +1,10 @@
+/target
+**/*.rs.bk
+*.key
+*.keystore
+*.db
+/data
+/testnet_data
+/claude_build.log
+/.claude_prompt.txt
+/run_claude.sh
