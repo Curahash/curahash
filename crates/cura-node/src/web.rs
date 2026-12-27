@@ -1655,6 +1655,8 @@ footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--border);color
     <div class="kpi"><div class="lbl">Blocs Trouvés / Hauteur</div><div class="val" id="pBlocks">—</div><div class="sub" id="pReward">10 tCURA / bloc</div></div>
     <div class="kpi"><div class="lbl">Validité Shares Pool</div><div class="val" id="pValid" style="color:#34d399">—</div><div class="sub" id="pSharesSub">Fenêtre PPLNS 500</div></div>
     <div class="kpi" style="border-color:rgba(129,140,248,.45)"><div class="lbl">Réseau Global Blockchain</div><div class="val" id="pNetNodes" style="color:#a5b4fc">—</div><div class="sub" id="pNetSub">Nœuds · Mineurs globaux</div></div>
+    <div class="kpi" style="border-color:rgba(56,189,248,.38)"><div class="lbl">Blocs PPLNS</div><div class="val" id="blkPplnsCnt" style="color:#38bdf8">—</div><div class="sub" id="blkPplnsLast">Dernier : —</div></div>
+    <div class="kpi" style="border-color:rgba(251,191,36,.38)"><div class="lbl">Blocs SOLO</div><div class="val" id="blkSoloCnt" style="color:#fbbf24">—</div><div class="sub" id="blkSoloLast">Dernier : —</div></div>
   </section>
 
   <!-- PERSONAL MINER LOOKUP DASHBOARD (2Miners / HeroMiners style) -->
@@ -1718,21 +1720,6 @@ footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--border);color
     <div style="margin-top:10px;height:7px;border-radius:999px;background:#070d19;border:1px solid rgba(52,211,153,.28);overflow:hidden">
       <div id="tnProgBar" style="height:100%;width:1%;background:linear-gradient(90deg,#10b981,#34d399);transition:width .4s"></div>
     </div>
-  </section>
-
-  <!-- PPLNS VS SOLO BLOCKS BREAKDOWN -->
-  <section class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
-      <div>
-        <h2 style="margin:0">Blocs Trouvés : PPLNS vs SOLO</h2>
-        <div class="muted small" style="margin-top:3px">Compteur total exact depuis le bloc #1 (1 paiement = SOLO · multi-paiements = PPLNS)</div>
-      </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <div class="kpi" style="min-width:155px;padding:10px 14px;background:#081120;border-color:rgba(56,189,248,.3)"><div class="lbl">Blocs PPLNS</div><div class="val" id="blkPplnsCnt" style="color:#38bdf8;font-size:22px">—</div><div class="sub" id="blkPplnsLast">Dernier : —</div></div>
-        <div class="kpi" style="min-width:155px;padding:10px 14px;background:#081120;border-color:rgba(251,191,36,.32)"><div class="lbl">Blocs SOLO</div><div class="val" id="blkSoloCnt" style="color:#fbbf24;font-size:22px">—</div><div class="sub" id="blkSoloLast">Dernier : —</div></div>
-      </div>
-    </div>
-    <div id="blkModeStrip" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"></div>
   </section>
 
   <!-- LIVE HASHRATE CHART -->
@@ -1893,12 +1880,6 @@ async function refreshPool(){
       const d=Math.floor(rem/86400000), hr=Math.floor((rem%86400000)/3600000);
       document.getElementById('tnProgSub').textContent='Échéance max : 27 janv. 2027 (J-'+d+' · '+hr+' h)';
       document.getElementById('tnProgBar').style.width=Math.max(1.5, pct)+'%';
-    }
-    if(document.getElementById('blkModeStrip')){
-      document.getElementById('blkModeStrip').innerHTML=bList.slice(0,18).map(b=>{
-        const isS=(b.payouts||0)<=1;
-        return `<span class="pill ${isS?'pill-a':'pill-b'}" title="${escH(b.miner||'')}">#${b.height} ${isS?'SOLO':'PPLNS'}</span>`;
-      }).join('');
     }
     if(tr && document.getElementById('trBal')){
       document.getElementById('trFee').textContent=Number(tr.fee_pct||2).toFixed(1);
