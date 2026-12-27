@@ -808,7 +808,7 @@ const MINER_HTML: &str = r###"<!doctype html>
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
-<title>Mon Tableau de Bord Mineur — CuraHash</title>
+<title>Dashboard Mineur Personnel — CuraHash</title>
 <link rel="stylesheet" href="/theme.css">
 </head>
 <body>
@@ -817,20 +817,17 @@ const MINER_HTML: &str = r###"<!doctype html>
     <a class="ch-brand" href="/">
       <img src="/logo.svg" alt="CuraHash">
       <span>CuraHash</span>
-      <span class="ch-tag">Testnet</span>
+      <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links">
-      <a href="/" class="">Accueil</a>
-      <a href="/pool" class="active">Minage</a>
-      <a href="/blocks" class="">Blocs</a>
-      <a href="/explorer" class="">Explorateur</a>
-      <a href="/science" class="">Science</a>
-      <a href="/wallet" class="">Wallet</a>
-      <a href="https://github.com/Curahash/curahash#readme" target="_blank" rel="noopener">Docs</a>
-    </div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="active">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a></div>
     <div class="ch-nav-right">
-      <span class="ch-net-pill" id="chNetPill" title="État du réseau CuraHash"><span class="ch-dot"></span><span id="chNetHeight">En ligne</span></span>
-      <a class="ch-btn ch-btn-primary ch-btn-sm" href="/pool">Commencer à miner</a>
+      <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
+      <div class="ch-lang">
+        <button class="ch-lang-btn active" data-lang="fr" onclick="window.__chSetLang&&window.__chSetLang('fr')">FR</button>
+        <button class="ch-lang-btn" data-lang="en" onclick="window.__chSetLang&&window.__chSetLang('en')">EN</button>
+      </div>
+      <a class="ch-btn ch-btn-primary ch-nav-cta" href="/pool">Start Mining</a>
+      <button class="ch-nav-burger" aria-label="Menu" onclick="document.getElementById('chNavLinks').classList.toggle('open')">&#9776;</button>
     </div>
   </nav>
 </header>
@@ -838,40 +835,43 @@ const MINER_HTML: &str = r###"<!doctype html>
 <main class="wrap">
   <div class="ch-page-head">
     <div>
-      <a class="small" href="/pool">← Retour à la Pool globale</a>
-      <h1 style="margin-top:4px">Statistiques Personnelles Mineur</h1>
-      <p class="mono" id="mAddrLabel">—</p>
+      <h1>Statistiques Mineur</h1>
+      <p class="mono small" id="mAddrDisplay">Saisis ton adresse cura1… ci-dessous</p>
     </div>
-    <div class="ch-search-row" style="min-width:300px">
-      <input class="ch-input mono" id="mAddrInput" placeholder="Changer d'adresse cura1…" onkeydown="if(event.key==='Enter')goMiner()">
-      <button class="ch-btn ch-btn-primary" onclick="goMiner()">Charger</button>
+    <div class="ch-search-row" style="min-width:320px;max-width:460px;width:100%">
+      <input class="ch-input mono" id="mAddrIn" placeholder="cura1…" onkeydown="if(event.key==='Enter')goAddr()">
+      <button class="ch-btn ch-btn-primary" onclick="goAddr()">Afficher</button>
     </div>
   </div>
 
-  <div class="ch-kpi-grid ch-kpi-grid-5">
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Solde Confirmé</div><div class="ch-kpi-val c-green" id="mBal">—</div><div class="ch-kpi-sub">On-chain</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Part Testnet → Mainnet</div><div class="ch-kpi-val c-teal" id="mTnEst">—</div><div class="ch-kpi-sub" id="mTnPct">Prorata 210 000 CURA</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Hashrate Personnel</div><div class="ch-kpi-val c-cyan" id="mHash">—</div><div class="ch-kpi-sub" id="mWCount">— workers</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Part PPLNS / Mode</div><div class="ch-kpi-val" id="mShare">—</div><div class="ch-kpi-sub" id="mModeSub">Fenêtre 500 shares</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Meilleure Affinité</div><div class="ch-kpi-val c-purple" id="mBestAff">—</div><div class="ch-kpi-sub">MolHash-V2</div></div>
+  <div class="ch-kpi-grid">
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Solde Confirmé</div><div class="ch-kpi-val c-green" id="mBal">—</div><div class="ch-kpi-sub" id="mTnShare">Part Testnet —</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Hashrate Personnel</div><div class="ch-kpi-val c-cyan" id="mHash">—</div><div class="ch-kpi-sub" id="mWCount">—</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Part PPLNS (500)</div><div class="ch-kpi-val c-blue" id="mPplns">—</div><div class="ch-kpi-sub" id="mEstBlk">Est. / bloc PPLNS</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Shares Acceptés</div><div class="ch-kpi-val" id="mShares">—</div><div class="ch-kpi-sub" id="mRej">Rejets : 0</div></div>
   </div>
 
   <section class="ch-card" style="margin-top:16px">
-    <div class="ch-card-head"><h2 class="ch-card-title">Mes Workers</h2></div>
+    <div class="ch-card-head">
+      <h2 class="ch-card-title">Mes Workers</h2>
+      <a class="small" href="/pool">← Retour à la Pool</a>
+    </div>
     <div class="ch-table-wrap">
       <table class="ch-table">
-        <thead><tr><th>Statut</th><th>Worker</th><th>Mode</th><th>Hashrate</th><th>Shares OK / Rej</th><th>Diff Share</th><th>Meilleure Affinité</th><th>Activité</th></tr></thead>
-        <tbody id="mWorkers"><tr><td colspan="8" class="muted">Chargement…</td></tr></tbody>
+        <thead><tr><th>Worker</th><th>Mode</th><th>Hashrate</th><th>Diff Share</th><th>Shares OK / Rej</th><th>Dernier vu</th></tr></thead>
+        <tbody id="mWBody"><tr><td colspan="6" class="muted">En attente d'une adresse…</td></tr></tbody>
       </table>
     </div>
   </section>
 
   <section class="ch-card" style="margin-top:16px">
-    <div class="ch-card-head"><h2 class="ch-card-title">Historique des Paiements &amp; Récompenses Récentes</h2></div>
+    <div class="ch-card-head">
+      <h2 class="ch-card-title">Paiements &amp; Blocs Récents</h2>
+    </div>
     <div class="ch-table-wrap">
       <table class="ch-table">
         <thead><tr><th>Bloc</th><th>Type</th><th>Montant</th><th>Date</th></tr></thead>
-        <tbody id="mPays"><tr><td colspan="4" class="muted">Chargement…</td></tr></tbody>
+        <tbody id="mPBody"><tr><td colspan="4" class="muted">—</td></tr></tbody>
       </table>
     </div>
   </section>
@@ -880,142 +880,133 @@ const MINER_HTML: &str = r###"<!doctype html>
 <footer class="ch-footer">
   <div class="ch-footer-inner">
     <div>
-      <a class="ch-brand" href="/" style="margin-bottom:10px">
-        <img src="/logo.svg" alt="CuraHash"><span>CuraHash</span>
-      </a>
-      <p class="muted small" style="max-width:320px;margin:8px 0 0">
-        Blockchain Proof-of-Useful-Work dédiée au criblage moléculaire déterministe (MolHash-V2 · 10 cibles PDB · certification AutoDock Vina 1.2.7). Les candidats calculés <em>in silico</em> ne constituent pas des médicaments validés cliniquement.
+      <div class="ch-brand" style="margin-bottom:10px"><img src="/logo.svg" alt="CuraHash"><span>CuraHash</span></div>
+      <p class="small muted" style="margin:0;max-width:340px">
+        CuraHash — Decentralized Computing for Scientific Discovery. Proof-of-Useful-Work blockchain transforming distributed GPU power into deterministic, verifiable molecular docking research.
       </p>
     </div>
     <div>
-      <h4>Réseau</h4>
+      <h4>Infrastructure</h4>
       <ul>
-        <li><a href="/pool">Pool de minage (PPLNS / SOLO)</a></li>
-        <li><a href="/blocks">Blocs minés</a></li>
-        <li><a href="/explorer">Explorateur blockchain</a></li>
-        <li><a href="/wallet">Web Wallet non-custodial</a></li>
+        <li><a href="/pool">Mining Pool (PPLNS &amp; SOLO)</a></li>
+        <li><a href="/blocks">Blocs Minés</a></li>
+        <li><a href="/explorer">Explorateur Blockchain</a></li>
+        <li><a href="/wallet">Web Wallet Non-Custodial</a></li>
       </ul>
     </div>
     <div>
       <h4>Science &amp; Données</h4>
       <ul>
-        <li><a href="/science">Portail scientifique</a></li>
-        <li><a href="/api/discoveries.csv">Export découvertes (CSV)</a></li>
-        <li><a href="/api/certified.sdf">Poses 3D Vina (Multi-SDF)</a></li>
-        <li><a href="/api/certified/bundle.json">Bundle FAIR (JSON)</a></li>
+        <li><a href="/science">Scientific Research Explorer</a></li>
+        <li><a href="/api/certified.sdf">Export Multi-SDF 3D</a></li>
+        <li><a href="/api/certified/bundle.json">Bundle FAIR JSON</a></li>
+        <li><a href="/api/info">API Publique (/api/info)</a></li>
       </ul>
     </div>
     <div>
-      <h4>Développeurs &amp; Communauté</h4>
+      <h4>Communauté &amp; Contact</h4>
       <ul>
-        <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub (Open-Source)</a></li>
-        <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord officiel</a></li>
-        <li><a href="/api/info">API publique (/api/info)</a></li>
-        <li><a href="/downloads/curahash-linux-x86_64.tar.gz">Télécharger le mineur Linux</a></li>
+        <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub &amp; Documentation</a></li>
+        <li><a href="https://github.com/Curahash/curahash/releases" target="_blank" rel="noopener">Téléchargements Binaires</a></li>
+        <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord Officiel</a></li>
+        <li><a href="https://github.com/Curahash/curahash/issues" target="_blank" rel="noopener">Contact &amp; Support</a></li>
       </ul>
     </div>
   </div>
   <div class="ch-footer-bot">
-    <span>CuraHash Protocol · MolHash-V2 (1.07B) · 100 % Fair-Launch (0 % préminage)</span>
-    <span>Testnet actif · Transition Mainnet à 20 000 blocs ou 27 janv. 2027</span>
+    <span>CuraHash Open-Source Protocol · MolHash-V2 + AutoDock Vina 1.2.7 + RDKit</span>
+    <span class="mono">In-silico computational research · Not clinically validated medicines</span>
   </div>
 </footer>
-<script>
-(function(){
-  fetch('/api/info').then(r=>r.json()).then(d=>{
-    const el=document.getElementById('chNetHeight');
-    if(el && d && d.height!=null) el.textContent='Bloc #' + Number(d.height).toLocaleString();
-  }).catch(()=>{});
-})();
-function chCopy(text, btn){
-  if(!navigator.clipboard) return;
-  navigator.clipboard.writeText(text).then(()=>{
-    if(btn){ const old=btn.textContent; btn.textContent='Copié !'; setTimeout(()=>btn.textContent=old, 1400); }
-  });
-}
-function chFmtHash(h){
-  h = Number(h||0);
-  if(h>=1e9) return (h/1e9).toFixed(2)+' G mol/s';
-  if(h>=1e6) return (h/1e6).toFixed(2)+' M mol/s';
-  if(h>=1e3) return (h/1e3).toFixed(1)+' k mol/s';
-  return Math.round(h)+' mol/s';
-}
-function chShort(s, a=10, b=6){
-  if(!s) return '—';
-  s = String(s);
-  return s.length > a+b+3 ? s.slice(0,a)+'…'+s.slice(-b) : s;
-}
-function chAgo(ts){
-  if(!ts) return '—';
-  const sec = Math.max(0, Math.floor(Date.now()/1000 - Number(ts)));
-  if(sec < 60) return sec+' s';
-  if(sec < 3600) return Math.floor(sec/60)+' min';
-  if(sec < 86400) return Math.floor(sec/3600)+' h';
-  return Math.floor(sec/86400)+' j';
-}
-</script>
 <script src="/i18n.js"></script>
 <script>
-const params = new URLSearchParams(location.search);
-let curAddr = (params.get('addr')||'').trim();
-document.getElementById('mAddrInput').value = curAddr;
-document.getElementById('mAddrLabel').textContent = curAddr || 'Aucune adresse sélectionnée';
+(function(){
+  window.chFmtHash = function(h){
+    h = Number(h||0);
+    if(!isFinite(h) || h<=0) return '0 mol/s';
+    if(h>=1e9) return (h/1e9).toFixed(2)+' G mol/s';
+    if(h>=1e6) return (h/1e6).toFixed(2)+' M mol/s';
+    if(h>=1e3) return (h/1e3).toFixed(1)+' k mol/s';
+    return Math.round(h)+' mol/s';
+  };
+  window.chShort = function(s, a, b){
+    if(!s) return '—'; s = String(s);
+    a = a||10; b = b||6;
+    return s.length <= a+b+3 ? s : s.slice(0,a)+'…'+s.slice(-b);
+  };
+  window.chAgo = function(ts){
+    if(!ts) return '—';
+    const d = Math.max(0, Math.floor(Date.now()/1000 - Number(ts)));
+    if(d < 60) return d+'s';
+    if(d < 3600) return Math.floor(d/60)+'m '+ (d%60)+'s';
+    if(d < 86400) return Math.floor(d/3600)+'h';
+    return Math.floor(d/86400)+'j';
+  };
+  window.chCopy = function(txt, btn){
+    navigator.clipboard.writeText(txt).then(function(){
+      if(!btn) return;
+      const old = btn.textContent; btn.textContent = 'Copié ✓';
+      setTimeout(function(){ btn.textContent = old; }, 1400);
+    });
+  };
+  fetch('/api/info').then(r=>r.json()).then(d=>{
+    const el = document.getElementById('chNavHeight');
+    if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
+  }).catch(()=>{});
+})();
+</script>
+<script>
+const qp = new URLSearchParams(location.search);
+let curAddr = (qp.get('addr') || localStorage.getItem('cura_last_addr') || '').trim();
+if(curAddr) document.getElementById('mAddrIn').value = curAddr;
 
-function goMiner(){
-  const a = (document.getElementById('mAddrInput').value||'').trim();
-  if(a) location.href = '/miner?addr=' + encodeURIComponent(a);
+function goAddr(){
+  const a = (document.getElementById('mAddrIn').value||'').trim();
+  if(!a) return;
+  localStorage.setItem('cura_last_addr', a);
+  location.href = '/miner?addr=' + encodeURIComponent(a);
 }
 
 async function loadMiner(){
   if(!curAddr) return;
+  document.getElementById('mAddrDisplay').textContent = curAddr;
   try {
     const [d, tn] = await Promise.all([
       fetch('/api/pool/miner/' + encodeURIComponent(curAddr)).then(r=>r.json()),
       fetch('/api/testnet/rewards').then(r=>r.json()).catch(()=>({participants:[]})),
     ]);
-    document.getElementById('mBal').textContent = d.confirmed_balance || '0 CURA';
-    const part = (tn.participants||[]).find(p=>p.address===curAddr);
-    document.getElementById('mTnEst').textContent = part ? Number(part.est_mainnet_cura||0).toFixed(1)+' CURA' : '0 CURA';
-    document.getElementById('mTnPct').textContent = part ? Number(part.share_pct||0).toFixed(2)+' % du Testnet' : 'Prorata 210 000 CURA';
-
+    document.getElementById('mBal').textContent = Number(d.balance_cura||0).toFixed(4) + ' tCURA';
+    const me = (tn.participants||[]).find(p=>p.address===curAddr);
+    document.getElementById('mTnShare').textContent = me ? `Part Mainnet ≈ ${Number(me.est_mainnet_cura||0).toFixed(1)} CURA (${Number(me.share_pct||0).toFixed(2)} %)` : 'Part Testnet au prorata';
+    document.getElementById('mHash').textContent = chFmtHash(d.est_hashrate_lps||d.hashrate_lps||0);
     const ws = d.workers || [];
-    const totalHr = ws.reduce((s,w)=>s+Number(w.est_hashrate_lps||w.reported_hashrate_lps||0),0);
-    document.getElementById('mHash').textContent = chFmtHash(totalHr);
-    document.getElementById('mWCount').textContent = ws.length + ' worker(s)';
-    const pplnsPct = Number(d.pplns_share_pct ?? d.window_share_pct ?? 0);
-    const hasSolo = ws.some(w=>(w.mode||'').toLowerCase()==='solo');
-    document.getElementById('mShare').textContent = pplnsPct > 0 ? pplnsPct.toFixed(2)+' %' : (hasSolo ? 'SOLO Direct' : '0 %');
-    const bestAff = ws.reduce((m,w)=> (w.best_affinity_mkcal && w.best_affinity_mkcal < m) ? w.best_affinity_mkcal : m, 0);
-    document.getElementById('mBestAff').textContent = bestAff < 0 ? (bestAff/1000).toFixed(3)+' kcal/mol' : '—';
+    document.getElementById('mWCount').textContent = ws.length + ' worker(s) actif(s)';
+    const pct = Number(d.pplns_share_pct||0);
+    document.getElementById('mPplns').textContent = pct.toFixed(2) + ' %';
+    document.getElementById('mEstBlk').textContent = `≈ ${(pct/100*9.8).toFixed(3)} CURA / bloc PPLNS`;
+    document.getElementById('mShares').textContent = Number(d.shares_accepted||0).toLocaleString();
+    document.getElementById('mRej').textContent = 'Rejets : ' + Number(d.shares_rejected||0);
 
-    const now = Date.now()/1000;
-    document.getElementById('mWorkers').innerHTML = ws.map(w=>{
-      const act = w.last_seen && (now - w.last_seen) < 300;
-      const isSolo = (w.mode||'').toLowerCase()==='solo';
+    document.getElementById('mWBody').innerHTML = ws.map(w=>{
+      const isSolo = String(w.mode||'').toLowerCase() === 'solo';
       return `<tr>
-        <td>${act?'<span class="ch-badge ch-badge-green">Actif</span>':'<span class="ch-badge">Inactif</span>'}</td>
-        <td><strong>${w.worker||'worker'}</strong></td>
+        <td class="mono"><strong>${w.worker||'rig'}</strong></td>
         <td>${isSolo?'<span class="ch-badge ch-badge-amber">SOLO</span>':'<span class="ch-badge ch-badge-cyan">PPLNS</span>'}</td>
         <td class="mono c-cyan">${chFmtHash(w.est_hashrate_lps||w.reported_hashrate_lps||0)}</td>
-        <td class="mono"><span class="c-green">${Number(w.shares_accepted||0).toLocaleString()}</span> / <span class="${(w.shares_rejected||0)>0?'c-red':'muted'}">${Number(w.shares_rejected||0)}</span></td>
-        <td class="mono">${isSolo?'Réseau (SOLO)':Number(w.current_share_diff||64).toLocaleString()}</td>
-        <td class="mono c-purple">${w.best_affinity_mkcal?(Number(w.best_affinity_mkcal)/1000).toFixed(3)+' kcal/mol':'—'}</td>
+        <td class="mono">${isSolo?'<span class="ch-badge ch-badge-amber">Réseau (SOLO)</span>':Number(w.share_difficulty||64).toLocaleString()}</td>
+        <td class="mono"><span class="c-green">${Number(w.shares_accepted||0).toLocaleString()}</span> / ${Number(w.shares_rejected||0)}</td>
         <td class="muted">${chAgo(w.last_seen)}</td>
       </tr>`;
-    }).join('') || '<tr><td colspan="8" class="muted">Aucun worker actif pour cette adresse.</td></tr>';
+    }).join('') || '<tr><td colspan="6" class="muted">Aucun worker actif actuellement.</td></tr>';
 
-    const pays = d.recent_payouts || d.payouts || [];
-    document.getElementById('mPays').innerHTML = pays.slice(0,25).map(p=>{
-      const amt = p.amount_cura!=null ? Number(p.amount_cura).toFixed(4)+' tCURA' : (p.amount!=null ? (Number(p.amount)/1e8).toFixed(4)+' tCURA' : '—');
-      const dt = p.timestamp ? new Date(p.timestamp*1000).toLocaleString() : '—';
-      return `<tr class="clickable" onclick="location.href='/blocks?h=${p.height||p.block_height||0}'">
-        <td class="mono"><strong>#${p.height||p.block_height||'—'}</strong></td>
-        <td><span class="ch-badge ch-badge-teal">Coinbase</span></td>
-        <td class="mono c-green">+${amt}</td>
-        <td class="muted">${dt}</td>
-      </tr>`;
-    }).join('') || '<tr><td colspan="4" class="muted">Aucun paiement récent enregistré.</td></tr>';
-  } catch(e) { console.error(e); }
+    const pays = d.recent_payouts || [];
+    document.getElementById('mPBody').innerHTML = pays.slice(0,25).map(p=>`<tr>
+      <td class="mono"><a href="/blocks?h=${p.height}">#${p.height}</a></td>
+      <td><span class="ch-badge ch-badge-teal">Coinbase</span></td>
+      <td class="mono c-green">+${Number(p.amount_cura||0).toFixed(4)} CURA</td>
+      <td class="muted">${chAgo(p.timestamp)}</td>
+    </tr>`).join('') || '<tr><td colspan="4" class="muted">Aucun paiement récent enregistré.</td></tr>';
+  } catch(e){ console.error(e); }
 }
 loadMiner();
 setInterval(loadMiner, 10000);
@@ -1465,46 +1456,9 @@ const SITE_HTML: &str = r###"<!doctype html>
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
-<title>CuraHash — Proof-of-Useful-Work Blockchain for Molecular Discovery</title>
+<title>CuraHash — Decentralized Computing for Scientific Discovery</title>
 <link rel="stylesheet" href="/theme.css">
-<style>
-.hero {
-  position: relative; overflow: hidden;
-  border-bottom: 1px solid var(--border);
-  background: radial-gradient(900px 420px at 78% 20%, rgba(34,211,238,.09), transparent 65%),
-              radial-gradient(650px 380px at 15% 10%, rgba(167,139,250,.07), transparent 60%),
-              var(--bg);
-}
-.hero-inner {
-  max-width: 1280px; margin: 0 auto; padding: 56px 24px 48px;
-  display: grid; grid-template-columns: 1.15fr .85fr; gap: 36px; align-items: center;
-}
-.hero h1 {
-  margin: 14px 0 16px; font-size: clamp(30px, 4.2vw, 48px); font-weight: 800;
-  line-height: 1.1; letter-spacing: -.03em; color: var(--text);
-}
-.hero p.lead {
-  margin: 0 0 26px; font-size: 16px; line-height: 1.65; color: var(--muted); max-width: 560px;
-}
-.hero-cta { display: flex; gap: 12px; flex-wrap: wrap; }
-.hero-canvas-box {
-  background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 14px; position: relative;
-}
-.hero-canvas-box canvas { width: 100%; height: 290px; display: block; border-radius: 8px; }
-.hero-canvas-meta {
-  display: flex; justify-content: space-between; align-items: center; margin-top: 10px;
-  font-size: 11.5px; color: var(--muted);
-}
-.pillar-icon {
-  width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center;
-  margin-bottom: 12px; font-weight: 700; font-size: 15px;
-}
-@media (max-width: 960px) {
-  .hero-inner { grid-template-columns: 1fr; padding: 36px 16px 32px; }
-  .hero-canvas-box canvas { height: 220px; }
-}
-</style>
+<script src="https://3Dmol.org/build/3Dmol-min.js" defer></script>
 </head>
 <body>
 <header class="ch-header">
@@ -1512,273 +1466,218 @@ const SITE_HTML: &str = r###"<!doctype html>
     <a class="ch-brand" href="/">
       <img src="/logo.svg" alt="CuraHash">
       <span>CuraHash</span>
-      <span class="ch-tag">Testnet</span>
+      <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links">
-      <a href="/" class="active">Accueil</a>
-      <a href="/pool" class="">Minage</a>
-      <a href="/blocks" class="">Blocs</a>
-      <a href="/explorer" class="">Explorateur</a>
-      <a href="/science" class="">Science</a>
-      <a href="/wallet" class="">Wallet</a>
-      <a href="https://github.com/Curahash/curahash#readme" target="_blank" rel="noopener">Docs</a>
-    </div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="active">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a></div>
     <div class="ch-nav-right">
-      <span class="ch-net-pill" id="chNetPill" title="État du réseau CuraHash"><span class="ch-dot"></span><span id="chNetHeight">En ligne</span></span>
-      <a class="ch-btn ch-btn-primary ch-btn-sm" href="/pool">Commencer à miner</a>
+      <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
+      <div class="ch-lang">
+        <button class="ch-lang-btn active" data-lang="fr" onclick="window.__chSetLang&&window.__chSetLang('fr')">FR</button>
+        <button class="ch-lang-btn" data-lang="en" onclick="window.__chSetLang&&window.__chSetLang('en')">EN</button>
+      </div>
+      <a class="ch-btn ch-btn-primary ch-nav-cta" href="/pool">Start Mining</a>
+      <button class="ch-nav-burger" aria-label="Menu" onclick="document.getElementById('chNavLinks').classList.toggle('open')">&#9776;</button>
     </div>
   </nav>
 </header>
 
-<section class="hero">
-  <div class="hero-inner">
+<!-- Hero with Live Interactive 3D Molecular Visualization -->
+<section class="ch-hero">
+  <div class="ch-hero-inner">
     <div>
-      <span class="ch-badge ch-badge-cyan">Proof-of-Useful-Work · MolHash-V2 (1.07B) · Testnet Actif</span>
-      <h1>Transforming Computing Power Into Scientific Discovery.</h1>
-      <p class="lead">CuraHash transforme la puissance de calcul décentralisée en recherche moléculaire utile, grâce à une blockchain Proof-of-Useful-Work déterministe et ouverte.</p>
-      <div class="hero-cta">
-        <a class="ch-btn ch-btn-primary" href="/pool">Commencer à miner →</a>
-        <a class="ch-btn" href="/explorer">Explorer la blockchain</a>
-        <a class="ch-btn ch-btn-teal" href="/science">Portail scientifique</a>
+      <span class="ch-badge ch-badge-green"><span class="ch-dot"></span> Testnet Live · MolHash-V2 + AutoDock Vina 1.2.7</span>
+      <h1>Turning Computing Power Into Scientific Discovery.</h1>
+      <p class="ch-hero-sub">
+        CuraHash is a decentralized scientific computing network transforming distributed GPU power into verifiable molecular research.
+      </p>
+      <div class="ch-hero-cta">
+        <a class="ch-btn ch-btn-primary" href="/pool">Start Mining</a>
+        <a class="ch-btn ch-btn-teal" href="/science">Explore Scientific Results</a>
       </div>
     </div>
-    <div class="hero-canvas-box">
-      <canvas id="molCanvas"></canvas>
-      <div class="hero-canvas-meta">
-        <span><span class="c-cyan">●</span> Criblage déterministe · 10 cibles PDB</span>
-        <span class="mono" id="heroLiveMeta">AutoDock Vina 1.2.7</span>
+
+    <div class="ch-mol-stage">
+      <div class="ch-mol-canvas" id="hero3d">
+        <div id="hero3dFallback" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12.5px">
+          Chargement de la structure 3D certifiée…
+        </div>
+      </div>
+      <div class="ch-mol-bar">
+        <span class="mono" id="heroMolLabel">AutoDock Vina 1.2.7 · 3D Live</span>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span class="ch-badge ch-badge-purple mono" id="heroMolScore">—</span>
+          <a class="small" href="/science">Explorateur 3D →</a>
+        </div>
       </div>
     </div>
   </div>
 </section>
 
 <main class="wrap">
-  <!-- Live Network Stats Band -->
-  <div class="ch-section-head">
-    <h2>Statistiques réseau en direct</h2>
-    <span class="small muted" id="homeUpdated">Actualisation en cours…</span>
-  </div>
-  <div class="ch-kpi-grid ch-kpi-grid-7">
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Hashrate global</div><div class="ch-kpi-val c-cyan" id="hHash">—</div><div class="ch-kpi-sub">Réseau P2P</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Blocs minés</div><div class="ch-kpi-val" id="hBlocks">—</div><div class="ch-kpi-sub" id="hBlkSplit">PPLNS / SOLO</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Mineurs actifs</div><div class="ch-kpi-val c-green" id="hMiners">—</div><div class="ch-kpi-sub">Adresses uniques</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Workers actifs</div><div class="ch-kpi-val" id="hWorkers">—</div><div class="ch-kpi-sub">GPU / CPU</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Hauteur chaîne</div><div class="ch-kpi-val" id="hHeight">—</div><div class="ch-kpi-sub">LWMA ~60 s</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Difficulté réseau</div><div class="ch-kpi-val" id="hDiff">—</div><div class="ch-kpi-sub">Cible dynamique</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Cibles moléculaires</div><div class="ch-kpi-val c-purple" id="hTargets">10</div><div class="ch-kpi-sub" id="hCertSub">Certifiées Vina</div></div>
+  <!-- 6 Live Network Indicators (100% Real APIs) -->
+  <div class="ch-kpi-grid ch-kpi-grid-6">
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Network Hashrate</div><div class="ch-kpi-val c-cyan" id="kHash">Loading…</div><div class="ch-kpi-sub" id="kNodes">—</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Active Miners</div><div class="ch-kpi-val" id="kMiners">—</div><div class="ch-kpi-sub">PPLNS &amp; SOLO</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Active Workers</div><div class="ch-kpi-val c-blue" id="kWorkers">—</div><div class="ch-kpi-sub">Rigs GPU / CPU</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Blocks Mined</div><div class="ch-kpi-val" id="kHeight">—</div><div class="ch-kpi-sub" id="kDiff">—</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Docking Certified</div><div class="ch-kpi-val c-green" id="kCert">—</div><div class="ch-kpi-sub" id="kCertSub">AutoDock Vina 1.2.7</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Total Rewards</div><div class="ch-kpi-val c-purple" id="kSupply">—</div><div class="ch-kpi-sub">10 CURA / bloc</div></div>
   </div>
 
-  <!-- Why CuraHash -->
+  <!-- 3-Step Pedagogical Proof-of-Useful-Work -->
   <div class="ch-section-head">
-    <h2>Pourquoi CuraHash ?</h2>
-    <span class="small muted">Infrastructure ouverte, reproductible et sans préminage</span>
+    <h2>Comment fonctionne le Proof-of-Useful-Work CuraHash</h2>
+    <span class="small muted">CuraHash — Decentralized Computing for Scientific Discovery</span>
   </div>
   <div class="ch-grid-3">
-    <div class="ch-card">
-      <div class="pillar-icon" style="background:rgba(34,211,238,.12);color:var(--cyan);border:1px solid rgba(34,211,238,.28)">01</div>
-      <h3 class="ch-card-title" style="margin-bottom:8px">Useful Proof of Work</h3>
-      <p class="muted" style="margin:0">Chaque bloc validé exécute un criblage moléculaire déterministe bit-à-bit (`MolHash-V2`) sur 10 cibles protéiques PDB d'intérêt thérapeutique.</p>
+    <div class="ch-step-card">
+      <div class="ch-step-num c-blue">01 · COMPUTE</div>
+      <h3>Puissance de calcul distribuée</h3>
+      <p>Les mineurs GPU et CPU rejoignent le réseau en mode SOLO ou PPLNS directement sur n'importe quel nœud complet, sans infrastructure centralisée.</p>
     </div>
-    <div class="ch-card">
-      <div class="pillar-icon" style="background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.28)">02</div>
-      <h3 class="ch-card-title" style="margin-bottom:8px">Decentralized Mining</h3>
-      <p class="muted" style="margin:0">Chaque nœud complet `cura-node` est une pool autonome PPLNS &amp; SOLO. Zéro préminage, 100 % Fair-Launch, récompenses transparentes on-chain.</p>
+    <div class="ch-step-card">
+      <div class="ch-step-num c-cyan">02 · SCIENCE</div>
+      <h3>Docking moléculaire déterministe</h3>
+      <p>Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V2), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.</p>
     </div>
-    <div class="ch-card">
-      <div class="pillar-icon" style="background:rgba(167,139,250,.12);color:var(--purple);border:1px solid rgba(167,139,250,.28)">03</div>
-      <h3 class="ch-card-title" style="margin-bottom:8px">Open Scientific Data</h3>
-      <p class="muted" style="margin:0">Les candidats retenus sont recertifiés en 3D par AutoDock Vina 1.2.7 + RDKit (PAINS, Brenk, Lipinski, Veber) et exportables en `.SDF`, `.CSV` et FAIR `.JSON`.</p>
+    <div class="ch-step-card">
+      <div class="ch-step-num c-green">03 · DISCOVERY</div>
+      <h3>Résultats ouverts et vérifiables</h3>
+      <p>Les molécules candidates, scores d'affinité, filtres médicinaux (PAINS, Brenk, Lipinski) et structures 3D (.SDF / FAIR JSON) sont publiés librement pour la recherche.</p>
     </div>
   </div>
 
-  <!-- Live Network Activity -->
-  <div class="ch-section-head">
-    <h2>Activité réseau en direct</h2>
-    <a class="ch-btn ch-btn-sm" href="/explorer">Ouvrir l'explorateur →</a>
-  </div>
-  <div class="ch-grid-2">
-    <div class="ch-card">
+  <!-- Live Network Activity: Recent Blocks + Certified Molecules -->
+  <div class="ch-grid-2" style="margin-top:24px">
+    <section class="ch-card">
       <div class="ch-card-head">
-        <h3 class="ch-card-title">Derniers blocs validés</h3>
+        <h2 class="ch-card-title">Derniers Blocs Validés</h2>
         <a class="small" href="/blocks">Tous les blocs →</a>
       </div>
       <div class="ch-table-wrap">
         <table class="ch-table">
-          <thead><tr><th>Hauteur</th><th>Mode</th><th>Cible</th><th>Affinité</th><th>Âge</th></tr></thead>
-          <tbody id="homeBlocks"><tr><td colspan="5" class="muted">Chargement…</td></tr></tbody>
+          <thead><tr><th>Bloc</th><th>Mode</th><th>Cible PDB</th><th>Affinité</th><th>Âge</th></tr></thead>
+          <tbody id="homeBlocks"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
         </table>
       </div>
-    </div>
-    <div class="ch-card">
+    </section>
+
+    <section class="ch-card">
       <div class="ch-card-head">
-        <h3 class="ch-card-title">Dernières molécules certifiées Vina 1.2.7</h3>
-        <a class="small" href="/science">Catalogue complet →</a>
+        <h2 class="ch-card-title">Candidats Moléculaires 3D (Vina 1.2.7)</h2>
+        <a class="small" href="/science">Ouvrir en 3D →</a>
       </div>
       <div class="ch-table-wrap">
         <table class="ch-table">
-          <thead><tr><th>Famille</th><th>Cible PDB</th><th>Vina (kcal/mol)</th><th>Statut</th></tr></thead>
-          <tbody id="homeMols"><tr><td colspan="4" class="muted">Chargement…</td></tr></tbody>
+          <thead><tr><th>Cible</th><th>Score Vina</th><th>Famille</th><th>Statut</th></tr></thead>
+          <tbody id="homeMols"><tr><td colspan="4" class="muted">Loading…</td></tr></tbody>
         </table>
       </div>
-    </div>
-  </div>
-
-  <!-- Mining & Science Highlights -->
-  <div class="ch-grid-2" style="margin-top:20px">
-    <div class="ch-card">
-      <div class="ch-card-head">
-        <h3 class="ch-card-title">Minage GPU / CPU ouvert</h3>
-        <span class="ch-badge ch-badge-green">10 CURA / bloc</span>
-      </div>
-      <p class="muted" style="margin:0 0 14px">Mine directement en <strong>PPLNS</strong> (fenêtre 500 shares, frais 2 % vers le Pot de Listing public) ou en <strong>SOLO</strong> (100 % du bloc). Compatible GPU NVIDIA CUDA et CPU multi-cœurs.</p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <a class="ch-btn ch-btn-primary" href="/downloads/curahash-linux-x86_64.tar.gz">Télécharger le mineur Linux</a>
-        <a class="ch-btn" href="/pool">Tableau de bord Minage</a>
-      </div>
-    </div>
-    <div class="ch-card">
-      <div class="ch-card-head">
-        <h3 class="ch-card-title">Plateforme scientifique ouverte</h3>
-        <span class="ch-badge ch-badge-purple">FAIR · In Silico</span>
-      </div>
-      <p class="muted" style="margin:0 0 14px">Accès libre aux 10 cibles PDB, poses 3D `.SDF`, filtres médicinaux et exports CSV/JSON pour les laboratoires. <em>Les résultats informatiques in silico ne constituent pas des médicaments validés cliniquement.</em></p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <a class="ch-btn ch-btn-teal" href="/science">Explorer les résultats</a>
-        <a class="ch-btn" href="/api/certified/bundle.json">Bundle FAIR JSON</a>
-      </div>
-    </div>
+    </section>
   </div>
 </main>
 
 <footer class="ch-footer">
   <div class="ch-footer-inner">
     <div>
-      <a class="ch-brand" href="/" style="margin-bottom:10px">
-        <img src="/logo.svg" alt="CuraHash"><span>CuraHash</span>
-      </a>
-      <p class="muted small" style="max-width:320px;margin:8px 0 0">
-        Blockchain Proof-of-Useful-Work dédiée au criblage moléculaire déterministe (MolHash-V2 · 10 cibles PDB · certification AutoDock Vina 1.2.7). Les candidats calculés <em>in silico</em> ne constituent pas des médicaments validés cliniquement.
+      <div class="ch-brand" style="margin-bottom:10px"><img src="/logo.svg" alt="CuraHash"><span>CuraHash</span></div>
+      <p class="small muted" style="margin:0;max-width:340px">
+        CuraHash — Decentralized Computing for Scientific Discovery. Proof-of-Useful-Work blockchain transforming distributed GPU power into deterministic, verifiable molecular docking research.
       </p>
     </div>
     <div>
-      <h4>Réseau</h4>
+      <h4>Infrastructure</h4>
       <ul>
-        <li><a href="/pool">Pool de minage (PPLNS / SOLO)</a></li>
-        <li><a href="/blocks">Blocs minés</a></li>
-        <li><a href="/explorer">Explorateur blockchain</a></li>
-        <li><a href="/wallet">Web Wallet non-custodial</a></li>
+        <li><a href="/pool">Mining Pool (PPLNS &amp; SOLO)</a></li>
+        <li><a href="/blocks">Blocs Minés</a></li>
+        <li><a href="/explorer">Explorateur Blockchain</a></li>
+        <li><a href="/wallet">Web Wallet Non-Custodial</a></li>
       </ul>
     </div>
     <div>
       <h4>Science &amp; Données</h4>
       <ul>
-        <li><a href="/science">Portail scientifique</a></li>
-        <li><a href="/api/discoveries.csv">Export découvertes (CSV)</a></li>
-        <li><a href="/api/certified.sdf">Poses 3D Vina (Multi-SDF)</a></li>
-        <li><a href="/api/certified/bundle.json">Bundle FAIR (JSON)</a></li>
+        <li><a href="/science">Scientific Research Explorer</a></li>
+        <li><a href="/api/certified.sdf">Export Multi-SDF 3D</a></li>
+        <li><a href="/api/certified/bundle.json">Bundle FAIR JSON</a></li>
+        <li><a href="/api/info">API Publique (/api/info)</a></li>
       </ul>
     </div>
     <div>
-      <h4>Développeurs &amp; Communauté</h4>
+      <h4>Communauté &amp; Contact</h4>
       <ul>
-        <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub (Open-Source)</a></li>
-        <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord officiel</a></li>
-        <li><a href="/api/info">API publique (/api/info)</a></li>
-        <li><a href="/downloads/curahash-linux-x86_64.tar.gz">Télécharger le mineur Linux</a></li>
+        <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub &amp; Documentation</a></li>
+        <li><a href="https://github.com/Curahash/curahash/releases" target="_blank" rel="noopener">Téléchargements Binaires</a></li>
+        <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord Officiel</a></li>
+        <li><a href="https://github.com/Curahash/curahash/issues" target="_blank" rel="noopener">Contact &amp; Support</a></li>
       </ul>
     </div>
   </div>
   <div class="ch-footer-bot">
-    <span>CuraHash Protocol · MolHash-V2 (1.07B) · 100 % Fair-Launch (0 % préminage)</span>
-    <span>Testnet actif · Transition Mainnet à 20 000 blocs ou 27 janv. 2027</span>
+    <span>CuraHash Open-Source Protocol · MolHash-V2 + AutoDock Vina 1.2.7 + RDKit</span>
+    <span class="mono">In-silico computational research · Not clinically validated medicines</span>
   </div>
 </footer>
-<script>
-(function(){
-  fetch('/api/info').then(r=>r.json()).then(d=>{
-    const el=document.getElementById('chNetHeight');
-    if(el && d && d.height!=null) el.textContent='Bloc #' + Number(d.height).toLocaleString();
-  }).catch(()=>{});
-})();
-function chCopy(text, btn){
-  if(!navigator.clipboard) return;
-  navigator.clipboard.writeText(text).then(()=>{
-    if(btn){ const old=btn.textContent; btn.textContent='Copié !'; setTimeout(()=>btn.textContent=old, 1400); }
-  });
-}
-function chFmtHash(h){
-  h = Number(h||0);
-  if(h>=1e9) return (h/1e9).toFixed(2)+' G mol/s';
-  if(h>=1e6) return (h/1e6).toFixed(2)+' M mol/s';
-  if(h>=1e3) return (h/1e3).toFixed(1)+' k mol/s';
-  return Math.round(h)+' mol/s';
-}
-function chShort(s, a=10, b=6){
-  if(!s) return '—';
-  s = String(s);
-  return s.length > a+b+3 ? s.slice(0,a)+'…'+s.slice(-b) : s;
-}
-function chAgo(ts){
-  if(!ts) return '—';
-  const sec = Math.max(0, Math.floor(Date.now()/1000 - Number(ts)));
-  if(sec < 60) return sec+' s';
-  if(sec < 3600) return Math.floor(sec/60)+' min';
-  if(sec < 86400) return Math.floor(sec/3600)+' h';
-  return Math.floor(sec/86400)+' j';
-}
-</script>
 <script src="/i18n.js"></script>
 <script>
-// Lightweight subtle molecular network canvas (pauses when tab hidden)
 (function(){
-  const cv = document.getElementById('molCanvas');
-  if(!cv) return;
-  const ctx = cv.getContext('2d');
-  let W=0, H=0;
-  function resize(){
-    const r = cv.getBoundingClientRect();
-    W = cv.width = Math.max(300, Math.floor(r.width * (window.devicePixelRatio||1)));
-    H = cv.height = Math.max(200, Math.floor(r.height * (window.devicePixelRatio||1)));
-  }
-  resize(); window.addEventListener('resize', resize);
-  const N = 26, pts = [];
-  const colors = ['#22D3EE','#14B8A6','#A78BFA','#22C55E'];
-  for(let i=0;i<N;i++){
-    pts.push({
-      x: Math.random(), y: Math.random(),
-      vx: (Math.random()-.5)*0.0007, vy: (Math.random()-.5)*0.0007,
-      r: 2.5 + Math.random()*3.2, c: colors[i % colors.length]
+  window.chFmtHash = function(h){
+    h = Number(h||0);
+    if(!isFinite(h) || h<=0) return '0 mol/s';
+    if(h>=1e9) return (h/1e9).toFixed(2)+' G mol/s';
+    if(h>=1e6) return (h/1e6).toFixed(2)+' M mol/s';
+    if(h>=1e3) return (h/1e3).toFixed(1)+' k mol/s';
+    return Math.round(h)+' mol/s';
+  };
+  window.chShort = function(s, a, b){
+    if(!s) return '—'; s = String(s);
+    a = a||10; b = b||6;
+    return s.length <= a+b+3 ? s : s.slice(0,a)+'…'+s.slice(-b);
+  };
+  window.chAgo = function(ts){
+    if(!ts) return '—';
+    const d = Math.max(0, Math.floor(Date.now()/1000 - Number(ts)));
+    if(d < 60) return d+'s';
+    if(d < 3600) return Math.floor(d/60)+'m '+ (d%60)+'s';
+    if(d < 86400) return Math.floor(d/3600)+'h';
+    return Math.floor(d/86400)+'j';
+  };
+  window.chCopy = function(txt, btn){
+    navigator.clipboard.writeText(txt).then(function(){
+      if(!btn) return;
+      const old = btn.textContent; btn.textContent = 'Copié ✓';
+      setTimeout(function(){ btn.textContent = old; }, 1400);
     });
-  }
-  function frame(){
-    if(!document.hidden){
-      ctx.clearRect(0,0,W,H);
-      for(let i=0;i<N;i++){
-        const p=pts[i]; p.x+=p.vx; p.y+=p.vy;
-        if(p.x<0.05||p.x>0.95) p.vx*=-1;
-        if(p.y<0.08||p.y>0.92) p.vy*=-1;
-      }
-      ctx.lineWidth = 1 * (window.devicePixelRatio||1);
-      for(let i=0;i<N;i++){
-        for(let j=i+1;j<N;j++){
-          const dx=(pts[i].x-pts[j].x)*W, dy=(pts[i].y-pts[j].y)*H;
-          const d=Math.hypot(dx,dy);
-          if(d < W*0.22){
-            ctx.strokeStyle = 'rgba(34,211,238,' + (0.22*(1 - d/(W*0.22))).toFixed(3) + ')';
-            ctx.beginPath(); ctx.moveTo(pts[i].x*W, pts[i].y*H); ctx.lineTo(pts[j].x*W, pts[j].y*H); ctx.stroke();
-          }
-        }
-      }
-      for(let i=0;i<N;i++){
-        const p=pts[i];
-        ctx.fillStyle = p.c;
-        ctx.beginPath(); ctx.arc(p.x*W, p.y*H, p.r*(window.devicePixelRatio||1), 0, Math.PI*2); ctx.fill();
-      }
-    }
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
+  };
+  fetch('/api/info').then(r=>r.json()).then(d=>{
+    const el = document.getElementById('chNavHeight');
+    if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
+  }).catch(()=>{});
 })();
+</script>
+<script>
+let heroViewer = null, heroLoaded = false;
+
+function initHero3D(mol){
+  if(heroLoaded || !mol || !mol.sdf_file) return;
+  const el = document.getElementById('hero3d');
+  document.getElementById('heroMolLabel').textContent = (mol.pdb || mol.target_id || 'PDB') + ' · ' + (mol.scaffold || 'Ligand 3D');
+  document.getElementById('heroMolScore').textContent = mol.vina_kcal != null ? Number(mol.vina_kcal).toFixed(2) + ' kcal/mol' : 'Vina 3D';
+  if(typeof $3Dmol === 'undefined'){ setTimeout(()=>initHero3D(mol), 250); return; }
+  heroLoaded = true;
+  fetch('/api/certified/' + encodeURIComponent(mol.sdf_file)).then(r=>r.text()).then(sdf=>{
+    const fb = document.getElementById('hero3dFallback');
+    if(fb) fb.style.display = 'none';
+    heroViewer = $3Dmol.createViewer(el, {backgroundColor: '#0A1220'});
+    heroViewer.addModel(sdf, 'sdf');
+    heroViewer.setStyle({}, {stick: {radius: 0.16, colorscheme: 'cyanCarbon'}, sphere: {scale: 0.28, colorscheme: 'cyanCarbon'}});
+    heroViewer.addSurface($3Dmol.SurfaceType.VDW, {opacity: 0.18, color: '#35D9E8'});
+    heroViewer.zoomTo();
+    heroViewer.zoom(1.12);
+    heroViewer.render();
+    heroViewer.spin('y', 0.45);
+  }).catch(()=>{});
+}
 
 async function loadHome(){
   try {
@@ -1788,43 +1687,40 @@ async function loadHome(){
       fetch('/api/blocks').then(r=>r.json()),
       fetch('/api/certified').then(r=>r.json()).catch(()=>({molecules:[]})),
     ]);
-    document.getElementById('hHash').textContent = chFmtHash(net.total_hashrate_lps || (info.network&&info.network.total_hashrate_lps) || 0);
-    document.getElementById('hBlocks').textContent = Number(blks.total_blocks ?? info.height ?? 0).toLocaleString();
-    document.getElementById('hBlkSplit').textContent = (blks.total_pplns??0)+' PPLNS · '+(blks.total_solo??0)+' SOLO';
-    document.getElementById('hMiners').textContent = Number(net.total_miners ?? 0).toLocaleString();
-    document.getElementById('hWorkers').textContent = Number(net.total_workers ?? 0).toLocaleString();
-    document.getElementById('hHeight').textContent = '#'+Number(info.height ?? 0).toLocaleString();
-    document.getElementById('hDiff').textContent = Number(info.difficulty ?? 0).toLocaleString();
-    document.getElementById('hTargets').textContent = String(info.campaigns ?? 10);
-    const lc = cert.lab_certified ?? 0, totC = cert.count ?? (cert.molecules||[]).length;
-    document.getElementById('hCertSub').textContent = lc + ' certifiées / ' + totC;
-    document.getElementById('heroLiveMeta').textContent = lc + ' hits Vina 1.2.7 certifiés';
-    document.getElementById('homeUpdated').textContent = 'Mis à jour · ' + new Date().toLocaleTimeString();
+    const hr = Number(net.total_hashrate_lps || info.network_hashrate_lps || 0);
+    document.getElementById('kHash').textContent = hr > 0 ? chFmtHash(hr) : 'N/A';
+    document.getElementById('kNodes').textContent = (net.total_nodes || 1) + ' nœuds actifs';
+    document.getElementById('kMiners').textContent = Number(net.total_miners ?? info.active_miners ?? 0);
+    document.getElementById('kWorkers').textContent = Number(net.total_workers ?? info.active_workers ?? 0);
+    document.getElementById('kHeight').textContent = '#' + Number(info.height || 0).toLocaleString();
+    document.getElementById('kDiff').textContent = 'Diff ' + Number(info.difficulty || 0).toLocaleString();
+    const mols = cert.molecules || [];
+    const nCert = Number(cert.lab_certified ?? mols.filter(m=>m.lab_certified).length);
+    document.getElementById('kCert').textContent = nCert + ' / ' + Number(cert.count ?? mols.length);
+    document.getElementById('kSupply').textContent = Number(info.supply_cura ?? (Number(info.height||0)*10)).toLocaleString() + ' CURA';
 
-    const bRows = (blks.blocks||[]).slice(0,6).map(b=>{
-      const isPplns = Number(b.payouts||1) > 1;
-      const badge = isPplns ? '<span class="ch-badge ch-badge-cyan">PPLNS</span>' : '<span class="ch-badge ch-badge-amber">SOLO</span>';
+    document.getElementById('homeBlocks').innerHTML = (blks.blocks||[]).slice(0,8).map(b=>{
+      const isP = Number(b.payouts||1) > 1;
       return `<tr class="clickable" onclick="location.href='/blocks?h=${b.height}'">
         <td class="mono"><strong>#${b.height}</strong></td>
-        <td>${badge}</td>
+        <td>${isP?'<span class="ch-badge ch-badge-cyan">PPLNS</span>':'<span class="ch-badge ch-badge-amber">SOLO</span>'}</td>
         <td class="mono">${b.target_id||'—'}</td>
-        <td class="c-purple mono">${b.affinity_kcal!=null?Number(b.affinity_kcal).toFixed(2)+' kcal/mol':'—'}</td>
+        <td class="mono c-purple">${b.affinity_kcal!=null?Number(b.affinity_kcal).toFixed(2)+' kcal/mol':'—'}</td>
         <td class="muted">${chAgo(b.timestamp)}</td>
       </tr>`;
-    }).join('');
-    document.getElementById('homeBlocks').innerHTML = bRows || '<tr><td colspan="5" class="muted">Aucun bloc</td></tr>';
+    }).join('') || '<tr><td colspan="5" class="muted">No data</td></tr>';
 
-    const mRows = (cert.molecules||[]).slice(0,6).map(m=>{
-      const st = m.lab_certified ? '<span class="ch-badge ch-badge-green">Certifiée</span>' : '<span class="ch-badge">Analysée</span>';
-      return `<tr class="clickable" onclick="location.href='/science'">
-        <td><strong>${m.scaffold||m.family||chShort(m.ligand_hash,8,4)}</strong></td>
-        <td class="mono">${m.pdb||m.target_id||'—'}</td>
-        <td class="c-teal mono">${m.vina_kcal!=null?Number(m.vina_kcal).toFixed(2):'—'}</td>
-        <td>${st}</td>
-      </tr>`;
-    }).join('');
-    document.getElementById('homeMols').innerHTML = mRows || '<tr><td colspan="4" class="muted">Certification en cours…</td></tr>';
-  } catch(e) { console.error(e); }
+    const topMol = mols.find(m=>m.lab_certified && m.sdf_file) || mols.find(m=>m.sdf_file);
+    if(topMol) initHero3D(topMol);
+
+    document.getElementById('homeMols').innerHTML = mols.slice(0,8).map(m=>`
+      <tr class="clickable" onclick="location.href='/science'">
+        <td class="mono"><strong>${m.pdb||m.target_id||'—'}</strong></td>
+        <td class="mono c-cyan">${m.vina_kcal!=null?Number(m.vina_kcal).toFixed(2)+' kcal/mol':'—'}</td>
+        <td>${m.scaffold||m.family||'Ligand'}</td>
+        <td>${m.lab_certified?'<span class="ch-badge ch-badge-green">Certifiée</span>':'<span class="ch-badge">Analysée</span>'}</td>
+      </tr>`).join('') || '<tr><td colspan="4" class="muted">No data</td></tr>';
+  } catch(e){ console.error(e); }
 }
 loadHome();
 setInterval(loadHome, 15000);
@@ -1837,16 +1733,8 @@ const POOL_HTML: &str = r###"<!doctype html>
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
-<title>Pool de Minage (PPLNS &amp; SOLO) — CuraHash</title>
+<title>Mining Operations Dashboard (PPLNS &amp; SOLO) — CuraHash</title>
 <link rel="stylesheet" href="/theme.css">
-<style>
-.chart-box { position: relative; height: 220px; width: 100%; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; }
-.chart-box svg { width: 100%; height: 100%; display: block; }
-.strip-bar {
-  display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; margin-top: 14px;
-}
-@media (max-width: 900px) { .strip-bar { grid-template-columns: 1fr; } }
-</style>
 </head>
 <body>
 <header class="ch-header">
@@ -1854,20 +1742,17 @@ const POOL_HTML: &str = r###"<!doctype html>
     <a class="ch-brand" href="/">
       <img src="/logo.svg" alt="CuraHash">
       <span>CuraHash</span>
-      <span class="ch-tag">Testnet</span>
+      <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links">
-      <a href="/" class="">Accueil</a>
-      <a href="/pool" class="active">Minage</a>
-      <a href="/blocks" class="">Blocs</a>
-      <a href="/explorer" class="">Explorateur</a>
-      <a href="/science" class="">Science</a>
-      <a href="/wallet" class="">Wallet</a>
-      <a href="https://github.com/Curahash/curahash#readme" target="_blank" rel="noopener">Docs</a>
-    </div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="active">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a></div>
     <div class="ch-nav-right">
-      <span class="ch-net-pill" id="chNetPill" title="État du réseau CuraHash"><span class="ch-dot"></span><span id="chNetHeight">En ligne</span></span>
-      <a class="ch-btn ch-btn-primary ch-btn-sm" href="/pool">Commencer à miner</a>
+      <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
+      <div class="ch-lang">
+        <button class="ch-lang-btn active" data-lang="fr" onclick="window.__chSetLang&&window.__chSetLang('fr')">FR</button>
+        <button class="ch-lang-btn" data-lang="en" onclick="window.__chSetLang&&window.__chSetLang('en')">EN</button>
+      </div>
+      <a class="ch-btn ch-btn-primary ch-nav-cta" href="/pool">Start Mining</a>
+      <button class="ch-nav-burger" aria-label="Menu" onclick="document.getElementById('chNavLinks').classList.toggle('open')">&#9776;</button>
     </div>
   </nav>
 </header>
@@ -1875,239 +1760,228 @@ const POOL_HTML: &str = r###"<!doctype html>
 <main class="wrap">
   <div class="ch-page-head">
     <div>
-      <h1>Tableau de Bord Minage — Pool CuraHash</h1>
-      <p>Nœud-pool autonome · PPLNS (`2 %` Pot de Listing) &amp; SOLO (`100 %` bloc) · MolHash-V2 (1.07B)</p>
+      <h1>Mining Operations Dashboard</h1>
+      <p>Nœud complet &amp; pool intégrée · PPLNS (frais 2 % Pot de Listing) &amp; SOLO simultané · Sans serveur central</p>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <span class="ch-badge ch-badge-green" id="pStatusBadge">Pool active</span>
-      <span class="ch-badge ch-badge-cyan" id="pUpdated">—</span>
+    <div class="ch-search-row" style="min-width:320px;max-width:440px;width:100%">
+      <input class="ch-input mono" id="addrGo" placeholder="Suivre mon adresse cura1… (page dédiée)" onkeydown="if(event.key==='Enter')openMiner()">
+      <button class="ch-btn ch-btn-primary" onclick="openMiner()">Mes Stats</button>
     </div>
   </div>
 
-  <!-- Compact 8-tile Global Dashboard -->
+  <!-- Compact 8-tile Global KPI Grid (including PPLNS & SOLO blocks) -->
   <div class="ch-kpi-grid">
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Hashrate Réseau</div><div class="ch-kpi-val c-cyan" id="pNetHash">—</div><div class="ch-kpi-sub" id="pNodesSub">— nœuds</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Hashrate Pool</div><div class="ch-kpi-val c-teal" id="pPoolHash">—</div><div class="ch-kpi-sub" id="pValidSub">Validité —</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Mineurs &amp; Workers</div><div class="ch-kpi-val c-green" id="pWorkers">—</div><div class="ch-kpi-sub" id="pMinersSub">— mineurs</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Difficulté &amp; Temps bloc</div><div class="ch-kpi-val" id="pDiff">—</div><div class="ch-kpi-sub" id="pAvgTime">Moy. —</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Hauteur &amp; Récompense</div><div class="ch-kpi-val" id="pHeight">—</div><div class="ch-kpi-sub">10,00 tCURA / bloc</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Blocs PPLNS</div><div class="ch-kpi-val c-cyan" id="blkPplnsCnt">—</div><div class="ch-kpi-sub" id="blkPplnsLast">Dernier : —</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Blocs SOLO</div><div class="ch-kpi-val c-amber" id="blkSoloCnt">—</div><div class="ch-kpi-sub" id="blkSoloLast">Dernier : —</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Pot de Listing (2 %)</div><div class="ch-kpi-val c-purple" id="pTreasury">—</div><div class="ch-kpi-sub"><a href="/explorer" class="small">Audit on-chain</a></div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Hashrate Réseau</div><div class="ch-kpi-val c-cyan" id="pNetHash">—</div><div class="ch-kpi-sub" id="pNetNodes">—</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Hashrate Pool</div><div class="ch-kpi-val c-blue" id="pPoolHash">—</div><div class="ch-kpi-sub" id="pShares">—</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Mineurs / Workers</div><div class="ch-kpi-val" id="pWorkers">—</div><div class="ch-kpi-sub">Connectés en direct</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Difficulté Réseau</div><div class="ch-kpi-val" id="pDiff">—</div><div class="ch-kpi-sub" id="pHeight">Bloc #—</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Blocs PPLNS</div><div class="ch-kpi-val c-cyan" id="pBlkPplns">—</div><div class="ch-kpi-sub" id="pBlkPplnsSub">—</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Blocs SOLO</div><div class="ch-kpi-val c-amber" id="pBlkSolo">—</div><div class="ch-kpi-sub" id="pBlkSoloSub">—</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Récompense / Temps</div><div class="ch-kpi-val c-green" id="pRew">10,00 CURA</div><div class="ch-kpi-sub" id="pAvgTime">Cible ~60 s</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Pot de Listing (2 %)</div><div class="ch-kpi-val c-purple" id="pTreas">—</div><div class="ch-kpi-sub mono">cura1k4v5…kmg3</div></div>
   </div>
 
-  <!-- Compact Personal Miner Search (opens dedicated /miner?addr=...) -->
-  <section class="ch-card" style="margin-top:14px;border-color:rgba(34,211,238,.35);padding:15px 18px">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:9px">
-      <div style="display:flex;align-items:center;gap:8px">
-        <strong style="font-size:14.5px">Mon Tableau de Bord Mineur</strong>
-        <span class="ch-badge ch-badge-cyan">Page dédiée</span>
-      </div>
-      <span class="small muted">Entre ton adresse <span class="mono">cura1…</span> pour ouvrir ta page personnelle (solde, part Testnet, workers, paiements)</span>
+  <!-- Compact Testnet Progress Banner -->
+  <div class="ch-card" style="margin-top:14px;padding:14px 18px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
+      <div><strong>Fin du Testnet &amp; Mainnet :</strong> <span class="muted small">20 000 blocs ou 27 janvier 2027 · 1 % Mainnet (210 000 CURA) distribués au prorata · Snapshot annoncé 72 h avant</span></div>
+      <div class="mono small c-cyan" id="pTnPct">—</div>
     </div>
-    <div class="ch-search-row">
-      <input class="ch-input mono" type="text" id="addrLookup" placeholder="Colle ton adresse cura1... et appuie sur Entrée" onkeydown="if(event.key==='Enter')openMinerPage()">
-      <button class="ch-btn ch-btn-primary" type="button" onclick="openMinerPage()">Ouvrir mes stats →</button>
-    </div>
-  </section>
+    <div class="ch-progress"><div class="ch-progress-bar" id="pTnBar" style="width:1%"></div></div>
+  </div>
 
-  <!-- Compact Testnet -> Mainnet Progress Strip -->
-  <section class="ch-card" style="margin-top:14px;padding:14px 18px">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        <strong>Transition Testnet → Mainnet</strong>
-        <span class="ch-badge ch-badge-teal">1 % Mainnet (210 000 CURA) au prorata</span>
-      </div>
-      <span class="small mono muted" id="tnProgressTxt">#0 / 20 000 blocs · 27 janv. 2027 · snapshot annoncé 72 h avant</span>
-    </div>
-    <div class="ch-progress"><div class="ch-progress-fill" id="tnBar" style="width:1%"></div></div>
-  </section>
-
-  <!-- Interactive Multi-Timeframe Hashrate & Blocks Chart -->
-  <section class="ch-card" style="margin-top:16px">
-    <div class="ch-card-head">
-      <div>
-        <h2 class="ch-card-title">Performance &amp; Évolution du Réseau (données réelles)</h2>
-        <span class="small muted" id="chartSub">Difficulté &amp; hashrate estimé des derniers blocs</span>
-      </div>
-      <div class="ch-tabs" id="tfTabs">
-        <button class="ch-tab active" data-tf="1h" onclick="setTf('1h',this)">1H</button>
-        <button class="ch-tab" data-tf="24h" onclick="setTf('24h',this)">24H</button>
-        <button class="ch-tab" data-tf="7d" onclick="setTf('7d',this)">7J</button>
-        <button class="ch-tab" data-tf="30d" onclick="setTf('30d',this)">30J</button>
-      </div>
-    </div>
-    <div class="chart-box" id="chartBox"></div>
-  </section>
-
-  <!-- 2 Pro Mining Method Cards: PPLNS vs SOLO -->
+  <!-- Dual Analytical Charts: Hashrate Evolution + Block Production -->
   <div class="ch-grid-2" style="margin-top:16px">
-    <div class="ch-card" style="border-color:rgba(34,211,238,.3)">
+    <section class="ch-card">
       <div class="ch-card-head">
-        <h3 class="ch-card-title">Mode PPLNS <span class="ch-badge ch-badge-cyan">Partagé</span></h3>
-        <span class="small muted">Frais 2 % (Pot de Listing)</span>
-      </div>
-      <p class="muted" style="margin:0 0 12px">Paiement proportionnel aux <strong>500 derniers shares</strong> (VarDiff automatique). Lisse la variance sur chaque bloc PPLNS trouvé par la pool.</p>
-      <div class="ch-kv-grid" style="margin-bottom:14px">
-        <div class="k">Fenêtre PPLNS</div><div class="v mono">500 shares</div>
-        <div class="k">Blocs PPLNS trouvés</div><div class="v mono c-cyan" id="cardPplnsBlks">—</div>
-        <div class="k">Part distribuée</div><div class="v mono">9,80 tCURA / bloc</div>
-      </div>
-      <a class="ch-btn ch-btn-primary ch-btn-sm" href="#setup">Miner en PPLNS ↓</a>
-    </div>
-    <div class="ch-card" style="border-color:rgba(245,158,11,.3)">
-      <div class="ch-card-head">
-        <h3 class="ch-card-title">Mode SOLO <span class="ch-badge ch-badge-amber">Direct</span></h3>
-        <span class="small muted">100 % du bloc au découvreur</span>
-      </div>
-      <p class="muted" style="margin:0 0 12px">Tu mines directement contre la <strong>difficulté réseau complète</strong>. Si ton rig trouve le bloc, tu reçois l'intégralité de la récompense (sans garantie de fréquence).</p>
-      <div class="ch-kv-grid" style="margin-bottom:14px">
-        <div class="k">Difficulté cible</div><div class="v mono">Réseau (SOLO)</div>
-        <div class="k">Blocs SOLO trouvés</div><div class="v mono c-amber" id="cardSoloBlks">—</div>
-        <div class="k">Récompense bloc</div><div class="v mono">10,00 tCURA</div>
-      </div>
-      <a class="ch-btn ch-btn-sm" href="#setup">Miner en SOLO ↓</a>
-    </div>
-  </div>
-
-  <!-- Miners Leaderboard & Workers Table -->
-  <section class="ch-card" style="margin-top:16px">
-    <div class="ch-card-head">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <h2 class="ch-card-title">Workers &amp; Mineurs Connectés</h2>
-        <div class="ch-tabs" id="modeTabs">
-          <button class="ch-tab active" onclick="setModeFilter('all',this)">Tous</button>
-          <button class="ch-tab" onclick="setModeFilter('pplns',this)">PPLNS</button>
-          <button class="ch-tab" onclick="setModeFilter('solo',this)">SOLO</button>
+        <div>
+          <h2 class="ch-card-title">Évolution du Hashrate</h2>
+          <span class="small muted" id="chartSub">Données réelles</span>
+        </div>
+        <div class="ch-tabs" id="tfTabs">
+          <button class="ch-tab active" onclick="setTf('1h',this)">1H</button>
+          <button class="ch-tab" onclick="setTf('24h',this)">24H</button>
+          <button class="ch-tab" onclick="setTf('7d',this)">7J</button>
+          <button class="ch-tab" onclick="setTf('30d',this)">30J</button>
         </div>
       </div>
-      <input class="ch-input" style="max-width:260px" id="wSearch" placeholder="Filtrer par worker ou adresse…" oninput="renderWorkers()">
+      <div class="ch-chart-wrap" id="poolChart"></div>
+    </section>
+
+    <section class="ch-card">
+      <div class="ch-card-head">
+        <div>
+          <h2 class="ch-card-title">Production de Blocs (PPLNS vs SOLO)</h2>
+          <span class="small muted">25 derniers blocs · Intervalles &amp; mode</span>
+        </div>
+        <div style="display:flex;gap:8px">
+          <span class="ch-badge ch-badge-cyan">PPLNS</span>
+          <span class="ch-badge ch-badge-amber">SOLO</span>
+        </div>
+      </div>
+      <div class="ch-chart-wrap" id="blkChart"></div>
+    </section>
+  </div>
+
+  <!-- PPLNS & SOLO Connection Setup -->
+  <div class="ch-grid-2" style="margin-top:16px">
+    <div class="ch-card">
+      <div class="ch-card-head">
+        <h3 class="ch-card-title">Minage PPLNS (Recommandé)</h3>
+        <span class="ch-badge ch-badge-cyan">Fenêtre 500 shares · Frais 2 %</span>
+      </div>
+      <p class="small muted" style="margin:0 0 8px">Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.</p>
+      <div class="ch-code-box" id="cmdPplns">./cura-miner --node https://curahash.be --address VOTRE_ADRESSE_CURA1 --worker rig01 --gpu<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(this.parentNode.childNodes[0].textContent,this)">Copier</button></div>
+    </div>
+    <div class="ch-card">
+      <div class="ch-card-head">
+        <h3 class="ch-card-title">Minage SOLO Direct</h3>
+        <span class="ch-badge ch-badge-amber">100 % du bloc · 0 % frais</span>
+      </div>
+      <p class="small muted" style="margin:0 0 8px">Minez directement contre la difficulté réseau sur ce nœud ou votre propre nœud local.</p>
+      <div class="ch-code-box" id="cmdSolo">./cura-miner --node https://curahash.be --address VOTRE_ADRESSE_CURA1 --worker solo01 --gpu --solo<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(this.parentNode.childNodes[0].textContent,this)">Copier</button></div>
+    </div>
+  </div>
+
+  <!-- Downloads Bar -->
+  <div class="ch-card" style="margin-top:14px;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+    <div class="small"><strong style="color:var(--text)">Binaires officiels (Linux x86_64 CUDA/OpenCL/CPU) :</strong> <span class="muted">Pool URL <span class="mono">https://curahash.be</span> · Port P2P <span class="mono">8350</span></span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="ch-btn ch-btn-teal ch-btn-sm" href="/downloads/curahash-linux-x86_64.tar.gz">Télécharger cura-miner (.tar.gz)</a>
+      <a class="ch-btn ch-btn-sm" href="https://github.com/Curahash/curahash/releases" target="_blank" rel="noopener">GitHub Releases</a>
+    </div>
+  </div>
+
+  <!-- Active Workers Table -->
+  <section class="ch-card" style="margin-top:16px">
+    <div class="ch-card-head">
+      <h2 class="ch-card-title">Workers Connectés <span class="ch-badge ch-badge-green" id="wBadge">0</span></h2>
+      <div class="ch-search-row" style="min-width:240px">
+        <input class="ch-input" id="wFilter" placeholder="Filtrer adresse ou worker…" oninput="renderWorkers()">
+      </div>
     </div>
     <div class="ch-table-wrap">
       <table class="ch-table">
         <thead>
           <tr>
-            <th>Statut</th>
-            <th class="sortable" onclick="sortWorkers('worker')">Worker</th>
+            <th class="sortable" onclick="sortW('worker')">Worker ↕</th>
+            <th class="sortable" onclick="sortW('address')">Adresse ↕</th>
             <th>Mode</th>
-            <th class="sortable" onclick="sortWorkers('address')">Adresse</th>
-            <th class="sortable" onclick="sortWorkers('hr')">Hashrate</th>
-            <th class="sortable" onclick="sortWorkers('shares')">Shares OK / Rej</th>
+            <th class="sortable" onclick="sortW('hashrate')">Hashrate ↕</th>
             <th>Diff Share</th>
-            <th class="sortable" onclick="sortWorkers('aff')">Meilleure Affinité</th>
-            <th>Activité</th>
+            <th class="sortable" onclick="sortW('shares')">Shares OK / Rej ↕</th>
+            <th>Dernière activité</th>
           </tr>
         </thead>
-        <tbody id="workersBody"><tr><td colspan="9" class="muted">Chargement…</td></tr></tbody>
+        <tbody id="wBody"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody>
       </table>
     </div>
   </section>
 
-  <!-- Miner Configuration & Launch Commands -->
-  <section class="ch-card" id="setup" style="margin-top:16px">
+  <!-- Recent Block Rewards -->
+  <section class="ch-card" style="margin-top:16px">
     <div class="ch-card-head">
-      <h2 class="ch-card-title">Configuration du Mineur</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="ch-btn ch-btn-primary ch-btn-sm" href="/downloads/curahash-linux-x86_64.tar.gz">Télécharger Linux x86_64</a>
-        <a class="ch-btn ch-btn-sm" href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Sources GitHub (Linux / Windows)</a>
-      </div>
+      <h2 class="ch-card-title">Historique des Blocs &amp; Récompenses</h2>
+      <a class="small" href="/blocks">Tous les blocs →</a>
     </div>
-    <div class="ch-kv-grid" style="margin-bottom:12px">
-      <div class="k">URL Pool / Nœud</div><div class="v mono">https://curahash.be</div>
-      <div class="k">Port P2P Nœud</div><div class="v mono">8350</div>
+    <div class="ch-table-wrap">
+      <table class="ch-table">
+        <thead><tr><th>Bloc</th><th>Mode</th><th>Mineur / Pool</th><th>Récompense</th><th>Cible PDB</th><th>Affinité</th><th>Âge</th></tr></thead>
+        <tbody id="rBody"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody>
+      </table>
     </div>
-    <div class="small muted" style="margin-top:8px">Lancer en <strong>PPLNS</strong> (GPU NVIDIA CUDA) :</div>
-    <div class="ch-code-box" id="cmdPplns">./cura-miner --node https://curahash.be --address TON_ADRESSE_CURA1 --worker mon_rig --mode pplns --gpu<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(document.getElementById('cmdPplns').childNodes[0].textContent.trim(),this)">Copier</button></div>
-    <div class="small muted" style="margin-top:10px">Lancer en <strong>SOLO</strong> (100 % du bloc) :</div>
-    <div class="ch-code-box" id="cmdSolo">./cura-miner --node https://curahash.be --address TON_ADRESSE_CURA1 --worker mon_rig --mode solo --gpu<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(document.getElementById('cmdSolo').childNodes[0].textContent.trim(),this)">Copier</button></div>
   </section>
 </main>
 
 <footer class="ch-footer">
   <div class="ch-footer-inner">
     <div>
-      <a class="ch-brand" href="/" style="margin-bottom:10px">
-        <img src="/logo.svg" alt="CuraHash"><span>CuraHash</span>
-      </a>
-      <p class="muted small" style="max-width:320px;margin:8px 0 0">
-        Blockchain Proof-of-Useful-Work dédiée au criblage moléculaire déterministe (MolHash-V2 · 10 cibles PDB · certification AutoDock Vina 1.2.7). Les candidats calculés <em>in silico</em> ne constituent pas des médicaments validés cliniquement.
+      <div class="ch-brand" style="margin-bottom:10px"><img src="/logo.svg" alt="CuraHash"><span>CuraHash</span></div>
+      <p class="small muted" style="margin:0;max-width:340px">
+        CuraHash — Decentralized Computing for Scientific Discovery. Proof-of-Useful-Work blockchain transforming distributed GPU power into deterministic, verifiable molecular docking research.
       </p>
     </div>
     <div>
-      <h4>Réseau</h4>
+      <h4>Infrastructure</h4>
       <ul>
-        <li><a href="/pool">Pool de minage (PPLNS / SOLO)</a></li>
-        <li><a href="/blocks">Blocs minés</a></li>
-        <li><a href="/explorer">Explorateur blockchain</a></li>
-        <li><a href="/wallet">Web Wallet non-custodial</a></li>
+        <li><a href="/pool">Mining Pool (PPLNS &amp; SOLO)</a></li>
+        <li><a href="/blocks">Blocs Minés</a></li>
+        <li><a href="/explorer">Explorateur Blockchain</a></li>
+        <li><a href="/wallet">Web Wallet Non-Custodial</a></li>
       </ul>
     </div>
     <div>
       <h4>Science &amp; Données</h4>
       <ul>
-        <li><a href="/science">Portail scientifique</a></li>
-        <li><a href="/api/discoveries.csv">Export découvertes (CSV)</a></li>
-        <li><a href="/api/certified.sdf">Poses 3D Vina (Multi-SDF)</a></li>
-        <li><a href="/api/certified/bundle.json">Bundle FAIR (JSON)</a></li>
+        <li><a href="/science">Scientific Research Explorer</a></li>
+        <li><a href="/api/certified.sdf">Export Multi-SDF 3D</a></li>
+        <li><a href="/api/certified/bundle.json">Bundle FAIR JSON</a></li>
+        <li><a href="/api/info">API Publique (/api/info)</a></li>
       </ul>
     </div>
     <div>
-      <h4>Développeurs &amp; Communauté</h4>
+      <h4>Communauté &amp; Contact</h4>
       <ul>
-        <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub (Open-Source)</a></li>
-        <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord officiel</a></li>
-        <li><a href="/api/info">API publique (/api/info)</a></li>
-        <li><a href="/downloads/curahash-linux-x86_64.tar.gz">Télécharger le mineur Linux</a></li>
+        <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub &amp; Documentation</a></li>
+        <li><a href="https://github.com/Curahash/curahash/releases" target="_blank" rel="noopener">Téléchargements Binaires</a></li>
+        <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord Officiel</a></li>
+        <li><a href="https://github.com/Curahash/curahash/issues" target="_blank" rel="noopener">Contact &amp; Support</a></li>
       </ul>
     </div>
   </div>
   <div class="ch-footer-bot">
-    <span>CuraHash Protocol · MolHash-V2 (1.07B) · 100 % Fair-Launch (0 % préminage)</span>
-    <span>Testnet actif · Transition Mainnet à 20 000 blocs ou 27 janv. 2027</span>
+    <span>CuraHash Open-Source Protocol · MolHash-V2 + AutoDock Vina 1.2.7 + RDKit</span>
+    <span class="mono">In-silico computational research · Not clinically validated medicines</span>
   </div>
 </footer>
-<script>
-(function(){
-  fetch('/api/info').then(r=>r.json()).then(d=>{
-    const el=document.getElementById('chNetHeight');
-    if(el && d && d.height!=null) el.textContent='Bloc #' + Number(d.height).toLocaleString();
-  }).catch(()=>{});
-})();
-function chCopy(text, btn){
-  if(!navigator.clipboard) return;
-  navigator.clipboard.writeText(text).then(()=>{
-    if(btn){ const old=btn.textContent; btn.textContent='Copié !'; setTimeout(()=>btn.textContent=old, 1400); }
-  });
-}
-function chFmtHash(h){
-  h = Number(h||0);
-  if(h>=1e9) return (h/1e9).toFixed(2)+' G mol/s';
-  if(h>=1e6) return (h/1e6).toFixed(2)+' M mol/s';
-  if(h>=1e3) return (h/1e3).toFixed(1)+' k mol/s';
-  return Math.round(h)+' mol/s';
-}
-function chShort(s, a=10, b=6){
-  if(!s) return '—';
-  s = String(s);
-  return s.length > a+b+3 ? s.slice(0,a)+'…'+s.slice(-b) : s;
-}
-function chAgo(ts){
-  if(!ts) return '—';
-  const sec = Math.max(0, Math.floor(Date.now()/1000 - Number(ts)));
-  if(sec < 60) return sec+' s';
-  if(sec < 3600) return Math.floor(sec/60)+' min';
-  if(sec < 86400) return Math.floor(sec/3600)+' h';
-  return Math.floor(sec/86400)+' j';
-}
-</script>
 <script src="/i18n.js"></script>
 <script>
-let allWorkers = [], allBlocks = [], curTf = '1h', curMode = 'all', sortKey = 'hr', sortAsc = false;
+(function(){
+  window.chFmtHash = function(h){
+    h = Number(h||0);
+    if(!isFinite(h) || h<=0) return '0 mol/s';
+    if(h>=1e9) return (h/1e9).toFixed(2)+' G mol/s';
+    if(h>=1e6) return (h/1e6).toFixed(2)+' M mol/s';
+    if(h>=1e3) return (h/1e3).toFixed(1)+' k mol/s';
+    return Math.round(h)+' mol/s';
+  };
+  window.chShort = function(s, a, b){
+    if(!s) return '—'; s = String(s);
+    a = a||10; b = b||6;
+    return s.length <= a+b+3 ? s : s.slice(0,a)+'…'+s.slice(-b);
+  };
+  window.chAgo = function(ts){
+    if(!ts) return '—';
+    const d = Math.max(0, Math.floor(Date.now()/1000 - Number(ts)));
+    if(d < 60) return d+'s';
+    if(d < 3600) return Math.floor(d/60)+'m '+ (d%60)+'s';
+    if(d < 86400) return Math.floor(d/3600)+'h';
+    return Math.floor(d/86400)+'j';
+  };
+  window.chCopy = function(txt, btn){
+    navigator.clipboard.writeText(txt).then(function(){
+      if(!btn) return;
+      const old = btn.textContent; btn.textContent = 'Copié ✓';
+      setTimeout(function(){ btn.textContent = old; }, 1400);
+    });
+  };
+  fetch('/api/info').then(r=>r.json()).then(d=>{
+    const el = document.getElementById('chNavHeight');
+    if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
+  }).catch(()=>{});
+})();
+</script>
+<script>
+let allWorkers = [], curBlocks = [], sortKey = 'hashrate', sortDir = -1, curTf = '1h', hrHistory = [];
 
-function openMinerPage(){
-  const v = (document.getElementById('addrLookup').value||'').trim();
-  if(!v) return;
-  location.href = '/miner?addr=' + encodeURIComponent(v);
+function openMiner(){
+  const a = (document.getElementById('addrGo').value||'').trim();
+  if(!a) return;
+  location.href = '/miner?addr=' + encodeURIComponent(a);
+}
+function sortW(k){
+  if(sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = -1; }
+  renderWorkers();
 }
 function setTf(tf, btn){
   curTf = tf;
@@ -2115,82 +1989,94 @@ function setTf(tf, btn){
   if(btn) btn.classList.add('active');
   renderChart();
 }
-function setModeFilter(m, btn){
-  curMode = m;
-  document.querySelectorAll('#modeTabs .ch-tab').forEach(b=>b.classList.remove('active'));
-  if(btn) btn.classList.add('active');
-  renderWorkers();
-}
-function sortWorkers(k){
-  if(sortKey===k) sortAsc=!sortAsc; else { sortKey=k; sortAsc=(k==='worker'||k==='address'||k==='aff'); }
-  renderWorkers();
+
+function renderWorkers(){
+  const q = (document.getElementById('wFilter').value||'').trim().toLowerCase();
+  const rows = allWorkers.filter(w=> !q || (w.worker||'').toLowerCase().includes(q) || (w.address||'').toLowerCase().includes(q));
+  rows.sort((a,b)=>{
+    const va = sortKey==='hashrate' ? Number(a.est_hashrate_lps||a.reported_hashrate_lps||0)
+             : sortKey==='shares' ? Number(a.shares_accepted||0)
+             : String(a[sortKey]||'');
+    const vb = sortKey==='hashrate' ? Number(b.est_hashrate_lps||b.reported_hashrate_lps||0)
+             : sortKey==='shares' ? Number(b.shares_accepted||0)
+             : String(b[sortKey]||'');
+    return va < vb ? -sortDir : (va > vb ? sortDir : 0);
+  });
+  document.getElementById('wBadge').textContent = rows.length;
+  document.getElementById('wBody').innerHTML = rows.map(w=>{
+    const isSolo = String(w.mode||'').toLowerCase() === 'solo';
+    const hr = Number(w.est_hashrate_lps || w.reported_hashrate_lps || 0);
+    const diffTxt = isSolo ? '<span class="ch-badge ch-badge-amber">Réseau (SOLO)</span>' : Number(w.share_difficulty||64).toLocaleString();
+    const mBadge = isSolo ? '<span class="ch-badge ch-badge-amber">SOLO</span>' : '<span class="ch-badge ch-badge-cyan">PPLNS</span>';
+    const rej = Number(w.shares_rejected||0);
+    return `<tr>
+      <td class="mono"><strong>${w.worker||'rig'}</strong></td>
+      <td class="mono"><a href="/miner?addr=${encodeURIComponent(w.address||'')}">${chShort(w.address,12,6)}</a></td>
+      <td>${mBadge}</td>
+      <td class="mono c-cyan">${chFmtHash(hr)}</td>
+      <td class="mono">${diffTxt}</td>
+      <td class="mono"><span class="c-green">${Number(w.shares_accepted||0).toLocaleString()}</span> / <span class="${rej>0?'c-red':'muted'}">${rej}</span></td>
+      <td class="muted">${chAgo(w.last_seen)}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="7" class="muted">Aucun worker actif.</td></tr>';
 }
 
 function renderChart(){
-  const box = document.getElementById('chartBox');
+  const el = document.getElementById('poolChart');
   const now = Date.now()/1000;
-  const win = curTf==='1h'?3600 : curTf==='24h'?86400 : curTf==='7d'?604800 : 2592000;
-  const pts = allBlocks.slice().reverse().filter(b=>!b.timestamp || (now - b.timestamp) <= win);
-  if(pts.length < 2){
-    box.innerHTML = '<div class="muted small" style="display:grid;place-items:center;height:100%">Données insuffisantes sur cette fenêtre ('+pts.length+' bloc).</div>';
+  const winSec = curTf==='1h'?3600 : curTf==='24h'?86400 : curTf==='7d'?604800 : 2592000;
+  const pts = hrHistory.filter(p=>p.t >= now - winSec);
+  const data = pts.length >= 2 ? pts : hrHistory;
+  if(data.length < 2){
+    el.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%" class="muted small">Collecte des mesures réelles en cours…</div>';
     return;
   }
-  const vals = pts.map(b=>Number(b.difficulty||0)/60.0);
-  const mn = Math.min(...vals), mx = Math.max(...vals, mn+1);
-  const W=800, H=180, P=14;
-  const coords = vals.map((v,i)=>{
-    const x = P + (i/(vals.length-1))*(W-2*P);
-    const y = H-P - ((v-mn)/(mx-mn))*(H-2*P);
-    return [x,y];
-  });
-  const line = coords.map((c,i)=>(i?'L':'M')+c[0].toFixed(1)+','+c[1].toFixed(1)).join(' ');
-  const area = line + ` L${coords[coords.length-1][0].toFixed(1)},${H-P} L${coords[0][0].toFixed(1)},${H-P} Z`;
-  document.getElementById('chartSub').textContent = `${pts.length} blocs réels · pic ${chFmtHash(mx)} · dernier #${pts[pts.length-1].height}`;
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
-    <defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#22D3EE" stop-opacity=".28"/><stop offset="100%" stop-color="#22D3EE" stop-opacity="0"/></linearGradient></defs>
-    <path d="${area}" fill="url(#cg)"/>
-    <path d="${line}" fill="none" stroke="#22D3EE" stroke-width="2.2"/>
+  const W=600, H=210, padL=62, padR=14, padT=14, padB=24;
+  const maxV = Math.max(...data.map(d=>d.v), 1);
+  const minT = data[0].t, maxT = Math.max(data[data.length-1].t, minT+1);
+  const X = t => padL + ((t-minT)/(maxT-minT))*(W-padL-padR);
+  const Y = v => H-padB - (v/maxV)*(H-padT-padB);
+  const poly = data.map(d=>`${X(d.t).toFixed(1)},${Y(d.v).toFixed(1)}`).join(' ');
+  const area = `${X(minT).toFixed(1)},${H-padB} ` + poly + ` ${X(maxT).toFixed(1)},${H-padB}`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <defs><linearGradient id="chArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3185FF" stop-opacity="0.32"/><stop offset="100%" stop-color="#35D9E8" stop-opacity="0.0"/></linearGradient></defs>
+    <line x1="${padL}" y1="${padT}" x2="${W-padR}" y2="${padT}" stroke="#22324B" stroke-dasharray="3 3"/>
+    <line x1="${padL}" y1="${(H-padB+padT)/2}" x2="${W-padR}" y2="${(H-padB+padT)/2}" stroke="#22324B" stroke-dasharray="3 3"/>
+    <line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#22324B"/>
+    <polygon points="${area}" fill="url(#chArea)"/>
+    <polyline points="${poly}" fill="none" stroke="#35D9E8" stroke-width="2.2"/>
+    <text x="6" y="${padT+8}" fill="#8B9BB2" font-size="10" font-family="JetBrains Mono">${chFmtHash(maxV)}</text>
+    <text x="6" y="${H-padB}" fill="#8B9BB2" font-size="10" font-family="JetBrains Mono">0</text>
   </svg>`;
+  document.getElementById('chartSub').textContent = `${data.length} points réels · Pic ${chFmtHash(maxV)}`;
 }
 
-function renderWorkers(){
-  const q = (document.getElementById('wSearch').value||'').trim().toLowerCase();
-  const now = Date.now()/1000;
-  let rows = allWorkers.filter(w=>{
-    const m = (w.mode||'pplns').toLowerCase();
-    if(curMode!=='all' && m!==curMode) return false;
-    if(q && !String(w.worker||'').toLowerCase().includes(q) && !String(w.address||'').toLowerCase().includes(q)) return false;
-    return true;
-  });
-  rows.sort((a,b)=>{
-    let va, vb;
-    if(sortKey==='hr'){ va=Number(a.est_hashrate_lps||a.reported_hashrate_lps||0); vb=Number(b.est_hashrate_lps||b.reported_hashrate_lps||0); }
-    else if(sortKey==='shares'){ va=Number(a.shares_accepted||0); vb=Number(b.shares_accepted||0); }
-    else if(sortKey==='aff'){ va=Number(a.best_affinity_mkcal||0); vb=Number(b.best_affinity_mkcal||0); }
-    else if(sortKey==='address'){ va=String(a.address||''); vb=String(b.address||''); }
-    else { va=String(a.worker||''); vb=String(b.worker||''); }
-    return sortAsc ? (va>vb?1:-1) : (va<vb?1:-1);
-  });
-  document.getElementById('workersBody').innerHTML = rows.map(w=>{
-    const active = w.last_seen && (now - w.last_seen) < 300;
-    const st = active ? '<span class="ch-badge ch-badge-green">Actif</span>' : '<span class="ch-badge">Inactif</span>';
-    const isSolo = (w.mode||'').toLowerCase()==='solo';
-    const modeB = isSolo ? '<span class="ch-badge ch-badge-amber">SOLO</span>' : '<span class="ch-badge ch-badge-cyan">PPLNS</span>';
-    const hr = chFmtHash(w.est_hashrate_lps || w.reported_hashrate_lps || 0);
-    const diff = isSolo ? 'Réseau (SOLO)' : Number(w.current_share_diff||64).toLocaleString();
-    const aff = w.best_affinity_mkcal ? (Number(w.best_affinity_mkcal)/1000).toFixed(3)+' kcal/mol' : '—';
-    return `<tr>
-      <td>${st}</td>
-      <td><strong>${w.worker||'worker'}</strong></td>
-      <td>${modeB}</td>
-      <td class="mono"><a href="/miner?addr=${encodeURIComponent(w.address||'')}">${chShort(w.address,11,6)}</a></td>
-      <td class="mono c-cyan">${hr}</td>
-      <td class="mono"><span class="c-green">${Number(w.shares_accepted||0).toLocaleString()}</span> / <span class="${(w.shares_rejected||0)>0?'c-red':'muted'}">${Number(w.shares_rejected||0)}</span></td>
-      <td class="mono">${diff}</td>
-      <td class="mono c-purple">${aff}</td>
-      <td class="muted">${chAgo(w.last_seen)}</td>
-    </tr>`;
-  }).join('') || '<tr><td colspan="9" class="muted">Aucun worker trouvé.</td></tr>';
+function renderBlockChart(){
+  const el = document.getElementById('blkChart');
+  const blks = curBlocks.slice(0, 25).reverse();
+  if(blks.length < 2){
+    el.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%" class="muted small">No data</div>';
+    return;
+  }
+  const W=600, H=210, padL=36, padR=12, padT=16, padB=24;
+  const intervals = blks.map((b,i)=> i===0 ? 60 : Math.max(5, Math.min(300, (b.timestamp - blks[i-1].timestamp))));
+  const maxI = Math.max(...intervals, 60);
+  const bw = (W - padL - padR) / blks.length;
+  const bars = blks.map((b,i)=>{
+    const isP = Number(b.payouts||1) > 1;
+    const h = Math.max(6, (intervals[i]/maxI)*(H-padT-padB));
+    const x = padL + i*bw + 2;
+    const y = H - padB - h;
+    const col = isP ? '#35D9E8' : '#F59E0B';
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(4, bw-4).toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${col}" fill-opacity="0.85"><title>#${b.height} (${isP?'PPLNS':'SOLO'}) · ${intervals[i]}s</title></rect>`;
+  }).join('');
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <line x1="${padL}" y1="${padT}" x2="${W-padR}" y2="${padT}" stroke="#22324B" stroke-dasharray="3 3"/>
+    <line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#22324B"/>
+    ${bars}
+    <text x="4" y="${padT+8}" fill="#8B9BB2" font-size="10" font-family="JetBrains Mono">${maxI}s</text>
+    <text x="4" y="${H-padB}" fill="#8B9BB2" font-size="10" font-family="JetBrains Mono">0s</text>
+  </svg>`;
 }
 
 async function loadPool(){
@@ -2203,40 +2089,55 @@ async function loadPool(){
       fetch('/api/blocks').then(r=>r.json()),
       fetch('/api/treasury').then(r=>r.json()).catch(()=>({})),
     ]);
-    allWorkers = pw.workers || [];
-    allBlocks = blks.blocks || [];
-    const totalHr = net.total_hashrate_lps || ps.est_pool_hashrate_lps || 0;
-    document.getElementById('pNetHash').textContent = chFmtHash(totalHr);
-    document.getElementById('pNodesSub').textContent = (net.total_nodes||1)+' nœud(s) P2P';
-    document.getElementById('pPoolHash').textContent = chFmtHash(ps.est_pool_hashrate_lps || totalHr);
-    const acc = allWorkers.reduce((s,w)=>s+Number(w.shares_accepted||0),0);
-    const rej = allWorkers.reduce((s,w)=>s+Number(w.shares_rejected||0),0);
-    const valPct = (acc+rej)>0 ? (100*acc/(acc+rej)).toFixed(2)+' %' : '100 %';
-    document.getElementById('pValidSub').textContent = 'Validité ' + valPct;
-    const uniqM = new Set(allWorkers.map(w=>w.address)).size;
-    document.getElementById('pWorkers').textContent = Number(ps.active_workers ?? allWorkers.length);
-    document.getElementById('pMinersSub').textContent = (net.total_miners || uniqM) + ' mineurs actifs';
+    const poolH = Number(ps.pool_hashrate_lps || 0);
+    const netH = Number(net.total_hashrate_lps || info.network_hashrate_lps || poolH);
+    document.getElementById('pNetHash').textContent = chFmtHash(netH);
+    document.getElementById('pNetNodes').textContent = (net.total_nodes || 1) + ' nœuds P2P';
+    document.getElementById('pPoolHash').textContent = chFmtHash(poolH);
+    document.getElementById('pShares').textContent = Number(ps.total_shares_accepted||0).toLocaleString() + ' shares acceptés';
+    document.getElementById('pWorkers').textContent = `${ps.active_miners||0} / ${ps.active_workers||0}`;
     document.getElementById('pDiff').textContent = Number(info.difficulty||0).toLocaleString();
-    if(allBlocks.length >= 2){
-      const dt = (allBlocks[0].timestamp - allBlocks[allBlocks.length-1].timestamp) / (allBlocks.length-1);
-      document.getElementById('pAvgTime').textContent = 'Moy. ' + Math.max(1, Math.round(dt)) + ' s / bloc';
-    }
+    document.getElementById('pHeight').textContent = 'Bloc #' + Number(info.height||0).toLocaleString();
+    document.getElementById('pBlkPplns').textContent = Number(blks.total_pplns||0).toLocaleString();
+    document.getElementById('pBlkPplnsSub').textContent = blks.last_pplns ? 'Dernier #' + blks.last_pplns.height : '—';
+    document.getElementById('pBlkSolo').textContent = Number(blks.total_solo||0).toLocaleString();
+    document.getElementById('pBlkSoloSub').textContent = blks.last_solo ? 'Dernier #' + blks.last_solo.height : '—';
+    document.getElementById('pTreas').textContent = Number(tr.balance_cura||0).toFixed(2) + ' tCURA';
+
     const h = Number(info.height||0);
-    document.getElementById('pHeight').textContent = '#'+h.toLocaleString();
-    document.getElementById('blkPplnsCnt').textContent = Number(blks.total_pplns??0).toLocaleString();
-    document.getElementById('cardPplnsBlks').textContent = Number(blks.total_pplns??0).toLocaleString();
-    document.getElementById('blkPplnsLast').textContent = blks.last_pplns ? 'Dernier : #'+blks.last_pplns.height : 'Dernier : —';
-    document.getElementById('blkSoloCnt').textContent = Number(blks.total_solo??0).toLocaleString();
-    document.getElementById('cardSoloBlks').textContent = Number(blks.total_solo??0).toLocaleString();
-    document.getElementById('blkSoloLast').textContent = blks.last_solo ? 'Dernier : #'+blks.last_solo.height : 'Dernier : —';
-    document.getElementById('pTreasury').textContent = Number(tr.balance_cura||0).toFixed(2) + ' tCURA';
-    const pct = Math.min(100, Math.max(0.5, (h/20000)*100));
-    document.getElementById('tnBar').style.width = pct.toFixed(2)+'%';
-    document.getElementById('tnProgressTxt').textContent = `#${h.toLocaleString()} / 20 000 blocs (${pct.toFixed(2)} %) · 27 janv. 2027 · snapshot 72 h avant`;
-    document.getElementById('pUpdated').textContent = 'Maj ' + new Date().toLocaleTimeString();
+    const pct = Math.min(100, (h/20000)*100);
+    document.getElementById('pTnPct').textContent = `#${h.toLocaleString()} / 20 000 blocs (${pct.toFixed(2)} %)`;
+    document.getElementById('pTnBar').style.width = Math.max(1, pct) + '%';
+
+    allWorkers = pw.workers || [];
+    curBlocks = blks.blocks || [];
     renderWorkers();
+    renderBlockChart();
+
+    if(curBlocks.length >= 2){
+      const dt = (curBlocks[0].timestamp - curBlocks[curBlocks.length-1].timestamp) / (curBlocks.length - 1);
+      if(dt > 0) document.getElementById('pAvgTime').textContent = 'Moy. ' + Math.round(dt) + ' s / bloc';
+    }
+    if(hrHistory.length === 0 && curBlocks.length >= 2){
+      curBlocks.slice().reverse().forEach(b=>hrHistory.push({t: Number(b.timestamp), v: poolH}));
+    }
+    hrHistory.push({t: Date.now()/1000, v: poolH});
+    if(hrHistory.length > 180) hrHistory.shift();
     renderChart();
-  } catch(e) { console.error(e); }
+
+    document.getElementById('rBody').innerHTML = curBlocks.slice(0,15).map(b=>{
+      const isP = Number(b.payouts||1) > 1;
+      return `<tr class="clickable" onclick="location.href='/blocks?h=${b.height}'">
+        <td class="mono"><strong>#${b.height}</strong></td>
+        <td>${isP?'<span class="ch-badge ch-badge-cyan">PPLNS</span>':'<span class="ch-badge ch-badge-amber">SOLO</span>'}</td>
+        <td class="mono"><a href="/miner?addr=${encodeURIComponent(b.miner||'')}" onclick="event.stopPropagation()">${chShort(b.miner,12,6)}</a></td>
+        <td class="mono c-green">${b.reward_cura!=null?Number(b.reward_cura).toFixed(2)+' CURA':'10.00 CURA'}</td>
+        <td class="mono">${b.target_id||'—'}</td>
+        <td class="mono c-purple">${b.affinity_kcal!=null?Number(b.affinity_kcal).toFixed(2)+' kcal/mol':'—'}</td>
+        <td class="muted">${chAgo(b.timestamp)}</td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="7" class="muted">No data</td></tr>';
+  } catch(e){ console.error(e); }
 }
 loadPool();
 setInterval(loadPool, 10000);
@@ -2258,20 +2159,17 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
     <a class="ch-brand" href="/">
       <img src="/logo.svg" alt="CuraHash">
       <span>CuraHash</span>
-      <span class="ch-tag">Testnet</span>
+      <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links">
-      <a href="/" class="">Accueil</a>
-      <a href="/pool" class="">Minage</a>
-      <a href="/blocks" class="active">Blocs</a>
-      <a href="/explorer" class="">Explorateur</a>
-      <a href="/science" class="">Science</a>
-      <a href="/wallet" class="">Wallet</a>
-      <a href="https://github.com/Curahash/curahash#readme" target="_blank" rel="noopener">Docs</a>
-    </div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="active">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a></div>
     <div class="ch-nav-right">
-      <span class="ch-net-pill" id="chNetPill" title="État du réseau CuraHash"><span class="ch-dot"></span><span id="chNetHeight">En ligne</span></span>
-      <a class="ch-btn ch-btn-primary ch-btn-sm" href="/pool">Commencer à miner</a>
+      <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
+      <div class="ch-lang">
+        <button class="ch-lang-btn active" data-lang="fr" onclick="window.__chSetLang&&window.__chSetLang('fr')">FR</button>
+        <button class="ch-lang-btn" data-lang="en" onclick="window.__chSetLang&&window.__chSetLang('en')">EN</button>
+      </div>
+      <a class="ch-btn ch-btn-primary ch-nav-cta" href="/pool">Start Mining</a>
+      <button class="ch-nav-burger" aria-label="Menu" onclick="document.getElementById('chNavLinks').classList.toggle('open')">&#9776;</button>
     </div>
   </nav>
 </header>
@@ -2312,7 +2210,7 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
         <thead>
           <tr><th>Hauteur</th><th>Hash</th><th>Date</th><th>Mineur</th><th>Méthode</th><th>Récompense</th><th>Cible / Molécule</th><th>Affinité</th></tr>
         </thead>
-        <tbody id="bBody"><tr><td colspan="8" class="muted">Chargement…</td></tr></tbody>
+        <tbody id="bBody"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody>
       </table>
     </div>
     <div class="ch-pagination">
@@ -2325,7 +2223,6 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
   </section>
 </main>
 
-<!-- Block Detail + Scientific Proof Modal -->
 <div class="ch-modal-bg" id="blkModal" onclick="if(event.target===this)closeModal()">
   <div class="ch-modal">
     <div class="ch-card-head">
@@ -2346,81 +2243,81 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
 <footer class="ch-footer">
   <div class="ch-footer-inner">
     <div>
-      <a class="ch-brand" href="/" style="margin-bottom:10px">
-        <img src="/logo.svg" alt="CuraHash"><span>CuraHash</span>
-      </a>
-      <p class="muted small" style="max-width:320px;margin:8px 0 0">
-        Blockchain Proof-of-Useful-Work dédiée au criblage moléculaire déterministe (MolHash-V2 · 10 cibles PDB · certification AutoDock Vina 1.2.7). Les candidats calculés <em>in silico</em> ne constituent pas des médicaments validés cliniquement.
+      <div class="ch-brand" style="margin-bottom:10px"><img src="/logo.svg" alt="CuraHash"><span>CuraHash</span></div>
+      <p class="small muted" style="margin:0;max-width:340px">
+        CuraHash — Decentralized Computing for Scientific Discovery. Proof-of-Useful-Work blockchain transforming distributed GPU power into deterministic, verifiable molecular docking research.
       </p>
     </div>
     <div>
-      <h4>Réseau</h4>
+      <h4>Infrastructure</h4>
       <ul>
-        <li><a href="/pool">Pool de minage (PPLNS / SOLO)</a></li>
-        <li><a href="/blocks">Blocs minés</a></li>
-        <li><a href="/explorer">Explorateur blockchain</a></li>
-        <li><a href="/wallet">Web Wallet non-custodial</a></li>
+        <li><a href="/pool">Mining Pool (PPLNS &amp; SOLO)</a></li>
+        <li><a href="/blocks">Blocs Minés</a></li>
+        <li><a href="/explorer">Explorateur Blockchain</a></li>
+        <li><a href="/wallet">Web Wallet Non-Custodial</a></li>
       </ul>
     </div>
     <div>
       <h4>Science &amp; Données</h4>
       <ul>
-        <li><a href="/science">Portail scientifique</a></li>
-        <li><a href="/api/discoveries.csv">Export découvertes (CSV)</a></li>
-        <li><a href="/api/certified.sdf">Poses 3D Vina (Multi-SDF)</a></li>
-        <li><a href="/api/certified/bundle.json">Bundle FAIR (JSON)</a></li>
+        <li><a href="/science">Scientific Research Explorer</a></li>
+        <li><a href="/api/certified.sdf">Export Multi-SDF 3D</a></li>
+        <li><a href="/api/certified/bundle.json">Bundle FAIR JSON</a></li>
+        <li><a href="/api/info">API Publique (/api/info)</a></li>
       </ul>
     </div>
     <div>
-      <h4>Développeurs &amp; Communauté</h4>
+      <h4>Communauté &amp; Contact</h4>
       <ul>
-        <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub (Open-Source)</a></li>
-        <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord officiel</a></li>
-        <li><a href="/api/info">API publique (/api/info)</a></li>
-        <li><a href="/downloads/curahash-linux-x86_64.tar.gz">Télécharger le mineur Linux</a></li>
+        <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub &amp; Documentation</a></li>
+        <li><a href="https://github.com/Curahash/curahash/releases" target="_blank" rel="noopener">Téléchargements Binaires</a></li>
+        <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord Officiel</a></li>
+        <li><a href="https://github.com/Curahash/curahash/issues" target="_blank" rel="noopener">Contact &amp; Support</a></li>
       </ul>
     </div>
   </div>
   <div class="ch-footer-bot">
-    <span>CuraHash Protocol · MolHash-V2 (1.07B) · 100 % Fair-Launch (0 % préminage)</span>
-    <span>Testnet actif · Transition Mainnet à 20 000 blocs ou 27 janv. 2027</span>
+    <span>CuraHash Open-Source Protocol · MolHash-V2 + AutoDock Vina 1.2.7 + RDKit</span>
+    <span class="mono">In-silico computational research · Not clinically validated medicines</span>
   </div>
 </footer>
+<script src="/i18n.js"></script>
 <script>
 (function(){
+  window.chFmtHash = function(h){
+    h = Number(h||0);
+    if(!isFinite(h) || h<=0) return '0 mol/s';
+    if(h>=1e9) return (h/1e9).toFixed(2)+' G mol/s';
+    if(h>=1e6) return (h/1e6).toFixed(2)+' M mol/s';
+    if(h>=1e3) return (h/1e3).toFixed(1)+' k mol/s';
+    return Math.round(h)+' mol/s';
+  };
+  window.chShort = function(s, a, b){
+    if(!s) return '—'; s = String(s);
+    a = a||10; b = b||6;
+    return s.length <= a+b+3 ? s : s.slice(0,a)+'…'+s.slice(-b);
+  };
+  window.chAgo = function(ts){
+    if(!ts) return '—';
+    const d = Math.max(0, Math.floor(Date.now()/1000 - Number(ts)));
+    if(d < 60) return d+'s';
+    if(d < 3600) return Math.floor(d/60)+'m '+ (d%60)+'s';
+    if(d < 86400) return Math.floor(d/3600)+'h';
+    return Math.floor(d/86400)+'j';
+  };
+  window.chCopy = function(txt, btn){
+    navigator.clipboard.writeText(txt).then(function(){
+      if(!btn) return;
+      const old = btn.textContent; btn.textContent = 'Copié ✓';
+      setTimeout(function(){ btn.textContent = old; }, 1400);
+    });
+  };
   fetch('/api/info').then(r=>r.json()).then(d=>{
-    const el=document.getElementById('chNetHeight');
-    if(el && d && d.height!=null) el.textContent='Bloc #' + Number(d.height).toLocaleString();
+    const el = document.getElementById('chNavHeight');
+    if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
 })();
-function chCopy(text, btn){
-  if(!navigator.clipboard) return;
-  navigator.clipboard.writeText(text).then(()=>{
-    if(btn){ const old=btn.textContent; btn.textContent='Copié !'; setTimeout(()=>btn.textContent=old, 1400); }
-  });
-}
-function chFmtHash(h){
-  h = Number(h||0);
-  if(h>=1e9) return (h/1e9).toFixed(2)+' G mol/s';
-  if(h>=1e6) return (h/1e6).toFixed(2)+' M mol/s';
-  if(h>=1e3) return (h/1e3).toFixed(1)+' k mol/s';
-  return Math.round(h)+' mol/s';
-}
-function chShort(s, a=10, b=6){
-  if(!s) return '—';
-  s = String(s);
-  return s.length > a+b+3 ? s.slice(0,a)+'…'+s.slice(-b) : s;
-}
-function chAgo(ts){
-  if(!ts) return '—';
-  const sec = Math.max(0, Math.floor(Date.now()/1000 - Number(ts)));
-  if(sec < 60) return sec+' s';
-  if(sec < 3600) return Math.floor(sec/60)+' min';
-  if(sec < 86400) return Math.floor(sec/3600)+' h';
-  return Math.floor(sec/86400)+' j';
-}
 </script>
-<script src="/i18n.js"></script>
 <script>
 let rawBlocks = [], bFilter = 'all', page = 0;
 const PER_PAGE = 15;
@@ -2494,7 +2391,7 @@ function renderBlocks(){
       <td class="mono">${b.target_id||'—'} <span class="muted small">${b.formula||''}</span></td>
       <td class="mono c-purple">${b.affinity_kcal!=null?Number(b.affinity_kcal).toFixed(2)+' kcal/mol':'—'}</td>
     </tr>`;
-  }).join('') || '<tr><td colspan="8" class="muted">Aucun bloc pour ce filtre.</td></tr>';
+  }).join('') || '<tr><td colspan="8" class="muted">No data</td></tr>';
 }
 
 async function loadBlocks(){
@@ -2529,20 +2426,17 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
     <a class="ch-brand" href="/">
       <img src="/logo.svg" alt="CuraHash">
       <span>CuraHash</span>
-      <span class="ch-tag">Testnet</span>
+      <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links">
-      <a href="/" class="">Accueil</a>
-      <a href="/pool" class="">Minage</a>
-      <a href="/blocks" class="">Blocs</a>
-      <a href="/explorer" class="active">Explorateur</a>
-      <a href="/science" class="">Science</a>
-      <a href="/wallet" class="">Wallet</a>
-      <a href="https://github.com/Curahash/curahash#readme" target="_blank" rel="noopener">Docs</a>
-    </div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="active">Explorateur</a><a href="/science" class="">Science</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a></div>
     <div class="ch-nav-right">
-      <span class="ch-net-pill" id="chNetPill" title="État du réseau CuraHash"><span class="ch-dot"></span><span id="chNetHeight">En ligne</span></span>
-      <a class="ch-btn ch-btn-primary ch-btn-sm" href="/pool">Commencer à miner</a>
+      <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
+      <div class="ch-lang">
+        <button class="ch-lang-btn active" data-lang="fr" onclick="window.__chSetLang&&window.__chSetLang('fr')">FR</button>
+        <button class="ch-lang-btn" data-lang="en" onclick="window.__chSetLang&&window.__chSetLang('en')">EN</button>
+      </div>
+      <a class="ch-btn ch-btn-primary ch-nav-cta" href="/pool">Start Mining</a>
+      <button class="ch-nav-burger" aria-label="Menu" onclick="document.getElementById('chNavLinks').classList.toggle('open')">&#9776;</button>
     </div>
   </nav>
 </header>
@@ -2551,30 +2445,26 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
   <div class="ch-page-head">
     <div>
       <h1>Explorateur Blockchain CuraHash</h1>
-      <p>Recherche instantanée par adresse (<span class="mono">cura1…</span>), hash de transaction, hash de bloc ou numéro de bloc</p>
+      <p>Recherche instantanée par adresse (<span class="mono">cura1…</span>), hash de transaction, hash de bloc ou hauteur</p>
     </div>
   </div>
 
-  <!-- Global Search Bar -->
-  <section class="ch-card" style="border-color:rgba(34,211,238,.35);padding:16px 18px">
+  <section class="ch-card" style="border-color:rgba(49,133,255,.35);padding:16px 18px">
     <div class="ch-search-row">
       <input class="ch-input mono" id="exSearch" placeholder="Adresse cura1..., hash TX, hash de bloc ou hauteur (ex: 120)…" onkeydown="if(event.key==='Enter')runSearch()">
       <button class="ch-btn ch-btn-primary" onclick="runSearch()">Rechercher</button>
     </div>
   </section>
 
-  <!-- Search Result Panel -->
   <section class="ch-card" id="exResult" style="display:none;margin-top:16px;border-color:var(--border-hi)"></section>
 
-  <!-- Summary KPIs -->
   <div class="ch-kpi-grid" style="margin-top:16px">
     <div class="ch-kpi"><div class="ch-kpi-lbl">Hauteur de Chaîne</div><div class="ch-kpi-val c-cyan" id="exHeight">—</div><div class="ch-kpi-sub">Blocs confirmés</div></div>
     <div class="ch-kpi"><div class="ch-kpi-lbl">Difficulté Réseau</div><div class="ch-kpi-val" id="exDiff">—</div><div class="ch-kpi-sub">LWMA</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Mempool</div><div class="ch-kpi-val c-teal" id="exMempool">0</div><div class="ch-kpi-sub">En attente</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Mempool</div><div class="ch-kpi-val c-blue" id="exMempool">0</div><div class="ch-kpi-sub">En attente</div></div>
     <div class="ch-kpi"><div class="ch-kpi-lbl">Pot de Listing (2 %)</div><div class="ch-kpi-val c-purple" id="exTreas">—</div><div class="ch-kpi-sub mono small">cura1k4v5…kmg3</div></div>
   </div>
 
-  <!-- Recent Blocks & Transactions -->
   <div class="ch-grid-2" style="margin-top:16px">
     <section class="ch-card">
       <div class="ch-card-head">
@@ -2584,7 +2474,7 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
       <div class="ch-table-wrap">
         <table class="ch-table">
           <thead><tr><th>Hauteur</th><th>Hash</th><th>Mode</th><th>Cible</th><th>Âge</th></tr></thead>
-          <tbody id="exBlocks"><tr><td colspan="5" class="muted">Chargement…</td></tr></tbody>
+          <tbody id="exBlocks"><tr><td colspan="5" class="muted">Loading…</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -2596,7 +2486,7 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
       <div class="ch-table-wrap">
         <table class="ch-table">
           <thead><tr><th>TX / Type</th><th>Destinataire</th><th>Montant</th><th>Bloc</th></tr></thead>
-          <tbody id="exTxs"><tr><td colspan="4" class="muted">Chargement…</td></tr></tbody>
+          <tbody id="exTxs"><tr><td colspan="4" class="muted">Loading…</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -2606,81 +2496,81 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
 <footer class="ch-footer">
   <div class="ch-footer-inner">
     <div>
-      <a class="ch-brand" href="/" style="margin-bottom:10px">
-        <img src="/logo.svg" alt="CuraHash"><span>CuraHash</span>
-      </a>
-      <p class="muted small" style="max-width:320px;margin:8px 0 0">
-        Blockchain Proof-of-Useful-Work dédiée au criblage moléculaire déterministe (MolHash-V2 · 10 cibles PDB · certification AutoDock Vina 1.2.7). Les candidats calculés <em>in silico</em> ne constituent pas des médicaments validés cliniquement.
+      <div class="ch-brand" style="margin-bottom:10px"><img src="/logo.svg" alt="CuraHash"><span>CuraHash</span></div>
+      <p class="small muted" style="margin:0;max-width:340px">
+        CuraHash — Decentralized Computing for Scientific Discovery. Proof-of-Useful-Work blockchain transforming distributed GPU power into deterministic, verifiable molecular docking research.
       </p>
     </div>
     <div>
-      <h4>Réseau</h4>
+      <h4>Infrastructure</h4>
       <ul>
-        <li><a href="/pool">Pool de minage (PPLNS / SOLO)</a></li>
-        <li><a href="/blocks">Blocs minés</a></li>
-        <li><a href="/explorer">Explorateur blockchain</a></li>
-        <li><a href="/wallet">Web Wallet non-custodial</a></li>
+        <li><a href="/pool">Mining Pool (PPLNS &amp; SOLO)</a></li>
+        <li><a href="/blocks">Blocs Minés</a></li>
+        <li><a href="/explorer">Explorateur Blockchain</a></li>
+        <li><a href="/wallet">Web Wallet Non-Custodial</a></li>
       </ul>
     </div>
     <div>
       <h4>Science &amp; Données</h4>
       <ul>
-        <li><a href="/science">Portail scientifique</a></li>
-        <li><a href="/api/discoveries.csv">Export découvertes (CSV)</a></li>
-        <li><a href="/api/certified.sdf">Poses 3D Vina (Multi-SDF)</a></li>
-        <li><a href="/api/certified/bundle.json">Bundle FAIR (JSON)</a></li>
+        <li><a href="/science">Scientific Research Explorer</a></li>
+        <li><a href="/api/certified.sdf">Export Multi-SDF 3D</a></li>
+        <li><a href="/api/certified/bundle.json">Bundle FAIR JSON</a></li>
+        <li><a href="/api/info">API Publique (/api/info)</a></li>
       </ul>
     </div>
     <div>
-      <h4>Développeurs &amp; Communauté</h4>
+      <h4>Communauté &amp; Contact</h4>
       <ul>
-        <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub (Open-Source)</a></li>
-        <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord officiel</a></li>
-        <li><a href="/api/info">API publique (/api/info)</a></li>
-        <li><a href="/downloads/curahash-linux-x86_64.tar.gz">Télécharger le mineur Linux</a></li>
+        <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub &amp; Documentation</a></li>
+        <li><a href="https://github.com/Curahash/curahash/releases" target="_blank" rel="noopener">Téléchargements Binaires</a></li>
+        <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord Officiel</a></li>
+        <li><a href="https://github.com/Curahash/curahash/issues" target="_blank" rel="noopener">Contact &amp; Support</a></li>
       </ul>
     </div>
   </div>
   <div class="ch-footer-bot">
-    <span>CuraHash Protocol · MolHash-V2 (1.07B) · 100 % Fair-Launch (0 % préminage)</span>
-    <span>Testnet actif · Transition Mainnet à 20 000 blocs ou 27 janv. 2027</span>
+    <span>CuraHash Open-Source Protocol · MolHash-V2 + AutoDock Vina 1.2.7 + RDKit</span>
+    <span class="mono">In-silico computational research · Not clinically validated medicines</span>
   </div>
 </footer>
+<script src="/i18n.js"></script>
 <script>
 (function(){
+  window.chFmtHash = function(h){
+    h = Number(h||0);
+    if(!isFinite(h) || h<=0) return '0 mol/s';
+    if(h>=1e9) return (h/1e9).toFixed(2)+' G mol/s';
+    if(h>=1e6) return (h/1e6).toFixed(2)+' M mol/s';
+    if(h>=1e3) return (h/1e3).toFixed(1)+' k mol/s';
+    return Math.round(h)+' mol/s';
+  };
+  window.chShort = function(s, a, b){
+    if(!s) return '—'; s = String(s);
+    a = a||10; b = b||6;
+    return s.length <= a+b+3 ? s : s.slice(0,a)+'…'+s.slice(-b);
+  };
+  window.chAgo = function(ts){
+    if(!ts) return '—';
+    const d = Math.max(0, Math.floor(Date.now()/1000 - Number(ts)));
+    if(d < 60) return d+'s';
+    if(d < 3600) return Math.floor(d/60)+'m '+ (d%60)+'s';
+    if(d < 86400) return Math.floor(d/3600)+'h';
+    return Math.floor(d/86400)+'j';
+  };
+  window.chCopy = function(txt, btn){
+    navigator.clipboard.writeText(txt).then(function(){
+      if(!btn) return;
+      const old = btn.textContent; btn.textContent = 'Copié ✓';
+      setTimeout(function(){ btn.textContent = old; }, 1400);
+    });
+  };
   fetch('/api/info').then(r=>r.json()).then(d=>{
-    const el=document.getElementById('chNetHeight');
-    if(el && d && d.height!=null) el.textContent='Bloc #' + Number(d.height).toLocaleString();
+    const el = document.getElementById('chNavHeight');
+    if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
   }).catch(()=>{});
 })();
-function chCopy(text, btn){
-  if(!navigator.clipboard) return;
-  navigator.clipboard.writeText(text).then(()=>{
-    if(btn){ const old=btn.textContent; btn.textContent='Copié !'; setTimeout(()=>btn.textContent=old, 1400); }
-  });
-}
-function chFmtHash(h){
-  h = Number(h||0);
-  if(h>=1e9) return (h/1e9).toFixed(2)+' G mol/s';
-  if(h>=1e6) return (h/1e6).toFixed(2)+' M mol/s';
-  if(h>=1e3) return (h/1e3).toFixed(1)+' k mol/s';
-  return Math.round(h)+' mol/s';
-}
-function chShort(s, a=10, b=6){
-  if(!s) return '—';
-  s = String(s);
-  return s.length > a+b+3 ? s.slice(0,a)+'…'+s.slice(-b) : s;
-}
-function chAgo(ts){
-  if(!ts) return '—';
-  const sec = Math.max(0, Math.floor(Date.now()/1000 - Number(ts)));
-  if(sec < 60) return sec+' s';
-  if(sec < 3600) return Math.floor(sec/60)+' min';
-  if(sec < 86400) return Math.floor(sec/3600)+' h';
-  return Math.floor(sec/86400)+' j';
-}
 </script>
-<script src="/i18n.js"></script>
 <script>
 function showRes(html){
   const el = document.getElementById('exResult');
@@ -2757,7 +2647,6 @@ async function runSearch(){
   if(!q) return;
   if(q.startsWith('cura1')) return inspectAddress(q);
   if(/^#?\d+$/.test(q)) return inspectBlock(q.replace(/^#/,''));
-  // Try tx first, then block hash
   const tr = await fetch('/api/tx/' + encodeURIComponent(q));
   if(tr.ok) return inspectTx(q);
   return inspectBlock(q);
@@ -2793,7 +2682,7 @@ async function loadExplorer(){
       <td class="mono c-green">${Number(t.amount_cura||0).toFixed(3)} CURA</td>
       <td class="mono">#${t.block_height??'—'}</td>
     </tr>`;
-  }).join('') || '<tr><td colspan="4" class="muted">Aucune transaction récente.</td></tr>';
+  }).join('') || '<tr><td colspan="4" class="muted">No data</td></tr>';
 }
 loadExplorer();
 setInterval(loadExplorer, 15000);
@@ -2806,8 +2695,9 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
-<title>Portail Scientifique (AutoDock Vina 1.2.7 &amp; RDKit) — CuraHash</title>
+<title>Scientific Research Explorer (3D AutoDock Vina 1.2.7 &amp; RDKit) — CuraHash</title>
 <link rel="stylesheet" href="/theme.css">
+<script src="https://3Dmol.org/build/3Dmol-min.js" defer></script>
 </head>
 <body>
 <header class="ch-header">
@@ -2815,20 +2705,17 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     <a class="ch-brand" href="/">
       <img src="/logo.svg" alt="CuraHash">
       <span>CuraHash</span>
-      <span class="ch-tag">Testnet</span>
+      <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links">
-      <a href="/" class="">Accueil</a>
-      <a href="/pool" class="">Minage</a>
-      <a href="/blocks" class="">Blocs</a>
-      <a href="/explorer" class="">Explorateur</a>
-      <a href="/science" class="active">Science</a>
-      <a href="/wallet" class="">Wallet</a>
-      <a href="https://github.com/Curahash/curahash#readme" target="_blank" rel="noopener">Docs</a>
-    </div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="active">Science</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a></div>
     <div class="ch-nav-right">
-      <span class="ch-net-pill" id="chNetPill" title="État du réseau CuraHash"><span class="ch-dot"></span><span id="chNetHeight">En ligne</span></span>
-      <a class="ch-btn ch-btn-primary ch-btn-sm" href="/pool">Commencer à miner</a>
+      <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
+      <div class="ch-lang">
+        <button class="ch-lang-btn active" data-lang="fr" onclick="window.__chSetLang&&window.__chSetLang('fr')">FR</button>
+        <button class="ch-lang-btn" data-lang="en" onclick="window.__chSetLang&&window.__chSetLang('en')">EN</button>
+      </div>
+      <a class="ch-btn ch-btn-primary ch-nav-cta" href="/pool">Start Mining</a>
+      <button class="ch-nav-burger" aria-label="Menu" onclick="document.getElementById('chNavLinks').classList.toggle('open')">&#9776;</button>
     </div>
   </nav>
 </header>
@@ -2836,36 +2723,72 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
 <main class="wrap">
   <div class="ch-page-head">
     <div>
-      <h1>Portail Scientifique CuraHash</h1>
+      <h1>Scientific Research Explorer</h1>
       <p>Criblage déterministe MolHash-V2 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <a class="ch-btn ch-btn-teal ch-btn-sm" href="/api/certified.sdf">Télécharger Multi-SDF 3D</a>
+      <a class="ch-btn ch-btn-teal ch-btn-sm" href="/api/certified.sdf">Multi-SDF 3D</a>
       <a class="ch-btn ch-btn-sm" href="/api/certified/bundle.json">Bundle FAIR JSON</a>
       <a class="ch-btn ch-btn-sm" href="/api/discoveries.csv">Export CSV</a>
     </div>
   </div>
 
-  <!-- Honest In-Silico Scientific Notice -->
-  <div class="ch-card" style="padding:12px 16px;margin-bottom:16px;border-color:rgba(167,139,250,.35);background:rgba(167,139,250,.06)">
-    <span class="ch-badge ch-badge-purple" style="margin-right:8px">Transparence Scientifique</span>
-    <span class="small muted">Les affinités publiées sont des <strong>prédictions informatiques <em>in silico</em></strong> destinées à orienter le criblage expérimental en laboratoire (<em>wet-lab</em>) ; elles ne constituent pas des médicaments validés cliniquement.</span>
+  <!-- Methodological & In-Silico Context Notice -->
+  <div class="ch-card" style="padding:12px 16px;margin-bottom:16px;border-color:rgba(155,124,255,.35);background:rgba(155,124,255,.06)">
+    <span class="ch-badge ch-badge-purple" style="margin-right:8px">Cadre Méthodologique &amp; Transparence</span>
+    <span class="small muted">Les scores AutoDock Vina 1.2.7 et les métriques de criblage sont des <strong>prédictions informatiques <em>in silico</em></strong> de priorisation de candidats ; ils ne prouvent pas une efficacité clinique et nécessitent des validations expérimentales en laboratoire (<em>wet-lab</em>).</span>
   </div>
 
-  <!-- Scientific Dashboard KPIs -->
+  <!-- 5 Scientific KPIs -->
   <div class="ch-kpi-grid ch-kpi-grid-5">
     <div class="ch-kpi"><div class="ch-kpi-lbl">Cibles PDB</div><div class="ch-kpi-val c-purple" id="scTargets">10</div><div class="ch-kpi-sub">RCSB Protein Data Bank</div></div>
     <div class="ch-kpi"><div class="ch-kpi-lbl">Certifiées Vina</div><div class="ch-kpi-val c-green" id="scCert">—</div><div class="ch-kpi-sub">PAINS=0 · Brenk=0 · Veber</div></div>
     <div class="ch-kpi"><div class="ch-kpi-lbl">Analysées 3D</div><div class="ch-kpi-val c-cyan" id="scTot">—</div><div class="ch-kpi-sub">AutoDock Vina 1.2.7</div></div>
     <div class="ch-kpi"><div class="ch-kpi-lbl">Blocs Scientifiques</div><div class="ch-kpi-val" id="scBlocks">—</div><div class="ch-kpi-sub">Candidats on-chain</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Meilleur Score Vina</div><div class="ch-kpi-val c-teal" id="scBest">—</div><div class="ch-kpi-sub">Plus négatif = plus fort</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Meilleur Score Vina</div><div class="ch-kpi-val c-blue" id="scBest">—</div><div class="ch-kpi-sub">Plus négatif = plus fort</div></div>
   </div>
 
-  <!-- Molecular Catalog -->
-  <section class="ch-card" style="margin-top:16px">
+  <!-- Interactive 3D Molecular Viewer Stage -->
+  <section class="ch-grid-2" style="margin-top:18px;align-items:stretch">
+    <div class="ch-mol-stage">
+      <div class="ch-mol-canvas" id="sci3d" style="height:360px">
+        <div id="sci3dMsg" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px">
+          Sélectionne une molécule dans le catalogue ci-dessous pour inspecter sa structure 3D (.SDF)
+        </div>
+      </div>
+      <div class="ch-mol-bar">
+        <span class="mono" id="v3dTitle">Visualiseur 3D WebGL (3Dmol.js)</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="ch-btn ch-btn-sm" onclick="set3dStyle('stick')">Stick+Sphere</button>
+          <button class="ch-btn ch-btn-sm" onclick="set3dStyle('surface')">Surface 3D</button>
+          <button class="ch-btn ch-btn-sm" onclick="toggleSpin()">Rotation</button>
+          <button class="ch-btn ch-btn-sm" onclick="reset3d()">Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="ch-card" style="display:flex;flex-direction:column;justify-content:space-between">
+      <div>
+        <div class="ch-card-head">
+          <h2 class="ch-card-title" id="v3dSub">Détails &amp; Contexte de Docking</h2>
+          <span class="ch-badge ch-badge-green" id="v3dBadge">—</span>
+        </div>
+        <div class="ch-kv-grid" id="v3dKv">
+          <div class="k">Cible PDB</div><div class="v muted">Clique sur une ligne du catalogue</div>
+        </div>
+      </div>
+      <div style="margin-top:14px">
+        <div class="small muted">Citation BibTeX :</div>
+        <div class="ch-code-box" id="v3dBib">—</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Searchable Molecular Catalog -->
+  <section class="ch-card" style="margin-top:18px">
     <div class="ch-card-head">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <h2 class="ch-card-title">Catalogue Moléculaire Certifié</h2>
+        <h2 class="ch-card-title">Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)</h2>
         <div class="ch-tabs" id="scTabs">
           <button class="ch-tab active" onclick="setScFilter('all',this)">Toutes</button>
           <button class="ch-tab" onclick="setScFilter('cert',this)">Certifiées uniquement</button>
@@ -2876,14 +2799,14 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     <div class="ch-table-wrap">
       <table class="ch-table">
         <thead>
-          <tr><th>Statut</th><th>Cible PDB</th><th>Score Vina</th><th>Famille &amp; SMILES</th><th>Filtres Médicinaux</th><th>3D &amp; Fiche</th></tr>
+          <tr><th>Statut</th><th>Cible PDB</th><th>Score Vina</th><th>Famille &amp; SMILES</th><th>Filtres Médicinaux</th><th>Exports</th></tr>
         </thead>
-        <tbody id="scBody"><tr><td colspan="6" class="muted">Chargement…</td></tr></tbody>
+        <tbody id="scBody"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
       </table>
     </div>
   </section>
 
-  <!-- 10 PDB Campaigns Grid -->
+  <!-- 10 Therapeutic PDB Targets Grid -->
   <div class="ch-section-head">
     <h2>10 Cibles Thérapeutiques PDB</h2>
     <span class="small muted">Rotation déterministe sur chaque bloc CuraHash</span>
@@ -2891,101 +2814,86 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
   <div class="ch-grid-3" id="scCamps"></div>
 </main>
 
-<!-- Detailed Molecule Modal + BibTeX -->
-<div class="ch-modal-bg" id="molModal" onclick="if(event.target===this)this.classList.remove('open')">
-  <div class="ch-modal">
-    <div class="ch-card-head">
-      <h2 class="ch-card-title" id="mmTitle">Fiche Moléculaire</h2>
-      <button class="ch-btn ch-btn-sm" onclick="document.getElementById('molModal').classList.remove('open')">Fermer ✕</button>
-    </div>
-    <div class="ch-kv-grid" id="mmKv"></div>
-    <div style="margin-top:14px">
-      <div class="small muted">Citation BibTeX :</div>
-      <div class="ch-code-box" id="mmBib"></div>
-    </div>
-  </div>
-</div>
-
 <footer class="ch-footer">
   <div class="ch-footer-inner">
     <div>
-      <a class="ch-brand" href="/" style="margin-bottom:10px">
-        <img src="/logo.svg" alt="CuraHash"><span>CuraHash</span>
-      </a>
-      <p class="muted small" style="max-width:320px;margin:8px 0 0">
-        Blockchain Proof-of-Useful-Work dédiée au criblage moléculaire déterministe (MolHash-V2 · 10 cibles PDB · certification AutoDock Vina 1.2.7). Les candidats calculés <em>in silico</em> ne constituent pas des médicaments validés cliniquement.
+      <div class="ch-brand" style="margin-bottom:10px"><img src="/logo.svg" alt="CuraHash"><span>CuraHash</span></div>
+      <p class="small muted" style="margin:0;max-width:340px">
+        CuraHash — Decentralized Computing for Scientific Discovery. Proof-of-Useful-Work blockchain transforming distributed GPU power into deterministic, verifiable molecular docking research.
       </p>
     </div>
     <div>
-      <h4>Réseau</h4>
+      <h4>Infrastructure</h4>
       <ul>
-        <li><a href="/pool">Pool de minage (PPLNS / SOLO)</a></li>
-        <li><a href="/blocks">Blocs minés</a></li>
-        <li><a href="/explorer">Explorateur blockchain</a></li>
-        <li><a href="/wallet">Web Wallet non-custodial</a></li>
+        <li><a href="/pool">Mining Pool (PPLNS &amp; SOLO)</a></li>
+        <li><a href="/blocks">Blocs Minés</a></li>
+        <li><a href="/explorer">Explorateur Blockchain</a></li>
+        <li><a href="/wallet">Web Wallet Non-Custodial</a></li>
       </ul>
     </div>
     <div>
       <h4>Science &amp; Données</h4>
       <ul>
-        <li><a href="/science">Portail scientifique</a></li>
-        <li><a href="/api/discoveries.csv">Export découvertes (CSV)</a></li>
-        <li><a href="/api/certified.sdf">Poses 3D Vina (Multi-SDF)</a></li>
-        <li><a href="/api/certified/bundle.json">Bundle FAIR (JSON)</a></li>
+        <li><a href="/science">Scientific Research Explorer</a></li>
+        <li><a href="/api/certified.sdf">Export Multi-SDF 3D</a></li>
+        <li><a href="/api/certified/bundle.json">Bundle FAIR JSON</a></li>
+        <li><a href="/api/info">API Publique (/api/info)</a></li>
       </ul>
     </div>
     <div>
-      <h4>Développeurs &amp; Communauté</h4>
+      <h4>Communauté &amp; Contact</h4>
       <ul>
-        <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub (Open-Source)</a></li>
-        <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord officiel</a></li>
-        <li><a href="/api/info">API publique (/api/info)</a></li>
-        <li><a href="/downloads/curahash-linux-x86_64.tar.gz">Télécharger le mineur Linux</a></li>
+        <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub &amp; Documentation</a></li>
+        <li><a href="https://github.com/Curahash/curahash/releases" target="_blank" rel="noopener">Téléchargements Binaires</a></li>
+        <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord Officiel</a></li>
+        <li><a href="https://github.com/Curahash/curahash/issues" target="_blank" rel="noopener">Contact &amp; Support</a></li>
       </ul>
     </div>
   </div>
   <div class="ch-footer-bot">
-    <span>CuraHash Protocol · MolHash-V2 (1.07B) · 100 % Fair-Launch (0 % préminage)</span>
-    <span>Testnet actif · Transition Mainnet à 20 000 blocs ou 27 janv. 2027</span>
+    <span>CuraHash Open-Source Protocol · MolHash-V2 + AutoDock Vina 1.2.7 + RDKit</span>
+    <span class="mono">In-silico computational research · Not clinically validated medicines</span>
   </div>
 </footer>
-<script>
-(function(){
-  fetch('/api/info').then(r=>r.json()).then(d=>{
-    const el=document.getElementById('chNetHeight');
-    if(el && d && d.height!=null) el.textContent='Bloc #' + Number(d.height).toLocaleString();
-  }).catch(()=>{});
-})();
-function chCopy(text, btn){
-  if(!navigator.clipboard) return;
-  navigator.clipboard.writeText(text).then(()=>{
-    if(btn){ const old=btn.textContent; btn.textContent='Copié !'; setTimeout(()=>btn.textContent=old, 1400); }
-  });
-}
-function chFmtHash(h){
-  h = Number(h||0);
-  if(h>=1e9) return (h/1e9).toFixed(2)+' G mol/s';
-  if(h>=1e6) return (h/1e6).toFixed(2)+' M mol/s';
-  if(h>=1e3) return (h/1e3).toFixed(1)+' k mol/s';
-  return Math.round(h)+' mol/s';
-}
-function chShort(s, a=10, b=6){
-  if(!s) return '—';
-  s = String(s);
-  return s.length > a+b+3 ? s.slice(0,a)+'…'+s.slice(-b) : s;
-}
-function chAgo(ts){
-  if(!ts) return '—';
-  const sec = Math.max(0, Math.floor(Date.now()/1000 - Number(ts)));
-  if(sec < 60) return sec+' s';
-  if(sec < 3600) return Math.floor(sec/60)+' min';
-  if(sec < 86400) return Math.floor(sec/3600)+' h';
-  return Math.floor(sec/86400)+' j';
-}
-</script>
 <script src="/i18n.js"></script>
 <script>
-let allMols = [], scFilter = 'all';
+(function(){
+  window.chFmtHash = function(h){
+    h = Number(h||0);
+    if(!isFinite(h) || h<=0) return '0 mol/s';
+    if(h>=1e9) return (h/1e9).toFixed(2)+' G mol/s';
+    if(h>=1e6) return (h/1e6).toFixed(2)+' M mol/s';
+    if(h>=1e3) return (h/1e3).toFixed(1)+' k mol/s';
+    return Math.round(h)+' mol/s';
+  };
+  window.chShort = function(s, a, b){
+    if(!s) return '—'; s = String(s);
+    a = a||10; b = b||6;
+    return s.length <= a+b+3 ? s : s.slice(0,a)+'…'+s.slice(-b);
+  };
+  window.chAgo = function(ts){
+    if(!ts) return '—';
+    const d = Math.max(0, Math.floor(Date.now()/1000 - Number(ts)));
+    if(d < 60) return d+'s';
+    if(d < 3600) return Math.floor(d/60)+'m '+ (d%60)+'s';
+    if(d < 86400) return Math.floor(d/3600)+'h';
+    return Math.floor(d/86400)+'j';
+  };
+  window.chCopy = function(txt, btn){
+    navigator.clipboard.writeText(txt).then(function(){
+      if(!btn) return;
+      const old = btn.textContent; btn.textContent = 'Copié ✓';
+      setTimeout(function(){ btn.textContent = old; }, 1400);
+    });
+  };
+  fetch('/api/info').then(r=>r.json()).then(d=>{
+    const el = document.getElementById('chNavHeight');
+    if(el && d && d.height != null) el.textContent = 'Testnet #' + Number(d.height).toLocaleString();
+  }).catch(()=>{});
+})();
+</script>
+<script>
+let allMols = [], scFilter = 'all', sciViewer = null, sciSpin = true, sciCurStyle = 'stick';
 
 function setScFilter(f, btn){
   scFilter = f;
@@ -2994,21 +2902,59 @@ function setScFilter(f, btn){
   renderMols();
 }
 
-function openMolModal(idx){
+function apply3dStyle(){
+  if(!sciViewer) return;
+  sciViewer.removeAllSurfaces();
+  if(sciCurStyle === 'surface'){
+    sciViewer.setStyle({}, {stick: {radius: 0.14, colorscheme: 'cyanCarbon'}});
+    sciViewer.addSurface($3Dmol.SurfaceType.VDW, {opacity: 0.42, color: '#35D9E8'});
+  } else {
+    sciViewer.setStyle({}, {stick: {radius: 0.16, colorscheme: 'cyanCarbon'}, sphere: {scale: 0.28, colorscheme: 'cyanCarbon'}});
+    sciViewer.addSurface($3Dmol.SurfaceType.VDW, {opacity: 0.15, color: '#3185FF'});
+  }
+  sciViewer.render();
+}
+function set3dStyle(st){ sciCurStyle = st; apply3dStyle(); }
+function toggleSpin(){ sciSpin = !sciSpin; if(sciViewer) sciViewer.spin(sciSpin ? 'y' : false, 0.5); }
+function reset3d(){ if(sciViewer){ sciViewer.zoomTo(); sciViewer.render(); } }
+
+function selectMol(idx){
   const m = allMols[idx]; if(!m) return;
-  document.getElementById('mmTitle').textContent = (m.scaffold||m.family||'Candidat') + ' · ' + (m.pdb||m.target_id||'');
-  const sdfBtn = m.sdf_file ? `<a class="ch-btn ch-btn-teal ch-btn-sm" href="/api/certified/${encodeURIComponent(m.sdf_file)}">Télécharger .SDF 3D</a>` : '';
-  document.getElementById('mmKv').innerHTML = `
-    <div class="k">SMILES</div><div class="v mono">${m.smiles||'—'}</div>
-    <div class="k">InChIKey</div><div class="v mono">${m.inchikey||'—'}</div>
-    <div class="k">Cible PDB</div><div class="v mono">${m.pdb||m.target_id||'—'}</div>
-    <div class="k">Score Vina 1.2.7</div><div class="v mono c-teal"><strong>${m.vina_kcal!=null?Number(m.vina_kcal).toFixed(3)+' kcal/mol':'—'}</strong></div>
-    <div class="k">Masse / LogP</div><div class="v mono">${m.mw_da!=null?Number(m.mw_da).toFixed(1)+' Da':'—'} · LogP ${m.logp!=null?Number(m.logp).toFixed(2):'—'}</div>
-    <div class="k">Filtres RDKit</div><div class="v">PAINS=${m.pains_clean?'OK':'Alerte'} · Brenk=${m.brenk_clean?'OK':'Alerte'} · Lipinski=${m.lipinski?'OK':'Non'} · Veber=${m.veber?'OK':'Non'}</div>
-    <div class="k">Exports</div><div class="v" style="display:flex;gap:8px;flex-wrap:wrap">${sdfBtn} <a class="ch-btn ch-btn-sm" href="https://pubchem.ncbi.nlm.nih.gov/#query=${encodeURIComponent(m.inchikey||m.smiles||'')}" target="_blank" rel="noopener">PubChem</a></div>`;
-  const bib = `@misc{curahash_${(m.pdb||'pdb').toLowerCase()}_${idx}, title={CuraHash In-Silico Candidate ${m.scaffold||m.ligand_hash||''} for PDB ${m.pdb||''}}, howpublished={https://curahash.be/science}, note={AutoDock Vina 1.2.7 score ${m.vina_kcal} kcal/mol, InChIKey ${m.inchikey||'N/A'}}}`;
-  document.getElementById('mmBib').innerHTML = bib + `<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(this.parentNode.childNodes[0].textContent,this)">Copier</button>`;
-  document.getElementById('molModal').classList.add('open');
+  document.getElementById('v3dTitle').textContent = (m.pdb||m.target_id||'PDB') + ' · ' + (m.scaffold||m.family||'Ligand');
+  document.getElementById('v3dSub').textContent = (m.scaffold||m.family||'Candidat') + ' (' + (m.pdb||m.target_id||'') + ')';
+  const bdg = document.getElementById('v3dBadge');
+  bdg.textContent = m.lab_certified ? 'Certifiée Vina' : 'Analysée';
+  bdg.className = 'ch-badge ' + (m.lab_certified ? 'ch-badge-green' : '');
+
+  const sdfBtn = m.sdf_file ? `<a class="ch-btn ch-btn-teal ch-btn-sm" href="/api/certified/${encodeURIComponent(m.sdf_file)}">.SDF 3D</a>` : '';
+  document.getElementById('v3dKv').innerHTML = `
+    <div class="k">Score Vina 1.2.7</div><div class="v mono c-cyan"><strong>${m.vina_kcal!=null?Number(m.vina_kcal).toFixed(3)+' kcal/mol':'N/A'}</strong></div>
+    <div class="k">SMILES</div><div class="v mono small">${m.smiles||'—'}</div>
+    <div class="k">InChIKey</div><div class="v mono small">${m.inchikey||'—'}</div>
+    <div class="k">Propriétés</div><div class="v mono small">MW ${m.mw_da!=null?Number(m.mw_da).toFixed(1)+' Da':'—'} · LogP ${m.logp!=null?Number(m.logp).toFixed(2):'—'}</div>
+    <div class="k">Filtres RDKit</div><div class="v small">PAINS=${m.pains_clean?'0 (OK)':'Alerte'} · Brenk=${m.brenk_clean?'0 (OK)':'Alerte'} · Lipinski=${m.lipinski?'OK':'Non'} · Veber=${m.veber?'OK':'Non'}</div>
+    <div class="k">Liens</div><div class="v" style="display:flex;gap:8px;flex-wrap:wrap">${sdfBtn} <a class="ch-btn ch-btn-sm" href="https://www.rcsb.org/structure/${m.pdb||''}" target="_blank" rel="noopener">RCSB PDB</a> <a class="ch-btn ch-btn-sm" href="https://pubchem.ncbi.nlm.nih.gov/#query=${encodeURIComponent(m.inchikey||m.smiles||'')}" target="_blank" rel="noopener">PubChem</a></div>`;
+
+  const bib = `@misc{curahash_${(m.pdb||'pdb').toLowerCase()}_${idx}, title={CuraHash In-Silico Candidate ${m.scaffold||''} for PDB ${m.pdb||''}}, howpublished={https://curahash.be/science}, note={AutoDock Vina 1.2.7 score ${m.vina_kcal} kcal/mol, InChIKey ${m.inchikey||'N/A'}}}`;
+  document.getElementById('v3dBib').innerHTML = bib + `<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(this.parentNode.childNodes[0].textContent,this)">Copier</button>`;
+
+  if(m.sdf_file && typeof $3Dmol !== 'undefined'){
+    fetch('/api/certified/' + encodeURIComponent(m.sdf_file)).then(r=>r.text()).then(sdf=>{
+      const msg = document.getElementById('sci3dMsg');
+      if(msg) msg.style.display = 'none';
+      const el = document.getElementById('sci3d');
+      if(!sciViewer) sciViewer = $3Dmol.createViewer(el, {backgroundColor: '#0A1220'});
+      sciViewer.clear();
+      sciViewer.addModel(sdf, 'sdf');
+      apply3dStyle();
+      sciViewer.zoomTo();
+      sciViewer.zoom(1.1);
+      sciViewer.render();
+      sciViewer.spin(sciSpin ? 'y' : false, 0.5);
+    }).catch(()=>{});
+  } else if(m.sdf_file) {
+    setTimeout(()=>selectMol(idx), 250);
+  }
 }
 
 function renderMols(){
@@ -3020,22 +2966,22 @@ function renderMols(){
   });
   document.getElementById('scBody').innerHTML = rows.map(([m,i])=>{
     const st = m.lab_certified ? '<span class="ch-badge ch-badge-green">Certifiée</span>' : '<span class="ch-badge">Analysée</span>';
-    const filt = `<span class="ch-badge ${m.pains_clean?'ch-badge-green':'ch-badge-red'}">PAINS</span> <span class="ch-badge ${m.brenk_clean?'ch-badge-green':'ch-badge-amber'}">Brenk</span> <span class="ch-badge ${m.lipinski?'ch-badge-teal':''}">Lipinski</span>`;
-    return `<tr>
+    const filt = `<span class="ch-badge ${m.pains_clean?'ch-badge-green':'ch-badge-red'}">PAINS</span> <span class="ch-badge ${m.brenk_clean?'ch-badge-green':'ch-badge-amber'}">Brenk</span> <span class="ch-badge ${m.lipinski?'ch-badge-cyan':''}">Lipinski</span>`;
+    return `<tr class="clickable" onclick="selectMol(${i})">
       <td>${st}</td>
       <td class="mono"><strong>${m.pdb||m.target_id||'—'}</strong></td>
-      <td class="mono c-teal"><strong>${m.vina_kcal!=null?Number(m.vina_kcal).toFixed(2)+' kcal/mol':'—'}</strong></td>
+      <td class="mono c-cyan"><strong>${m.vina_kcal!=null?Number(m.vina_kcal).toFixed(2)+' kcal/mol':'—'}</strong></td>
       <td>
         <div><strong>${m.scaffold||m.family||'Ligand'}</strong></div>
-        <div class="mono small muted" style="cursor:pointer" title="Cliquer pour copier SMILES" onclick="chCopy('${(m.smiles||'').replace(/'/g,'')}',null)">${chShort(m.smiles,28,10)}</div>
+        <div class="mono small muted" title="Cliquer pour copier SMILES" onclick="event.stopPropagation();chCopy('${(m.smiles||'').replace(/'/g,'')}',null)">${chShort(m.smiles,28,10)}</div>
       </td>
       <td>${filt}</td>
       <td style="white-space:nowrap">
-        <button class="ch-btn ch-btn-sm" onclick="openMolModal(${i})">Fiche</button>
-        ${m.sdf_file?`<a class="ch-btn ch-btn-teal ch-btn-sm" href="/api/certified/${encodeURIComponent(m.sdf_file)}">.SDF</a>`:''}
+        <button class="ch-btn ch-btn-sm" onclick="event.stopPropagation();selectMol(${i})">Voir 3D</button>
+        ${m.sdf_file?`<a class="ch-btn ch-btn-teal ch-btn-sm" href="/api/certified/${encodeURIComponent(m.sdf_file)}" onclick="event.stopPropagation()">.SDF</a>`:''}
       </td>
     </tr>`;
-  }).join('') || '<tr><td colspan="6" class="muted">Aucune molécule pour ce filtre.</td></tr>';
+  }).join('') || '<tr><td colspan="6" class="muted">No data</td></tr>';
 }
 
 async function loadScience(){
@@ -3050,8 +2996,12 @@ async function loadScience(){
   document.getElementById('scTot').textContent = Number(cert.count ?? allMols.length);
   document.getElementById('scBlocks').textContent = Number(info.discoveries_count ?? info.height ?? 0).toLocaleString();
   const best = allMols.reduce((b,m)=> (m.vina_kcal!=null && m.vina_kcal < b) ? m.vina_kcal : b, 0);
-  document.getElementById('scBest').textContent = best < 0 ? best.toFixed(2)+' kcal/mol' : '—';
+  document.getElementById('scBest').textContent = best < 0 ? best.toFixed(2)+' kcal/mol' : 'N/A';
   renderMols();
+
+  const firstIdx = allMols.findIndex(m=>m.lab_certified && m.sdf_file);
+  if(firstIdx >= 0) selectMol(firstIdx);
+  else if(allMols.length > 0) selectMol(0);
 
   document.getElementById('scCamps').innerHTML = (camps.campaigns||[]).map(c=>`
     <div class="ch-card">
@@ -3061,7 +3011,7 @@ async function loadScience(){
       </div>
       <div class="small muted" style="margin-bottom:10px">${c.disease||''}</div>
       <div class="ch-kv-grid">
-        <div class="k">Meilleure affinité</div><div class="v mono c-teal">${c.best_affinity_kcal!=null?Number(c.best_affinity_kcal).toFixed(2)+' kcal/mol':'—'}</div>
+        <div class="k">Meilleure affinité</div><div class="v mono c-cyan">${c.best_affinity_kcal!=null?Number(c.best_affinity_kcal).toFixed(2)+' kcal/mol':'N/A'}</div>
         <div class="k">Candidats</div><div class="v mono">${Number(c.candidates_found||0).toLocaleString()}</div>
       </div>
     </div>`).join('');
@@ -3169,20 +3119,17 @@ footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--border
     <a class="ch-brand" href="/">
       <img src="/logo.svg" alt="CuraHash">
       <span>CuraHash</span>
-      <span class="ch-tag">Testnet</span>
+      <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links">
-      <a href="/" class="">Accueil</a>
-      <a href="/pool" class="">Minage</a>
-      <a href="/blocks" class="">Blocs</a>
-      <a href="/explorer" class="">Explorateur</a>
-      <a href="/science" class="">Science</a>
-      <a href="/wallet" class="active">Wallet</a>
-      <a href="https://github.com/Curahash/curahash#readme" target="_blank" rel="noopener">Docs</a>
-    </div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/wallet" class="active">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a></div>
     <div class="ch-nav-right">
-      <span class="ch-net-pill" id="chNetPill" title="État du réseau CuraHash"><span class="ch-dot"></span><span id="chNetHeight">En ligne</span></span>
-      <a class="ch-btn ch-btn-primary ch-btn-sm" href="/pool">Commencer à miner</a>
+      <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
+      <div class="ch-lang">
+        <button class="ch-lang-btn active" data-lang="fr" onclick="window.__chSetLang&&window.__chSetLang('fr')">FR</button>
+        <button class="ch-lang-btn" data-lang="en" onclick="window.__chSetLang&&window.__chSetLang('en')">EN</button>
+      </div>
+      <a class="ch-btn ch-btn-primary ch-nav-cta" href="/pool">Start Mining</a>
+      <button class="ch-nav-burger" aria-label="Menu" onclick="document.getElementById('chNavLinks').classList.toggle('open')">&#9776;</button>
     </div>
   </nav>
 </header>
@@ -3823,294 +3770,333 @@ const I18N_JS: &str = r##"(function(){
 })();
 "##;
 
-const THEME_CSS: &str = r###"@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+const THEME_CSS: &str = r###"
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 
 :root {
   --bg: #080D18;
   --bg-2: #0D1524;
-  --surface: #111C2D;
-  --surface-2: #162338;
-  --border: #243249;
-  --border-hi: #334866;
-  --cyan: #22D3EE;
+  --surface: #121E30;
+  --surface-2: #17253B;
+  --border: #22324B;
+  --border-hi: #354D72;
+  --blue: #3185FF;
+  --cyan: #35D9E8;
   --teal: #14B8A6;
-  --green: #22C55E;
-  --purple: #A78BFA;
+  --green: #32D583;
+  --purple: #9B7CFF;
   --amber: #F59E0B;
   --red: #EF4444;
-  --text: #F1F5F9;
-  --muted: #94A3B8;
+  --text: #F1F5FC;
+  --muted: #8B9BB2;
   --muted-2: #64748B;
   --radius: 12px;
   --radius-sm: 8px;
-  --shadow: 0 8px 28px rgba(0, 0, 0, .35);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body {
   margin: 0;
-  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: 14px;
   line-height: 1.55;
   background: var(--bg);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
 }
-
 a { color: var(--cyan); text-decoration: none; transition: color .15s; }
-a:hover { color: #67E8F9; text-decoration: underline; }
-.mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
-.tnum { font-variant-numeric: tabular-nums; }
+a:hover { color: #7CEEF8; }
+.mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+.num { font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
-.small { font-size: 12px; }
-.wrap { max-width: 1280px; margin: 0 auto; padding: 0 24px 64px; }
+.small { font-size: 12.5px; }
+.c-blue { color: var(--blue); }
+.c-cyan { color: var(--cyan); }
+.c-teal { color: var(--teal); }
+.c-green { color: var(--green); }
+.c-purple { color: var(--purple); }
+.c-amber { color: var(--amber); }
+.c-red { color: var(--red); }
 
-/* Sticky Professional Navbar */
+/* ── Sticky Top Navigation ─────────────────────────────────────────────────── */
 .ch-header {
   position: sticky; top: 0; z-index: 50;
-  background: rgba(8, 13, 24, .88);
-  backdrop-filter: blur(14px);
+  background: rgba(8, 13, 24, 0.90);
+  backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--border);
 }
 .ch-nav {
-  max-width: 1280px; margin: 0 auto; padding: 12px 24px;
+  max-width: 1320px; margin: 0 auto; padding: 0 24px; height: 64px;
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
 }
 .ch-brand {
-  display: inline-flex; align-items: center; gap: 10px;
-  font-weight: 800; font-size: 17px; letter-spacing: -.02em; color: var(--text);
-  text-decoration: none !important; white-space: nowrap;
+  display: flex; align-items: center; gap: 10px;
+  font-weight: 800; font-size: 16px; letter-spacing: -0.02em; color: var(--text);
+  flex-shrink: 0;
 }
+.ch-brand:hover { color: var(--text); }
 .ch-brand img { width: 28px; height: 28px; border-radius: 7px; }
-.ch-brand .ch-tag {
-  font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
-  padding: 2px 7px; border-radius: 6px;
-  color: var(--cyan); background: rgba(34, 211, 238, .1); border: 1px solid rgba(34, 211, 238, .25);
+.ch-brand-tag {
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+  padding: 2px 7px; border-radius: 5px;
+  color: var(--cyan); background: rgba(53, 217, 232, 0.10); border: 1px solid rgba(53, 217, 232, 0.25);
 }
-.ch-links { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.ch-links { display: flex; align-items: center; gap: 2px; }
 .ch-links a {
   color: var(--muted); font-weight: 500; font-size: 13.5px;
-  padding: 7px 12px; border-radius: var(--radius-sm);
-  text-decoration: none !important; transition: background .15s, color .15s;
+  padding: 7px 11px; border-radius: var(--radius-sm);
+  transition: color .15s, background .15s;
 }
 .ch-links a:hover { color: var(--text); background: var(--surface); }
-.ch-links a.active {
-  color: var(--text); background: var(--surface-2);
-  border: 1px solid var(--border-hi);
-}
-.ch-nav-right { display: flex; align-items: center; gap: 10px; }
+.ch-links a.active { color: var(--text); background: var(--surface-2); font-weight: 600; }
+
+.ch-nav-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .ch-net-pill {
   display: inline-flex; align-items: center; gap: 7px;
-  font-size: 12px; font-weight: 600; color: var(--muted);
+  padding: 5px 10px; border-radius: 999px;
   background: var(--bg-2); border: 1px solid var(--border);
-  padding: 5px 10px; border-radius: var(--radius-sm); white-space: nowrap;
+  font-size: 12px; font-weight: 600; color: var(--muted);
 }
-.ch-dot {
-  width: 7px; height: 7px; border-radius: 50%; background: var(--green);
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, .18);
+.ch-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px rgba(50,213,131,.55); }
+.ch-lang {
+  display: inline-flex; background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: 7px; padding: 2px;
+}
+.ch-lang-btn {
+  background: transparent; border: 0; color: var(--muted); cursor: pointer;
+  font-size: 11px; font-weight: 700; padding: 4px 7px; border-radius: 5px;
+  transition: background .15s, color .15s;
+}
+.ch-lang-btn.active { background: var(--surface-2); color: var(--text); }
+.ch-nav-burger {
+  display: none; background: var(--surface); border: 1px solid var(--border);
+  color: var(--text); border-radius: var(--radius-sm); padding: 6px 10px; cursor: pointer; font-size: 16px;
 }
 
-/* Buttons */
+/* ── Buttons ───────────────────────────────────────────────────────────────── */
 .ch-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  font-family: inherit; font-weight: 600; font-size: 13px;
-  padding: 8px 15px; border-radius: var(--radius-sm); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 8px 16px; border-radius: var(--radius-sm);
+  font-weight: 600; font-size: 13px; cursor: pointer;
   border: 1px solid var(--border); background: var(--surface); color: var(--text);
-  text-decoration: none !important; transition: background .15s, border-color .15s, transform .08s;
+  transition: border-color .15s, background .15s, color .15s, box-shadow .15s;
   white-space: nowrap;
 }
-.ch-btn:hover { background: var(--surface-2); border-color: var(--border-hi); color: var(--text); }
-.ch-btn:active { transform: translateY(1px); }
+.ch-btn:hover { border-color: var(--border-hi); background: var(--surface-2); color: var(--text); }
 .ch-btn-primary {
-  background: var(--cyan); color: #04101D !important; border-color: var(--cyan); font-weight: 700;
+  background: var(--blue); border-color: var(--blue); color: #FFFFFF; font-weight: 700;
+  box-shadow: 0 2px 12px rgba(49, 133, 255, 0.25);
 }
-.ch-btn-primary:hover { background: #67E8F9; border-color: #67E8F9; color: #04101D !important; }
+.ch-btn-primary:hover { background: #4C96FF; border-color: #4C96FF; color: #FFFFFF; }
 .ch-btn-teal {
-  background: rgba(20, 184, 166, .14); color: var(--teal); border-color: rgba(20, 184, 166, .35);
+  background: rgba(53, 217, 232, 0.12); border-color: rgba(53, 217, 232, 0.35); color: var(--cyan);
 }
-.ch-btn-teal:hover { background: rgba(20, 184, 166, .22); color: #2DD4BF; }
+.ch-btn-teal:hover { background: rgba(53, 217, 232, 0.22); border-color: var(--cyan); color: #BDF6FC; }
 .ch-btn-sm { padding: 5px 10px; font-size: 12px; }
 
-/* Cards & Surfaces */
+/* ── Layout Containers ─────────────────────────────────────────────────────── */
+.wrap { max-width: 1320px; margin: 0 auto; padding: 24px 24px 72px; }
+.ch-page-head {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  padding-bottom: 18px; margin-bottom: 20px; border-bottom: 1px solid var(--border);
+}
+.ch-page-head h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.025em; }
+.ch-page-head p { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; }
+.ch-section-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 36px 0 16px;
+}
+.ch-section-head h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.015em; }
+
+/* ── Cards & Grids ─────────────────────────────────────────────────────────── */
 .ch-card {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 20px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 20px;
 }
 .ch-card-head {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin-bottom: 14px;
 }
-.ch-card-title { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -.01em; color: var(--text); }
-.ch-section-head {
-  display: flex; align-items: flex-end; justify-content: space-between;
-  gap: 16px; flex-wrap: wrap; margin: 28px 0 14px;
-}
-.ch-section-head h2 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
-.ch-page-head {
-  padding: 24px 0 18px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
-  display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap;
-}
-.ch-page-head h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -.025em; }
-.ch-page-head p { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; }
-
-/* StatCard / KPI Grids */
-.ch-kpi-grid {
-  display: grid; gap: 12px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
+.ch-card-title { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+.ch-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .ch-kpi-grid-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .ch-kpi-grid-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.ch-kpi-grid-7 { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .ch-kpi {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 14px 16px;
-  display: flex; flex-direction: column; gap: 4px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 15px 17px; display: flex; flex-direction: column; gap: 4px;
   transition: border-color .15s;
 }
 .ch-kpi:hover { border-color: var(--border-hi); }
-.ch-kpi-lbl {
-  font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
-  color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 6px;
-}
-.ch-kpi-val {
-  font-size: 21px; font-weight: 800; letter-spacing: -.02em; color: var(--text);
-  font-variant-numeric: tabular-nums; line-height: 1.2;
-}
-.ch-kpi-sub { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.c-cyan { color: var(--cyan) !important; }
-.c-teal { color: var(--teal) !important; }
-.c-green { color: var(--green) !important; }
-.c-purple { color: var(--purple) !important; }
-.c-amber { color: var(--amber) !important; }
-.c-red { color: var(--red) !important; }
+.ch-kpi-lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.ch-kpi-val { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.ch-kpi-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Badges */
+.ch-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ch-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+
+/* ── Badges ────────────────────────────────────────────────────────────────── */
 .ch-badge {
   display: inline-flex; align-items: center; gap: 5px;
-  font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px;
+  padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600;
   border: 1px solid var(--border); background: var(--bg-2); color: var(--muted);
-  white-space: nowrap;
 }
-.ch-badge-cyan { color: var(--cyan); background: rgba(34, 211, 238, .1); border-color: rgba(34, 211, 238, .28); }
-.ch-badge-teal { color: var(--teal); background: rgba(20, 184, 166, .12); border-color: rgba(20, 184, 166, .3); }
-.ch-badge-green { color: var(--green); background: rgba(34, 197, 94, .12); border-color: rgba(34, 197, 94, .3); }
-.ch-badge-purple { color: var(--purple); background: rgba(167, 139, 250, .12); border-color: rgba(167, 139, 250, .3); }
-.ch-badge-amber { color: var(--amber); background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .3); }
-.ch-badge-red { color: var(--red); background: rgba(239, 68, 68, .12); border-color: rgba(239, 68, 68, .3); }
+.ch-badge-blue { color: #79B4FF; background: rgba(49,133,255,.12); border-color: rgba(49,133,255,.32); }
+.ch-badge-cyan { color: var(--cyan); background: rgba(53,217,232,.10); border-color: rgba(53,217,232,.28); }
+.ch-badge-teal { color: #2DD4BF; background: rgba(20,184,166,.12); border-color: rgba(20,184,166,.30); }
+.ch-badge-green { color: var(--green); background: rgba(50,213,131,.12); border-color: rgba(50,213,131,.30); }
+.ch-badge-purple { color: var(--purple); background: rgba(155,124,255,.12); border-color: rgba(155,124,255,.30); }
+.ch-badge-amber { color: var(--amber); background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.30); }
+.ch-badge-red { color: var(--red); background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.30); }
 
-/* Tables */
-.ch-table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.ch-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-.ch-table th {
-  text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase;
-  letter-spacing: .04em; color: var(--muted); padding: 10px 12px;
-  border-bottom: 1px solid var(--border); white-space: nowrap;
-  background: var(--bg-2);
-}
-.ch-table th.sortable { cursor: pointer; user-select: none; }
-.ch-table th.sortable:hover { color: var(--text); }
-.ch-table td {
-  padding: 11px 12px; border-bottom: 1px solid rgba(36, 50, 73, .6);
-  vertical-align: middle; color: var(--text);
-}
-.ch-table tbody tr:hover { background: rgba(22, 35, 56, .65); }
-.ch-table tbody tr.clickable { cursor: pointer; }
-
-/* Inputs, Search & Tabs */
+/* ── Inputs, Tabs & Code Boxes ─────────────────────────────────────────────── */
 .ch-input {
-  width: 100%; background: var(--bg-2); color: var(--text);
-  border: 1px solid var(--border); border-radius: var(--radius-sm);
-  padding: 9px 13px; font-family: inherit; font-size: 13.5px; outline: none;
+  width: 100%; background: var(--bg-2); border: 1px solid var(--border); color: var(--text);
+  padding: 9px 12px; border-radius: var(--radius-sm); font-size: 13.5px; outline: none;
   transition: border-color .15s;
 }
-.ch-input:focus { border-color: var(--cyan); }
+.ch-input:focus { border-color: var(--blue); }
 .ch-search-row { display: flex; gap: 8px; align-items: center; }
 .ch-tabs {
   display: inline-flex; background: var(--bg-2); border: 1px solid var(--border);
   border-radius: var(--radius-sm); padding: 3px; gap: 2px;
 }
 .ch-tab {
-  border: 0; background: transparent; color: var(--muted); font-family: inherit;
-  font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 6px;
-  cursor: pointer; transition: background .15s, color .15s;
+  background: transparent; border: 0; color: var(--muted); cursor: pointer;
+  padding: 5px 12px; border-radius: 6px; font-size: 12.5px; font-weight: 600;
+  transition: background .15s, color .15s;
 }
 .ch-tab:hover { color: var(--text); }
 .ch-tab.active { background: var(--surface-2); color: var(--cyan); }
 
-/* Code / Copy block */
 .ch-code-box {
   position: relative; background: var(--bg-2); border: 1px solid var(--border);
-  border-radius: var(--radius-sm); padding: 12px 90px 12px 14px;
-  font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #CBD5E1;
-  overflow-x: auto; white-space: pre; margin: 8px 0;
+  border-radius: var(--radius-sm); padding: 12px 72px 12px 14px;
+  font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #CBD5E1;
+  overflow-x: auto; white-space: pre-wrap; word-break: break-all; margin: 8px 0;
 }
-.ch-code-box .ch-copy-btn {
-  position: absolute; top: 8px; right: 8px;
+.ch-copy-btn { position: absolute; top: 8px; right: 8px; }
+
+/* ── Tables ────────────────────────────────────────────────────────────────── */
+.ch-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.ch-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ch-table th {
+  text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--muted); background: var(--bg-2); padding: 10px 14px; border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.ch-table th.sortable { cursor: pointer; user-select: none; }
+.ch-table th.sortable:hover { color: var(--text); }
+.ch-table td { padding: 11px 14px; border-bottom: 1px solid rgba(34, 50, 75, 0.55); vertical-align: middle; }
+.ch-table tbody tr:last-child td { border-bottom: 0; }
+.ch-table tbody tr:hover td { background: rgba(23, 37, 59, 0.65); }
+.ch-table tbody tr.clickable { cursor: pointer; }
+
+/* ── Progress Bar ──────────────────────────────────────────────────────────── */
+.ch-progress { width: 100%; height: 7px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--border); overflow: hidden; }
+.ch-progress-bar { height: 100%; background: linear-gradient(90deg, var(--blue), var(--cyan)); border-radius: 999px; transition: width .35s ease; }
+
+/* ── Hero & 3D Molecular Stage ─────────────────────────────────────────────── */
+.ch-hero {
+  position: relative; border-bottom: 1px solid var(--border); overflow: hidden;
+  background: radial-gradient(760px 440px at 78% 18%, rgba(49,133,255,.10), transparent 68%),
+              radial-gradient(600px 380px at 14% 75%, rgba(53,217,232,.06), transparent 68%),
+              var(--bg);
+}
+.ch-hero-inner {
+  max-width: 1320px; margin: 0 auto; padding: 52px 24px 48px;
+  display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 36px; align-items: center;
+}
+.ch-hero h1 {
+  margin: 14px 0 14px; font-size: clamp(32px, 4.1vw, 48px); font-weight: 800;
+  line-height: 1.08; letter-spacing: -0.03em; color: var(--text);
+}
+.ch-hero-sub { font-size: 15.5px; color: var(--muted); max-width: 580px; margin: 0 0 26px; line-height: 1.6; }
+.ch-hero-cta { display: flex; gap: 10px; flex-wrap: wrap; }
+.ch-mol-stage {
+  background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: hidden; position: relative;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+}
+.ch-mol-canvas { width: 100%; height: 340px; position: relative; background: radial-gradient(circle at 50% 45%, #111E33 0%, #080D18 100%); }
+.ch-mol-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 14px; background: var(--surface); border-top: 1px solid var(--border); font-size: 12px;
 }
 
-/* Two/Three column grids */
-.ch-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.ch-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+/* ── 3-Step PoUW Visual ────────────────────────────────────────────────────── */
+.ch-step-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 22px; position: relative; transition: border-color .15s;
+}
+.ch-step-card:hover { border-color: var(--border-hi); }
+.ch-step-num {
+  display: inline-flex; align-items: center; gap: 8px; margin-bottom: 12px;
+  font-family: 'JetBrains Mono', monospace; font-size: 11.5px; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase;
+}
+.ch-step-card h3 { margin: 0 0 8px; font-size: 16px; font-weight: 700; }
+.ch-step-card p { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.55; }
 
-/* Progress Bar */
-.ch-progress { width: 100%; height: 7px; background: var(--bg-2); border-radius: 99px; overflow: hidden; border: 1px solid var(--border); }
-.ch-progress-fill { height: 100%; background: linear-gradient(90deg, var(--teal), var(--cyan)); border-radius: 99px; transition: width .3s; }
-
-/* Pagination */
-.ch-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
-
-/* Modal */
+/* ── Charts, Modals, Key-Value & Pagination ────────────────────────────────── */
+.ch-chart-wrap { width: 100%; height: 220px; position: relative; }
+.ch-chart-wrap svg { width: 100%; height: 100%; display: block; }
 .ch-modal-bg {
-  position: fixed; inset: 0; z-index: 100; background: rgba(4, 8, 16, .78);
+  position: fixed; inset: 0; z-index: 90; background: rgba(4, 8, 16, 0.78);
   backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 20px;
 }
 .ch-modal-bg.open { display: flex; }
 .ch-modal {
   background: var(--surface); border: 1px solid var(--border-hi); border-radius: var(--radius);
-  max-width: 760px; width: 100%; max-height: 88vh; overflow-y: auto; padding: 22px 24px;
-  box-shadow: var(--shadow);
+  max-width: 780px; width: 100%; max-height: 88vh; overflow-y: auto; padding: 22px 24px;
 }
 .ch-kv-grid { display: grid; grid-template-columns: 165px 1fr; gap: 8px 14px; font-size: 13px; }
-.ch-kv-grid .k { color: var(--muted); font-weight: 600; }
+.ch-kv-grid .k { color: var(--muted); font-weight: 500; }
 .ch-kv-grid .v { color: var(--text); word-break: break-all; }
+.ch-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
 
-/* Footer */
+/* ── Footer ────────────────────────────────────────────────────────────────── */
 .ch-footer {
-  border-top: 1px solid var(--border); background: var(--bg-2); margin-top: 56px; padding: 36px 24px 28px;
+  border-top: 1px solid var(--border); background: var(--bg-2); margin-top: 56px;
 }
 .ch-footer-inner {
-  max-width: 1280px; margin: 0 auto; display: grid;
-  grid-template-columns: 1.5fr repeat(3, 1fr); gap: 28px;
+  max-width: 1320px; margin: 0 auto; padding: 40px 24px 28px;
+  display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 28px;
 }
-.ch-footer h4 { margin: 0 0 10px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text); }
-.ch-footer ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 7px; }
+.ch-footer h4 { margin: 0 0 10px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text); }
+.ch-footer ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
 .ch-footer li a { color: var(--muted); font-size: 13px; }
 .ch-footer li a:hover { color: var(--cyan); }
 .ch-footer-bot {
-  max-width: 1280px; margin: 24px auto 0; padding-top: 16px;
-  border-top: 1px solid var(--border); display: flex; justify-content: space-between;
-  flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted-2);
+  max-width: 1320px; margin: 0 auto; padding: 14px 24px 22px;
+  border-top: 1px solid rgba(34, 50, 75, 0.55);
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+  font-size: 12px; color: var(--muted-2);
 }
 
-/* Mobile Nav Toggle */
-.ch-burger { display: none; }
-
+/* ── Responsive ────────────────────────────────────────────────────────────── */
 @media (max-width: 1080px) {
-  .ch-kpi-grid-7, .ch-kpi-grid-6, .ch-kpi-grid-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .ch-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ch-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ch-kpi-grid-5, .ch-kpi-grid-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ch-hero-inner { grid-template-columns: 1fr; padding: 36px 20px; }
   .ch-footer-inner { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 720px) {
-  .wrap { padding: 0 14px 48px; }
-  .ch-nav { padding: 10px 14px; flex-wrap: wrap; }
-  .ch-links { width: 100%; order: 3; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
-  .ch-net-pill { display: none; }
-  .ch-kpi-grid, .ch-kpi-grid-5, .ch-kpi-grid-6, .ch-kpi-grid-7 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ch-grid-2, .ch-grid-3, .ch-footer-inner { grid-template-columns: 1fr; }
+@media (max-width: 820px) {
+  .ch-links {
+    display: none; position: absolute; top: 64px; left: 0; right: 0;
+    background: var(--bg-2); border-bottom: 1px solid var(--border);
+    flex-direction: column; align-items: stretch; padding: 12px 16px; gap: 4px;
+  }
+  .ch-links.open { display: flex; }
+  .ch-nav-burger { display: inline-flex; }
+  .ch-net-pill, .ch-nav-cta { display: none; }
+  .ch-kpi-grid, .ch-kpi-grid-5, .ch-kpi-grid-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ch-grid-2, .ch-grid-3 { grid-template-columns: 1fr; }
   .ch-kv-grid { grid-template-columns: 1fr; }
-  .ch-search-row { flex-direction: column; align-items: stretch; }
+}
+@media (max-width: 520px) {
+  .wrap { padding: 16px 14px 48px; }
+  .ch-nav { padding: 0 14px; }
+  .ch-footer-inner { grid-template-columns: 1fr; }
+  .ch-mol-canvas { height: 260px; }
 }
 "###;
