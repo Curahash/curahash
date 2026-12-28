@@ -5941,36 +5941,43 @@ function renderTxHistory(){
   for(const t of TX_CACHE){
     const isMine = (t.type === 'Coinbase' || t.from === 'COINBASE');
     const isOut = (!isMine && t.from === W.address);
-    const isIn = (isMine || (!isOut && t.to === W.address));
+    const isIn = (isMine || (!isMine && t.to === W.address));
+    const isSelf = (!isMine && isOut && isIn);
     const amt = Number(t.amount_cura || 0);
     if(isMine) cntMine++;
     if(isIn) totIn += amt;
     if(isOut) totOut += amt;
-    if(TX_FILTER==='in' && (!isIn || isMine)) continue;
-    if(TX_FILTER==='out' && !isOut) continue;
-    if(TX_FILTER==='mine' && !isMine) continue;
-    const badge = isMine
-      ? '<span style="color:#fcd34d;font-weight:700">+ Minage</span>'
-      : (isOut ? '<span style="color:#f87171;font-weight:700">- Envoyé</span>' : '<span style="color:#34d399;font-weight:700">+ Reçu</span>');
-    const peer = isMine ? 'COINBASE' : (isOut ? (t.to || t.type || '—') : (t.from || '—'));
+    const legs = isSelf ? ['in', 'out'] : (isMine ? ['mine'] : (isOut ? ['out'] : ['in']));
     const status = t.status==='mempool'
       ? '<span style="color:#fbbf24">Mempool (en attente)</span>'
       : ('#'+(t.block_height??'—')+' · '+(t.confirmations??0)+' conf.');
-    const amtHtml = isOut
-      ? '<span style="color:#f87171;font-weight:700">-'+amt.toFixed(4)+' CURA</span>'
-      : '<span style="color:#34d399;font-weight:700">+'+amt.toFixed(4)+' CURA</span>';
     const fee = Number(t.fee_cura||0);
     const txid = String(t.txid||'');
     const txShort = txid.length>18 ? txid.slice(0,10)+'…'+txid.slice(-6) : txid;
-    rows.push('<tr style="border-top:1px solid rgba(148,163,184,.12)">'
-      +'<td style="padding:7px 10px;white-space:nowrap;color:#cbd5e1">'+fmtTs(t.timestamp)+'</td>'
-      +'<td style="padding:7px 10px;white-space:nowrap">'+badge+'</td>'
-      +'<td style="padding:7px 10px;font-family:monospace" title="'+peer+'">'+shortAddr(peer)+'</td>'
-      +'<td style="padding:7px 10px;white-space:nowrap;color:#94a3b8">'+status+'</td>'
-      +'<td style="padding:7px 10px;text-align:right;white-space:nowrap">'+amtHtml+'</td>'
-      +'<td style="padding:7px 10px;text-align:right;color:#94a3b8">'+(fee>0?fee.toFixed(4):'—')+'</td>'
-      +'<td style="padding:7px 10px;font-family:monospace;cursor:pointer;color:#7dd3fc" title="Cliquer pour copier: '+txid+'" onclick="navigator.clipboard&&navigator.clipboard.writeText(\''+txid+'\')">'+txShort+'</td>'
-      +'</tr>');
+    for(const leg of legs){
+      if(TX_FILTER==='in' && leg!=='in') continue;
+      if(TX_FILTER==='out' && leg!=='out') continue;
+      if(TX_FILTER==='mine' && leg!=='mine') continue;
+      const badge = leg==='mine'
+        ? '<span style="color:#fcd34d;font-weight:700">+ Minage</span>'
+        : (leg==='out'
+            ? '<span style="color:#f87171;font-weight:700">- Envoyé'+(isSelf?' (soi-même)':'')+'</span>'
+            : '<span style="color:#34d399;font-weight:700">+ Reçu'+(isSelf?' (soi-même)':'')+'</span>');
+      const peer = leg==='mine' ? 'COINBASE' : (leg==='out' ? (t.to || t.type || '—') : (t.from || '—'));
+      const amtHtml = leg==='out'
+        ? '<span style="color:#f87171;font-weight:700">-'+amt.toFixed(4)+' CURA</span>'
+        : '<span style="color:#34d399;font-weight:700">+'+amt.toFixed(4)+' CURA</span>';
+      const showFee = (leg==='out' && fee>0) ? fee.toFixed(4) : '—';
+      rows.push('<tr style="border-top:1px solid rgba(148,163,184,.12)">'
+        +'<td style="padding:7px 10px;white-space:nowrap;color:#cbd5e1">'+fmtTs(t.timestamp)+'</td>'
+        +'<td style="padding:7px 10px;white-space:nowrap">'+badge+'</td>'
+        +'<td style="padding:7px 10px;font-family:monospace" title="'+peer+'">'+shortAddr(peer)+'</td>'
+        +'<td style="padding:7px 10px;white-space:nowrap;color:#94a3b8">'+status+'</td>'
+        +'<td style="padding:7px 10px;text-align:right;white-space:nowrap">'+amtHtml+'</td>'
+        +'<td style="padding:7px 10px;text-align:right;color:#94a3b8">'+showFee+'</td>'
+        +'<td style="padding:7px 10px;font-family:monospace;cursor:pointer;color:#7dd3fc" title="Cliquer pour copier: '+txid+'" onclick="navigator.clipboard&&navigator.clipboard.writeText(\''+txid+'\')">'+txShort+'</td>'
+        +'</tr>');
+    }
   }
   const elIn=document.getElementById('hTotIn'); if(elIn) elIn.textContent=totIn.toFixed(4)+' CURA';
   const elOut=document.getElementById('hTotOut'); if(elOut) elOut.textContent=totOut.toFixed(4)+' CURA';
