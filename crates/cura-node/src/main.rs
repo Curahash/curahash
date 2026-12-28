@@ -82,7 +82,7 @@ async fn main() -> Result<()> {
         }
     }
     if cli.testnet && !cli.no_seeds && cli.connect.is_empty() {
-        for seed in ["curahash.be:8350", "94.104.195.130:8350"] {
+        for seed in ["curahash.be:8350", "94.104.195.130:8350", "135.126.221.201:8350"] {
             let s = seed.to_string();
             if !initial_peers.contains(&s) && cli.advertise.as_deref() != Some(seed) {
                 initial_peers.push(s);
