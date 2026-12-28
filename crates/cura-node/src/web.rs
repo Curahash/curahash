@@ -548,7 +548,30 @@ async fn api_pool_stats(State(st): State<Arc<AppState>>) -> impl IntoResponse {
 }
 
 async fn api_pool_workers(State(st): State<Arc<AppState>>) -> impl IntoResponse {
-    let workers: Vec<_> = st.pool.read().await.workers.values().cloned().collect();
+    let mut solo_blocks: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
+    {
+        let c = st.chain.read().await;
+        for b in &c.blocks {
+            if b.header.height > 0 && b.coinbase_payouts.len() <= 1 {
+                *solo_blocks.entry(b.header.miner_address.clone()).or_insert(0) += 1;
+            }
+        }
+    }
+    let workers: Vec<serde_json::Value> = st
+        .pool
+        .read()
+        .await
+        .workers
+        .values()
+        .map(|w| {
+            let mut v = serde_json::to_value(w).unwrap_or_default();
+            if let Some(obj) = v.as_object_mut() {
+                let sb = *solo_blocks.get(&w.address).unwrap_or(&0);
+                obj.insert("solo_blocks".to_string(), serde_json::json!(sb));
+            }
+            v
+        })
+        .collect();
     Json(serde_json::json!({ "workers": workers }))
 }
 
@@ -2663,7 +2686,7 @@ const POOL_HTML: &str = r###"<!doctype html>
             <th>Mode</th>
             <th class="sortable" onclick="sortW('hashrate')">Hashrate ↕</th>
             <th>Diff Share</th>
-            <th class="sortable" onclick="sortW('shares')">Shares OK / Rej ↕</th>
+            <th class="sortable" onclick="sortW('shares')">Shares / Blocs SOLO ↕</th>
             <th>Dernière activité</th>
           </tr>
         </thead>
@@ -3127,10 +3150,10 @@ function renderWorkers(){
   const rows = allWorkers.filter(w=> !q || (w.worker||'').toLowerCase().includes(q) || (w.address||'').toLowerCase().includes(q));
   rows.sort((a,b)=>{
     const va = sortKey==='hashrate' ? Number(a.est_hashrate_lps||a.reported_hashrate_lps||0)
-             : sortKey==='shares' ? Number(a.shares_accepted||0)
+             : sortKey==='shares' ? (String(a.mode||'').toLowerCase()==='solo' ? Number(a.solo_blocks||0) : Number(a.shares_accepted||0))
              : String(a[sortKey]||'');
     const vb = sortKey==='hashrate' ? Number(b.est_hashrate_lps||b.reported_hashrate_lps||0)
-             : sortKey==='shares' ? Number(b.shares_accepted||0)
+             : sortKey==='shares' ? (String(b.mode||'').toLowerCase()==='solo' ? Number(b.solo_blocks||0) : Number(b.shares_accepted||0))
              : String(b[sortKey]||'');
     return va < vb ? -sortDir : (va > vb ? sortDir : 0);
   });
@@ -3142,13 +3165,17 @@ function renderWorkers(){
     const diffTxt = isSolo ? 'Réseau' : Number(w.current_share_diff||w.share_difficulty||64).toLocaleString();
     const rej = Number(w.shares_rejected||0);
     const acc = Number(w.shares_accepted||0);
+    const sb = Number(w.solo_blocks||0);
+    const workCell = isSolo
+      ? `${sb.toLocaleString()} <span class="muted">bloc${sb>1?'s':''}</span>`
+      : `${acc.toLocaleString()} <span class="muted">/ ${rej}</span>`;
     return `<tr>
       <td class="mono"><strong>${w.worker||'rig'}</strong></td>
       <td class="mono"><a href="/miner?addr=${encodeURIComponent(w.address||'')}">${chShort(w.address,12,6)}</a></td>
       <td class="mono muted">${isSolo ? 'SOLO' : 'PPLNS'}</td>
       <td class="mono">${chFmtHash(hr)}</td>
       <td class="mono muted">${diffTxt}</td>
-      <td class="mono">${acc.toLocaleString()} <span class="muted">/ ${rej}</span></td>
+      <td class="mono">${workCell}</td>
       <td class="muted">${chAgo(w.last_seen)}</td>
     </tr>`;
   };
