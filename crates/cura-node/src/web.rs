@@ -5263,7 +5263,12 @@ function selectMol(idx){
 
   const sdfBtn = sdfUrl ? `<a class="ch-btn ch-btn-teal ch-btn-sm" href="${sdfUrl}">.SDF 3D</a>` : '';
   const pdbBtn = pdb ? `<a class="ch-btn ch-btn-sm" href="/pdb/${encodeURIComponent(pdb)}.pdb">.PDB Protéine</a>` : '';
+  const cInfo = (window.campMap && (window.campMap[m.target_id] || window.campMap[pdb])) || null;
+  const cLabel = cInfo
+    ? `<strong>${cInfo.target_id}</strong> · ${cInfo.name || pdb}${cInfo.disease ? ' <span class="muted">(' + cInfo.disease + ')</span>' : ''}`
+    : `<strong>${m.target_id || '—'}</strong> · PDB ${pdb || '—'}`;
   document.getElementById('v3dKv').innerHTML = `
+    <div class="k">Cible thérapeutique</div><div class="v small">${cLabel}</div>
     <div class="k">Score Vina 1.2.7</div><div class="v mono c-cyan"><strong>${m.vina_kcal!=null?Number(m.vina_kcal).toFixed(3)+' kcal/mol':'N/A'}</strong></div>
     <div class="k">Ligand Hash</div><div class="v mono small">${chShort(m.ligand_hash,14,10)}</div>
     <div class="k">SMILES</div><div class="v mono small">${m.smiles||'—'}</div>
@@ -5321,6 +5326,12 @@ async function loadScience(){
     fetch('/api/info').then(r=>r.json()).catch(()=>({})),
   ]);
   allMols = cert.molecules || [];
+  window.campMap = {};
+  (camps.campaigns || []).forEach(c => {
+    if (c.target_id) window.campMap[c.target_id] = c;
+    const cp = String(c.pdb || '').replace(/^PDB:/i, '').split(/\s+/)[0].toUpperCase();
+    if (cp) window.campMap[cp] = c;
+  });
   document.getElementById('scTargets').textContent = (camps.campaigns||[]).length || 10;
   document.getElementById('scCert').textContent = Number(cert.lab_certified ?? allMols.filter(m=>m.lab_certified).length);
   document.getElementById('scTot').textContent = Number(cert.count ?? allMols.length);
