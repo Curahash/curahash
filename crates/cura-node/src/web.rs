@@ -5328,7 +5328,7 @@ async function loadScience(){
     <div class="ch-card">
       <div class="ch-card-head">
         <strong>${c.name||c.target_id}</strong>
-        <a class="ch-badge ch-badge-purple mono" href="https://www.rcsb.org/structure/${c.pdb||''}" target="_blank" rel="noopener">PDB ${c.pdb||'—'}</a>
+        <a class="ch-badge ch-badge-purple mono" href="https://www.rcsb.org/structure/${(c.pdb||'').replace(/^PDB:/i,'').split(/\s+/)[0]}" target="_blank" rel="noopener">PDB ${(c.pdb||'—').replace(/^PDB:/i,'').split(/\s+/)[0]}</a>
       </div>
       <div class="small muted" style="margin-bottom:10px">${c.disease||''}</div>
       <div class="ch-kv-grid">
