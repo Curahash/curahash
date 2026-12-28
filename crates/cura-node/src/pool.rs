@@ -36,6 +36,8 @@ pub struct WorkerStats {
     pub shares_rejected: u64,
     pub best_affinity_mkcal: i32,
     pub last_seen: u64,
+    #[serde(default)]
+    pub last_share_ts: u64,
     pub current_share_diff: u64,
     /// Previous VarDiff kept valid during a 30s Stratum-style grace window for in-flight shares.
     #[serde(skip)]
@@ -148,6 +150,7 @@ impl BuiltinPool {
             shares_rejected: 0,
             best_affinity_mkcal: 0,
             last_seen: now,
+            last_share_ts: now,
             current_share_diff: base_diff,
             prev_share_diff: base_diff,
             prev_diff_until: 0,
@@ -197,7 +200,8 @@ impl BuiltinPool {
             .workers
             .get(&key)
             .map(|w| {
-                let idle = now.saturating_sub(w.last_seen);
+                let ref_ts = if w.last_share_ts > 0 { w.last_share_ts } else { w.last_vardiff_ts };
+                let idle = now.saturating_sub(ref_ts);
                 if idle > 45 {
                     let steps = ((idle - 15) / 30).min(20) as u32;
                     w.current_share_diff >> steps
@@ -206,7 +210,8 @@ impl BuiltinPool {
                 }
             })
             .unwrap_or(self.share_difficulty);
-        d.max(self.share_difficulty).min(net_diff.max(self.share_difficulty))
+        let max_share = (net_diff / 4).max(self.share_difficulty);
+        d.max(self.share_difficulty).min(max_share)
     }
 
     /// Return the minimum difficulty accepted for an incoming share from this worker,
@@ -277,6 +282,7 @@ impl BuiltinPool {
             shares_rejected: 0,
             best_affinity_mkcal: 0,
             last_seen: now,
+            last_share_ts: now,
             current_share_diff: base_diff,
             prev_share_diff: base_diff,
             prev_diff_until: now + 30,
@@ -290,6 +296,7 @@ impl BuiltinPool {
             entry.best_affinity_mkcal = affinity_mkcal;
         }
         entry.last_seen = now;
+        entry.last_share_ts = now;
         if reported_lps.is_finite() && reported_lps > 0.0 && reported_lps < 1e12 {
             entry.reported_hashrate_lps = reported_lps;
         }
