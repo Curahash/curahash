@@ -23,9 +23,9 @@ CuraHash provides an official **HiveOS Custom Miner** package (`curahash-miner`)
 
 | HiveOS Field | Value to Paste |
 | :--- | :--- |
-| **Miner name** | `curahash-miner` |
+| **Miner name** | `curahash-miner` *(exact — remove `-1.0.1` if HiveOS auto-fills it)* |
 | **Installation URL** | `https://github.com/Curahash/curahash/releases/download/hiveos-v1.0.1/curahash-miner-1.0.1-hiveos.tar.gz` |
-| **Hash algorithm** | `molhash-v2` |
+| **Hash algorithm** | **Leave blank (`----`)** *(auto-reported by miner)* |
 | **Wallet and worker template** | `%WAL%.%WORKER_NAME%` |
 | **Pool URL** | `https://curahash.be` *(US backup: `http://135.126.221.201:8352` or your local `http://IP:8352`)* |
 | **Pass** | *(leave blank)* |
