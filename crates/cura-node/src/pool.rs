@@ -160,6 +160,7 @@ impl BuiltinPool {
             mode: mode.to_string(),
         });
         w.last_seen = now;
+        if w.last_share_ts == 0 { w.last_share_ts = now; }
         w.mode = mode.to_string();
         if reported_lps.is_finite() && reported_lps > 0.0 {
             w.reported_hashrate_lps = reported_lps;
