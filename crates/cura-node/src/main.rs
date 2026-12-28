@@ -169,7 +169,7 @@ async fn main() -> Result<()> {
     // Optional built-in background AutoDock Vina certifier for every equal full node:
     // if scripts/vina_certifier.py and a Python env with vina+rdkit exist locally,
     // certify new P2P/local discoveries every 5 minutes automatically.
-    {
+    if std::env::var("CURA_AUTO_VINA").ok().as_deref() == Some("1") {
         let vina_port = cli.rpc_port;
         tokio::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(45)).await;
