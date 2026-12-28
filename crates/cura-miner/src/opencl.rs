@@ -23,6 +23,7 @@ const CL_MEM_COPY_HOST_PTR: u64 = 1 << 5;
 const CL_TRUE: u32 = 1;
 
 const KERNEL_SRC: &str = include_str!("kernels/molhash_v1.cl");
+const KERNEL_V3_SRC: &str = include_str!("kernels/molhash_v3.cl");
 
 type ClPlatformId = *mut c_void;
 type ClDeviceId = *mut c_void;
@@ -194,6 +195,8 @@ pub struct OpenClWorker {
     queue: ClCommandQueue,
     program: ClProgram,
     kernel: ClKernel,
+    program_v3: ClProgram,
+    kernel_v3: ClKernel,
     buf_prefix: ClMem,
     buf_pocket: ClMem,
     buf_target: ClMem,
@@ -246,6 +249,26 @@ impl OpenClWorker {
             return Err(anyhow!("clCreateKernel failed ({err})"));
         }
 
+        let src_v3_ptr = KERNEL_V3_SRC.as_ptr() as *const i8;
+        let src_v3_len = KERNEL_V3_SRC.len();
+        let program_v3 = unsafe { (api.clCreateProgramWithSource)(ctx, 1, &src_v3_ptr, &src_v3_len, &mut err) };
+        if err != CL_SUCCESS || program_v3.is_null() {
+            return Err(anyhow!("clCreateProgramWithSource(v3) failed ({err})"));
+        }
+        let berr3 = unsafe { (api.clBuildProgram)(program_v3, 1, &dev, build_opts.as_ptr(), ptr::null(), ptr::null_mut()) };
+        if berr3 != CL_SUCCESS {
+            let mut log_len = 0usize;
+            unsafe { (api.clGetProgramBuildInfo)(program_v3, dev, CL_PROGRAM_BUILD_LOG, 0, ptr::null_mut(), &mut log_len) };
+            let mut log = vec![0u8; log_len.max(1)];
+            unsafe { (api.clGetProgramBuildInfo)(program_v3, dev, CL_PROGRAM_BUILD_LOG, log.len(), log.as_mut_ptr() as *mut c_void, ptr::null_mut()) };
+            return Err(anyhow!("OpenCL V3 build failed ({berr3}) on {}: {}", info.name, String::from_utf8_lossy(&log)));
+        }
+        let kname3 = CString::new("molhash_v3_search").unwrap();
+        let kernel_v3 = unsafe { (api.clCreateKernel)(program_v3, kname3.as_ptr(), &mut err) };
+        if err != CL_SUCCESS || kernel_v3.is_null() {
+            return Err(anyhow!("clCreateKernel(v3) failed ({err})"));
+        }
+
         let mk_buf = |flags: u64, size: usize| -> Result<ClMem> {
             let mut e = 0i32;
             let m = unsafe { (api.clCreateBuffer)(ctx, flags, size, ptr::null_mut(), &mut e) };
@@ -270,6 +293,8 @@ impl OpenClWorker {
             queue,
             program,
             kernel,
+            program_v3,
+            kernel_v3,
             buf_prefix,
             buf_pocket,
             buf_target,
@@ -288,7 +313,9 @@ impl OpenClWorker {
         share_target: &[u8; 32],
         start_nonce: u64,
         count: u32,
+        use_v3: bool,
     ) -> Result<Option<(u64, i32, [u8; 32])>> {
+        let active_kernel = if use_v3 { self.kernel_v3 } else { self.kernel };
         let mut combined = Vec::with_capacity(header_prefix.len() + target.target_id.len());
         combined.extend_from_slice(header_prefix);
         combined.extend_from_slice(target.target_id.as_bytes());
@@ -317,7 +344,7 @@ impl OpenClWorker {
 
             macro_rules! set_arg {
                 ($idx:expr, $val:expr) => {{
-                    let e = (self.api.clSetKernelArg)(self.kernel, $idx, std::mem::size_of_val(&$val), &$val as *const _ as *const c_void);
+                    let e = (self.api.clSetKernelArg)(active_kernel, $idx, std::mem::size_of_val(&$val), &$val as *const _ as *const c_void);
                     if e != CL_SUCCESS { return Err(anyhow!("clSetKernelArg({}) failed ({e})", $idx)); }
                 }};
             }
@@ -339,7 +366,7 @@ impl OpenClWorker {
             let global: usize = ((count as usize) + local - 1) / local * local;
             let e = (self.api.clEnqueueNDRangeKernel)(
                 self.queue,
-                self.kernel,
+                active_kernel,
                 1,
                 ptr::null(),
                 &global,
@@ -379,6 +406,8 @@ impl Drop for OpenClWorker {
             (self.api.clReleaseMemObject)(self.buf_nonce);
             (self.api.clReleaseMemObject)(self.buf_aff);
             (self.api.clReleaseMemObject)(self.buf_proof);
+            (self.api.clReleaseKernel)(self.kernel_v3);
+            (self.api.clReleaseProgram)(self.program_v3);
             (self.api.clReleaseKernel)(self.kernel);
             (self.api.clReleaseProgram)(self.program);
             (self.api.clReleaseCommandQueue)(self.queue);

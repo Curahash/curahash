@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use bech32::{Bech32m, Hrp};
 use cura_pouw::{
-    build_target, difficulty_to_target, evaluate_candidate, genesis_targets, hash_meets_target,
+    build_target, difficulty_to_target, evaluate_candidate_at_height, genesis_targets, hash_meets_target, v3_holo_targets, V3_ACTIVATION_HEIGHT,
     MolecularCandidate, ProteinTarget,
 };
 use ed25519_dalek::{Signature, VerifyingKey};
@@ -428,6 +428,23 @@ impl ChainState {
         &list[idx].target
     }
 
+    /// Resolve a target by `target_id` at a given block height:
+    /// uses the 10 validated HOLO targets for height >= V3_ACTIVATION_HEIGHT.
+    pub fn target_for_height(&self, target_id: &str, height: u64) -> Option<ProteinTarget> {
+        if height >= V3_ACTIVATION_HEIGHT {
+            if let Some(t) = v3_holo_targets().into_iter().find(|t| t.target_id == target_id) {
+                return Some(t);
+            }
+        }
+        self.campaigns.get(target_id).map(|c| c.target.clone())
+    }
+
+    /// Height-aware owned target selection for mining templates.
+    pub fn active_target_owned(&self, height: u64) -> ProteinTarget {
+        let base = self.active_target_for_height(height);
+        self.target_for_height(&base.target_id, height).unwrap_or_else(|| base.clone())
+    }
+
     /// Validate and apply a single transaction to a mutable state clone.
     pub fn apply_tx(&mut self, tx: &Transaction) -> Result<u64, CoreError> {
         if tx.chain_id != self.chain_id {
@@ -601,11 +618,10 @@ impl ChainState {
         }
 
         // 1. Verify MolHash-V1 PoUW in < 1 ms on CPU!
-        let campaign = self
-            .campaigns
-            .get(&h.target_id)
+        let target_at_h = self
+            .target_for_height(&h.target_id, h.height)
             .ok_or_else(|| CoreError::UnknownTarget(h.target_id.clone()))?;
-        let candidate = evaluate_candidate(&h.pow_prefix(), &campaign.target, h.nonce);
+        let candidate = evaluate_candidate_at_height(&h.pow_prefix(), &target_at_h, h.nonce, h.height);
         if candidate.affinity_mkcal != h.affinity_mkcal || candidate.ligand_hash != h.ligand_hash {
             return Err(CoreError::InvalidBlock("header molecular commitment mismatch".into()));
         }
@@ -617,10 +633,10 @@ impl ChainState {
                 return Err(CoreError::InvalidBlock("block candidate payload does not match PoUW".into()));
             }
         }
-        if candidate.affinity_mkcal > campaign.target.min_affinity_mkcal {
+        if candidate.affinity_mkcal > target_at_h.min_affinity_mkcal {
             return Err(CoreError::InvalidBlock(format!(
                 "binding affinity {} mkcal/mol did not meet campaign threshold {}",
-                candidate.affinity_mkcal, campaign.target.min_affinity_mkcal
+                candidate.affinity_mkcal, target_at_h.min_affinity_mkcal
             )));
         }
         let diff_target = difficulty_to_target(h.difficulty);
@@ -681,6 +697,13 @@ impl ChainState {
 
         next.total_minted_mol = next.total_minted_mol.saturating_add(subsidy);
         next.cumulative_work = next.cumulative_work.saturating_add(h.difficulty as u128);
+        if h.height == V3_ACTIVATION_HEIGHT {
+            for t in v3_holo_targets() {
+                if let Some(cs) = next.campaigns.get_mut(&t.target_id) {
+                    cs.target = t;
+                }
+            }
+        }
         *self = next;
         Ok(candidate)
     }

@@ -143,7 +143,7 @@ impl Chain {
     ) -> (BlockHeader, Vec<Transaction>, Vec<PayoutOutput>, String) {
         let difficulty = self.next_difficulty();
         let height = self.height() + 1;
-        let target = self.state.active_target_for_height(height);
+        let target = self.state.active_target_owned(height);
         let target_id = target.target_id.clone();
 
         let mut txs = Vec::new();

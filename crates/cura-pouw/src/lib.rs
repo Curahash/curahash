@@ -3,7 +3,13 @@
 //! chemically valid combinatorial antibiotic SMILES molecules.
 
 pub mod pdb_pockets;
+pub mod pdb_pockets_v3;
 pub mod smiles_lib;
+pub mod smiles_lib_v3;
+
+/// Block height at which MolHash-V3 (256x128 chemical space + 10/10 validated HOLO PDB targets)
+/// activates automatically on the main Testnet (~22:00 CET, Dec 28 2026). All V2 balances preserved.
+pub const V3_ACTIVATION_HEIGHT: u64 = 1360;
 
 use serde::{Deserialize, Serialize};
 
@@ -386,6 +392,141 @@ pub fn difficulty_to_target(difficulty: u64) -> [u8; 32] {
     let mut out = [0xFFu8; 32];
     out[0..16].copy_from_slice(&top.to_be_bytes());
     out
+}
+
+
+/// Returns the 10 validated HOLO non-covalent RCSB PDB targets activated at `V3_ACTIVATION_HEIGHT`.
+pub fn v3_holo_targets() -> Vec<ProteinTarget> {
+    use crate::pdb_pockets_v3::{
+        pdb_atoms as pdb_atoms_v3,
+        POCKET_7UT5, POCKET_7UT5_SHA256,
+        POCKET_4TZK, POCKET_4TZK_SHA256,
+        POCKET_3QGT, POCKET_3QGT_SHA256,
+        POCKET_3G7E, POCKET_3G7E_SHA256,
+        POCKET_3UHM, POCKET_3UHM_SHA256,
+        POCKET_4CUZ, POCKET_4CUZ_SHA256,
+        POCKET_4K4O, POCKET_4K4O_SHA256,
+        POCKET_7RM2, POCKET_7RM2_SHA256,
+        POCKET_4QXM, POCKET_4QXM_SHA256,
+        POCKET_5MMN, POCKET_5MMN_SHA256,
+    };
+    let defs: &[(&str, &str, &str, &str, &str, &[(i32, i32, i32, u8); 64])] = &[
+        ("TARGET-001", "A. baumannii DHODH (Holo OBR)", "Carbapenem-Resistant Acinetobacter baumannii (ESKAPE)", "7UT5", POCKET_7UT5_SHA256, &POCKET_7UT5),
+        ("TARGET-002", "M. tuberculosis InhA Reductase (Holo 641)", "Multidrug-Resistant Tuberculosis (MDR-TB)", "4TZK", POCKET_4TZK_SHA256, &POCKET_4TZK),
+        ("TARGET-003", "P. falciparum PfDHFR-TS (Holo CP6)", "Drug-Resistant Malaria", "3QGT", POCKET_3QGT_SHA256, &POCKET_3QGT),
+        ("TARGET-004", "S. aureus MRSA Gyrase B (Holo B46)", "Methicillin-Resistant Staphylococcus aureus (ESKAPE)", "3G7E", POCKET_3G7E_SHA256, &POCKET_3G7E),
+        ("TARGET-005", "P. aeruginosa LpxC Deacetylase (Holo RFN)", "Multidrug-Resistant Pseudomonas aeruginosa (ESKAPE)", "3UHM", POCKET_3UHM_SHA256, &POCKET_3UHM),
+        ("TARGET-006", "S. aureus MRSA FabI Reductase (Holo AEW)", "Methicillin-Resistant Staphylococcus aureus (ESKAPE)", "4CUZ", POCKET_4CUZ_SHA256, &POCKET_4CUZ),
+        ("TARGET-007", "E. coli DNA Gyrase B ATPase (Holo DOO)", "ESBL / Carbapenem-Resistant E. coli (ESKAPE)", "4K4O", POCKET_4K4O_SHA256, &POCKET_4K4O),
+        ("TARGET-008", "SARS-CoV-2 Mpro Non-Covalent (Holo 5YJ)", "Coronavirus Pandemic Preparedness", "7RM2", POCKET_7RM2_SHA256, &POCKET_7RM2),
+        ("TARGET-009", "M. tuberculosis InhA Non-Covalent (Holo 713)", "Multidrug-Resistant Tuberculosis (MDR-TB)", "4QXM", POCKET_4QXM_SHA256, &POCKET_4QXM),
+        ("TARGET-010", "E. coli DNA Gyrase B (Holo O54)", "ESBL / Carbapenem-Resistant E. coli (ESKAPE)", "5MMN", POCKET_5MMN_SHA256, &POCKET_5MMN),
+    ];
+    defs.iter().map(|&(tid, name, disease, pdb, sha, raw)| ProteinTarget {
+        target_id: tid.into(),
+        name: name.into(),
+        disease: disease.into(),
+        pdb_reference: format!("PDB:{} (sha256:{}..)", pdb, &sha[..12]),
+        pocket_seed: *blake3::hash(format!("CURAHASH_PDB_{}_{}", pdb, sha).as_bytes()).as_bytes(),
+        min_affinity_mkcal: -4_500,
+        pocket_atoms: pdb_atoms_v3(raw),
+    }).collect()
+}
+
+/// Deterministic MolHash-V3 PoUW evaluation (exact V3 consensus copy).
+pub fn evaluate_candidate_v3(
+    header_prefix: &[u8],
+    target: &ProteinTarget,
+    nonce: u64,
+) -> MolecularCandidate {
+    use crate::smiles_lib_v3::{assemble_ligand_3d_v3 as assemble_ligand_3d, build_smiles_v3 as build_smiles, RGROUPS_V3 as RGROUPS, SCAFFOLDS_V3 as SCAFFOLDS};
+    let mut h = blake3::Hasher::new();
+    h.update(b"CURAHASH_DOCK_V3");
+    h.update(header_prefix);
+    h.update(target.target_id.as_bytes());
+    h.update(&nonce.to_le_bytes());
+    let seed = *h.finalize().as_bytes();
+
+    // MolHash-V2: 64 medicinal/natural scaffolds x 64^4 Enamine-style R-groups = 1,073,741,824 SMILES molecules
+    let scaf_idx = seed[0] as usize;
+    let r1 = (seed[1] & 127) as usize;
+    let r2 = (seed[2] & 127) as usize;
+    let r3 = (seed[3] & 127) as usize;
+    let r4 = (seed[10] & 127) as usize;
+
+    // Select rigid 3D pose (Euler rotation indices 0..16 + translation -2.5 A .. +2.5 A inside PDB cleft)
+    let ax = (seed[4] & 15) as usize;
+    let ay = (seed[5] & 15) as usize;
+    let az = (seed[6] & 15) as usize;
+    let tx = ((seed[7] as i32) * 20) - 2550;
+    let ty = ((seed[8] as i32) * 20) - 2550;
+    let tz = ((seed[9] as i32) * 20) - 2550;
+
+    let raw_atoms = assemble_ligand_3d(scaf_idx, r1, r2, r3, r4, ax, ay, az, tx, ty, tz);
+    let atoms: Vec<Atom3D> = raw_atoms
+        .iter()
+        .map(|&(x, y, z, kind)| Atom3D { x, y, z, kind })
+        .collect();
+
+    let sc = &SCAFFOLDS[scaf_idx];
+    let rot_bonds = sc.base_rot + RGROUPS[r1].rot + RGROUPS[r2].rot + RGROUPS[r3].rot + RGROUPS[r4].rot;
+    let mw = sc.base_mw_da + RGROUPS[r1].mw_da + RGROUPS[r2].mw_da + RGROUPS[r3].mw_da + RGROUPS[r4].mw_da;
+    let hbd = sc.base_hbd + RGROUPS[r1].hbd + RGROUPS[r2].hbd + RGROUPS[r3].hbd + RGROUPS[r4].hbd;
+    let hba = sc.base_hba + RGROUPS[r1].hba + RGROUPS[r2].hba + RGROUPS[r3].hba + RGROUPS[r4].hba;
+    let lipinski_pass = mw <= 500 && hbd <= 5 && hba <= 10;
+
+    let affinity_mkcal = score_ligand_affinity(&target.pocket_atoms, &atoms, rot_bonds);
+
+    // Compact deterministic ligand commitment (scaffold + 4 R-groups + 3D pose)
+    let mut lh = blake3::Hasher::new();
+    lh.update(b"CURAHASH_SMILES_POSE_V3");
+    lh.update(&[scaf_idx as u8, r1 as u8, r2 as u8, r3 as u8, r4 as u8, ax as u8, ay as u8, az as u8]);
+    lh.update(&tx.to_le_bytes());
+    lh.update(&ty.to_le_bytes());
+    lh.update(&tz.to_le_bytes());
+    let ligand_hash = *lh.finalize().as_bytes();
+
+    let mut ph = blake3::Hasher::new();
+    ph.update(b"CURAHASH_PROOF_V1");
+    ph.update(header_prefix);
+    ph.update(target.target_id.as_bytes());
+    ph.update(&nonce.to_le_bytes());
+    ph.update(&ligand_hash);
+    ph.update(&affinity_mkcal.to_le_bytes());
+    let proof_hash = *ph.finalize().as_bytes();
+
+    let smiles = build_smiles(scaf_idx, r1, r2, r3, r4);
+    let formula = format!("{} | {}", sc.name, smiles);
+
+    MolecularCandidate {
+        target_id: target.target_id.clone(),
+        nonce,
+        heavy_atoms: 20,
+        molecular_weight_da: mw,
+        hbond_donors: hbd,
+        hbond_acceptors: hba,
+        rotatable_bonds: rot_bonds,
+        lipinski_pass,
+        affinity_mkcal,
+        formula,
+        ligand_hash,
+        proof_hash,
+    }
+}
+
+#[inline]
+/// Height-aware PoUW evaluation: MolHash-V2 for height < V3_ACTIVATION_HEIGHT, MolHash-V3 for height >= V3_ACTIVATION_HEIGHT.
+pub fn evaluate_candidate_at_height(
+    header_prefix: &[u8],
+    target: &ProteinTarget,
+    nonce: u64,
+    height: u64,
+) -> MolecularCandidate {
+    if height >= V3_ACTIVATION_HEIGHT {
+        evaluate_candidate_v3(header_prefix, target, nonce)
+    } else {
+        evaluate_candidate(header_prefix, target, nonce)
+    }
 }
 
 #[cfg(test)]

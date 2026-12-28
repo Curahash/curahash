@@ -11,7 +11,7 @@ use anyhow::{anyhow, Result};
 use clap::{Parser, ValueEnum};
 use cura_core::{Block, BlockHeader, PayoutOutput, Transaction};
 use cura_pouw::{
-    difficulty_to_target, evaluate_candidate, genesis_targets, hash_meets_target,
+    difficulty_to_target, evaluate_candidate_at_height, genesis_targets, hash_meets_target, v3_holo_targets, V3_ACTIVATION_HEIGHT,
     MolecularCandidate, ProteinTarget,
 };
 use rand::Rng;
@@ -115,11 +115,11 @@ fn run_gpu_self_test(devices_arg: &str) -> Result<()> {
         );
         let worker = OpenClWorker::new(gpu)?;
         let t0 = Instant::now();
-        let hit = worker.search_batch(prefix, target, &easy_target, 0, 65_536)?;
+        let hit = worker.search_batch(prefix, target, &easy_target, 0, 65_536, false)?;
         let dt = t0.elapsed();
         let (nonce, gpu_aff, gpu_proof) =
             hit.ok_or_else(|| anyhow!("GPU self-test did not find a hit in 65536 nonces"))?;
-        let cpu = evaluate_candidate(prefix, target, nonce);
+        let cpu = evaluate_candidate_at_height(prefix, target, nonce, 1000);
         if cpu.affinity_mkcal != gpu_aff || cpu.proof_hash != gpu_proof {
             return Err(anyhow!(
                 "BIT-EXACT MISMATCH at nonce {nonce}: GPU aff={gpu_aff} vs CPU aff={}, proof match={}",
@@ -130,7 +130,17 @@ fn run_gpu_self_test(devices_arg: &str) -> Result<()> {
         // Benchmark 262,144 ligands with impossible target to measure raw GPU throughput
         let hard_target = [0u8; 32];
         let b0 = Instant::now();
-        let _ = worker.search_batch(prefix, target, &hard_target, 1_000_000, 262_144)?;
+        // Also verify MolHash-V3 bit-exact GPU/CPU match!
+        let v3_targets = v3_holo_targets();
+        let v3_t = &v3_targets[0];
+        let hit3 = worker.search_batch(prefix, v3_t, &easy_target, 0, 65_536, true)?;
+        let (n3, ga3, gp3) = hit3.ok_or_else(|| anyhow!("GPU V3 self-test did not find a hit"))?;
+        let cpu3 = evaluate_candidate_at_height(prefix, v3_t, n3, V3_ACTIVATION_HEIGHT);
+        if cpu3.affinity_mkcal != ga3 || cpu3.proof_hash != gp3 {
+            return Err(anyhow!("GPU/CPU V3 mismatch! gpu_aff={ga3} cpu_aff={}", cpu3.affinity_mkcal));
+        }
+        println!("  PASS MolHash-V3 bit-exact match! nonce={n3} affinity={:.3} kcal/mol", (cpu3.affinity_mkcal as f64)/1000.0);
+        let _ = worker.search_batch(prefix, v3_t, &hard_target, 1_000_000, 262_144, true)?;
         let bdt = b0.elapsed().as_secs_f64().max(0.0001);
         let lps = 262_144.0 / bdt;
         println!(
@@ -299,9 +309,10 @@ async fn main() -> Result<()> {
                             std::thread::sleep(Duration::from_millis(50));
                             continue;
                         };
-                        match w.search_batch(&job.prefix, &job.work.target, &job.active_target, nonce, batch) {
+                        let use_v3 = job.work.header.height >= V3_ACTIVATION_HEIGHT;
+                        match w.search_batch(&job.prefix, &job.work.target, &job.active_target, nonce, batch, use_v3) {
                             Ok(Some((hit_nonce, _gpu_aff, _gpu_proof))) => {
-                                let cand = evaluate_candidate(&job.prefix, &job.work.target, hit_nonce);
+                                let cand = evaluate_candidate_at_height(&job.prefix, &job.work.target, hit_nonce, job.work.header.height);
                                 let is_block = hash_meets_target(&cand.proof_hash, &job.block_target);
                                 let _ = tx_c.send((Arc::clone(&job), cand, is_block, idx));
                             }
@@ -557,10 +568,11 @@ async fn main() -> Result<()> {
                 .enumerate()
                 .find_map_any(|(idx, w)| {
                     let nonce0 = start_nonce.wrapping_add((idx as u64) * (batch as u64));
-                    match w.search_batch(&prefix, &work.target, &active_target, nonce0, batch) {
+                    let use_v3 = work.header.height >= V3_ACTIVATION_HEIGHT;
+                    match w.search_batch(&prefix, &work.target, &active_target, nonce0, batch, use_v3) {
                         Ok(Some((nonce, _gpu_aff, _gpu_proof))) => {
                             // Consensus-safe CPU re-verification (< 0.05 ms)
-                            let cand = evaluate_candidate(&prefix, &work.target, nonce);
+                            let cand = evaluate_candidate_at_height(&prefix, &work.target, nonce, work.header.height);
                             let is_block = hash_meets_target(&cand.proof_hash, &block_target);
                             Some((cand, is_block))
                         }
@@ -579,7 +591,7 @@ async fn main() -> Result<()> {
                     return None;
                 }
                 let nonce = start_nonce.wrapping_add(i);
-                let cand = evaluate_candidate(&prefix, &work.target, nonce);
+                let cand = evaluate_candidate_at_height(&prefix, &work.target, nonce, work.header.height);
                 eval_count.fetch_add(1, Ordering::Relaxed);
                 let prev = best_aff.load(Ordering::Relaxed);
                 if prev == 0 || cand.affinity_mkcal < prev {

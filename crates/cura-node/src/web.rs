@@ -15,7 +15,7 @@ use cura_core::{
     block_reward_mol, format_cura, validate_address, Block, Transaction, INITIAL_SUPPLY_CAP_CURA,
     MOL_PER_CURA,
 };
-use cura_pouw::{difficulty_to_target, evaluate_candidate, hash_meets_target};
+use cura_pouw::{difficulty_to_target, evaluate_candidate_at_height, hash_meets_target, V3_ACTIVATION_HEIGHT};
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
@@ -250,11 +250,8 @@ async fn dispatch_rpc(
                     c.build_template(miner_address, payouts, now_secs());
                 let target = c
                     .state
-                    .campaigns
-                    .get(&target_id)
-                    .ok_or_else(|| anyhow::anyhow!("unknown target"))?
-                    .target
-                    .clone();
+                    .target_for_height(&target_id, header.height)
+                    .ok_or_else(|| anyhow::anyhow!("unknown target"))?;
                 (header, txs, final_payouts, target)
             };
             let share_diff = {
@@ -304,13 +301,12 @@ async fn dispatch_rpc(
                     // Normal stale share right after a new block is found: do not penalize as invalid reject
                     return Err(anyhow::anyhow!("stale work"));
                 }
-                let camp = c
+                let tgt = c
                     .state
-                    .campaigns
-                    .get(&block.header.target_id)
+                    .target_for_height(&block.header.target_id, block.header.height)
                     .ok_or_else(|| anyhow::anyhow!("unknown target"))?;
-                let cand = evaluate_candidate(&block.header.pow_prefix(), &camp.target, block.header.nonce);
-                let ok_aff = cand.affinity_mkcal <= camp.target.min_affinity_mkcal;
+                let cand = evaluate_candidate_at_height(&block.header.pow_prefix(), &tgt, block.header.nonce, block.header.height);
+                let ok_aff = cand.affinity_mkcal <= tgt.min_affinity_mkcal;
                 let ok_share = ok_aff && hash_meets_target(&cand.proof_hash, &difficulty_to_target(share_diff.min(block.header.difficulty)));
                 let ok_block = ok_aff && hash_meets_target(&cand.proof_hash, &difficulty_to_target(block.header.difficulty));
                 (ok_share, ok_block, cand, c.next_difficulty())
@@ -318,6 +314,9 @@ async fn dispatch_rpc(
 
             if !is_valid_share {
                 st.pool.write().await.record_reject(address, worker);
+                if block.header.height >= V3_ACTIVATION_HEIGHT {
+                    return Err(anyhow::anyhow!("Invalid MolHash-V3 share (block >= #1360) — please upgrade cura-miner to v1.1.0: https://github.com/Curahash/curahash/releases/tag/v1.1.0"));
+                }
                 return Err(anyhow::anyhow!("share below difficulty or affinity threshold"));
             }
 
@@ -1376,7 +1375,7 @@ async function loadMiner(){
 
     document.getElementById('mBal').textContent = bal.toFixed(4) + ' tCURA';
     const me = (tn.participants||[]).find(p=>p.address===curAddr);
-    document.getElementById('mTnShare').textContent = me ? `Part Mainnet ≈ ${Number(me.est_mainnet_cura||0).toLocaleString(undefined,{maximumFractionDigits:0})} CURA (${Number(me.share_pct||0).toFixed(2)} %)` : 'Part Testnet au prorata';
+    document.getElementById('mTnShare').textContent = `Mainnet 1:1 = ${bal.toFixed(4)} CURA (plafond 210 000 CURA / 20 000 blocs)`;
     document.getElementById('mHash').textContent = chFmtHash(totalHash);
     document.getElementById('mWCount').textContent = `${onlineWs.length} en ligne / ${ws.length} worker(s)`;
     document.getElementById('mPplns').textContent = pct.toFixed(2) + ' %';
@@ -1393,7 +1392,7 @@ async function loadMiner(){
       const rejPct = (acc + rej) > 0 ? (rej / (acc + rej)) * 100 : 0;
       const needsUpd = rej >= 5 && rejPct >= 2.0;
       if(needsUpd) anyNeedsUpd = true;
-      const updBadge = needsUpd ? ' <a href="/downloads/curahash-linux-x86_64.tar.gz" class="ch-badge ch-badge-red">⚠ MAJ requise</a>' : (w.miner_version ? ` <span class="ch-badge">${w.miner_version}</span>` : ' <span class="ch-badge ch-badge-green">À jour</span>');
+      const updBadge = '';
       return `<tr>
         <td class="mono"><strong>${w.worker||'rig'}</strong> ${online?'<span class="ch-badge ch-badge-green">En ligne</span>':'<span class="ch-badge">Hors ligne</span>'}${updBadge}</td>
         <td>${isSolo?'<span class="ch-badge ch-badge-amber">SOLO</span>':'<span class="ch-badge ch-badge-cyan">PPLNS</span>'}</td>
@@ -1495,6 +1494,7 @@ async fn serve_logo_svg() -> impl IntoResponse {
 
 async fn serve_miner_linux() -> impl IntoResponse {
     let candidates = [
+        "/home/aque/curahash/dist/curahash-v1.1.0-linux-x86_64.tar.gz",
         "/home/aque/curahash/dist/curahash-v1.0.1-testnet-linux-x86_64.tar.gz",
         "/home/aque/curahash/dist/curahash-v0.7.0-linux-x86_64.tar.gz",
         "/home/aque/curahash/dist/curahash-v0.5.0-linux-x86_64.tar.gz",
@@ -2522,6 +2522,32 @@ const POOL_HTML: &str = r###"<!doctype html>
 </header>
 
 <main class="wrap">
+  <style>
+    @keyframes chFlashBorder {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.75); border-color: #facc15; background: linear-gradient(90deg, rgba(234,179,8,0.22), rgba(239,68,68,0.18), rgba(234,179,8,0.22)); }
+      50% { box-shadow: 0 0 22px 2px rgba(239, 68, 68, 0.55); border-color: #f97316; background: linear-gradient(90deg, rgba(239,68,68,0.26), rgba(234,179,8,0.22), rgba(239,68,68,0.26)); }
+    }
+    .ch-v3-flash {
+      animation: chFlashBorder 1.8s ease-in-out infinite;
+      border: 2px solid #facc15;
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin: 0 0 18px 0;
+      color: #fefce8;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .ch-v3-flash strong { color: #fde047; }
+    .ch-v3-flash a.ch-v3-btn {
+      display: inline-block; margin-left: 8px; padding: 5px 12px; border-radius: 7px;
+      background: #facc15; color: #0f172a; font-weight: 800; text-decoration: none;
+    }
+    .ch-v3-flash a.ch-v3-btn:hover { background: #fde047; }
+  </style>
+  <div class="ch-v3-flash" id="v3UpgradeBanner">
+    <div><strong>[FR] MISE À JOUR OBLIGATOIRE — MOLHASH-V3 CE SOIR À 22h00 CET (BLOC #1360) :</strong> Passage sur MolHash-V3 (68,7 milliards de molécules + 10/10 cibles PDB HOLO validées). <strong>ZÉRO coin perdu (100 % des soldes conservés, 1 tCURA = 1 CURA Mainnet).</strong> Installez <strong>cura-miner v1.1.0</strong> (auto-switch V2→V3 sans coupure) dès maintenant ! <a class="ch-v3-btn" href="https://github.com/Curahash/curahash/releases/tag/v1.1.0" target="_blank" rel="noopener">Télécharger v1.1.0 / HiveOS →</a></div>
+    <div style="margin-top:6px;opacity:.96"><strong>[EN] MANDATORY UPGRADE — MOLHASH-V3 TONIGHT AT 22:00 CET (BLOCK #1360):</strong> Upgrading to MolHash-V3 (68.7B molecules + 10/10 validated HOLO PDB targets). <strong>ZERO coins lost (100% of balances preserved, 1 tCURA = 1 CURA Mainnet).</strong> Install <strong>cura-miner v1.1.0</strong> (seamless V2→V3 auto-switch, zero downtime) right now! <a class="ch-v3-btn" href="https://github.com/Curahash/curahash/releases/tag/v1.1.0" target="_blank" rel="noopener">Download v1.1.0 / HiveOS →</a></div>
+  </div>
   <div class="ch-page-head">
     <div>
       <h1>Mining Operations Dashboard</h1>
@@ -3109,26 +3135,33 @@ function renderWorkers(){
     return va < vb ? -sortDir : (va > vb ? sortDir : 0);
   });
   document.getElementById('wBadge').textContent = rows.length;
-  document.getElementById('wBody').innerHTML = rows.map(w=>{
-    const isSolo = String(w.mode||'').toLowerCase() === 'solo';
+  const pplnsRows = rows.filter(w => String(w.mode||'').toLowerCase() !== 'solo');
+  const soloRows = rows.filter(w => String(w.mode||'').toLowerCase() === 'solo');
+  const fmtRow = (w, isSolo) => {
     const hr = Number(w.est_hashrate_lps || w.reported_hashrate_lps || 0);
-    const diffTxt = isSolo ? '<span class="ch-badge ch-badge-amber">Réseau (SOLO)</span>' : Number(w.current_share_diff||w.share_difficulty||64).toLocaleString();
-    const mBadge = isSolo ? '<span class="ch-badge ch-badge-amber">SOLO</span>' : '<span class="ch-badge ch-badge-cyan">PPLNS</span>';
+    const diffTxt = isSolo ? 'Réseau' : Number(w.current_share_diff||w.share_difficulty||64).toLocaleString();
     const rej = Number(w.shares_rejected||0);
     const acc = Number(w.shares_accepted||0);
-    const rejPct = (acc + rej) > 0 ? (rej / (acc + rej)) * 100 : 0;
-    const needsUpd = rej >= 5 && rejPct >= 2.0;
-    const verTxt = w.miner_version ? `<span class="ch-badge">${w.miner_version}</span>` : (needsUpd ? '<a href="/downloads/curahash-linux-x86_64.tar.gz" class="ch-badge ch-badge-red" title="Ancienne version détectée (rejets élevés) — Cliquer pour télécharger la dernière archive">⚠ MAJ requise</a>' : '<span class="ch-badge ch-badge-green">À jour</span>');
     return `<tr>
-      <td class="mono"><strong>${w.worker||'rig'}</strong> ${verTxt}</td>
+      <td class="mono"><strong>${w.worker||'rig'}</strong></td>
       <td class="mono"><a href="/miner?addr=${encodeURIComponent(w.address||'')}">${chShort(w.address,12,6)}</a></td>
-      <td>${mBadge}</td>
-      <td class="mono c-cyan">${chFmtHash(hr)}</td>
-      <td class="mono">${diffTxt}</td>
-      <td class="mono"><span class="c-green">${Number(w.shares_accepted||0).toLocaleString()}</span> / <span class="${rej>0?'c-red':'muted'}">${rej}</span></td>
+      <td class="mono muted">${isSolo ? 'SOLO' : 'PPLNS'}</td>
+      <td class="mono">${chFmtHash(hr)}</td>
+      <td class="mono muted">${diffTxt}</td>
+      <td class="mono">${acc.toLocaleString()} <span class="muted">/ ${rej}</span></td>
       <td class="muted">${chAgo(w.last_seen)}</td>
     </tr>`;
-  }).join('') || '<tr><td colspan="7" class="muted">Aucun worker actif.</td></tr>';
+  };
+  let html = '';
+  if (pplnsRows.length) {
+    html += `<tr style="background:rgba(255,255,255,0.03)"><td colspan="7" class="small muted" style="font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:8px 12px">PPLNS (${pplnsRows.length})</td></tr>`;
+    html += pplnsRows.map(w => fmtRow(w, false)).join('');
+  }
+  if (soloRows.length) {
+    html += `<tr style="background:rgba(255,255,255,0.03)"><td colspan="7" class="small muted" style="font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:8px 12px">SOLO (${soloRows.length})</td></tr>`;
+    html += soloRows.map(w => fmtRow(w, true)).join('');
+  }
+  document.getElementById('wBody').innerHTML = html || '<tr><td colspan="7" class="muted">Aucun worker actif.</td></tr>';
 }
 
 function renderChart(){
