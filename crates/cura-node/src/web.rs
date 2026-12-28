@@ -1772,6 +1772,15 @@ async fn api_address_txs(
     let c = st.chain.read().await;
     let tip_h = c.blocks.last().map(|b| b.header.height).unwrap_or(0);
     let mut history: Vec<serde_json::Value> = Vec::new();
+    for tx in &c.mempool {
+        let is_to = match &tx.payload {
+            cura_core::TxPayload::Transfer { to, .. } => to == &address,
+            _ => false,
+        };
+        if tx.from == address || is_to {
+            history.push(tx_to_json(tx, None, None, None, 0, "mempool"));
+        }
+    }
     for b in c.blocks.iter().rev() {
         let conf = tip_h.saturating_sub(b.header.height) + 1;
         let bhash = b.header.block_hash_hex();
@@ -1803,7 +1812,7 @@ async fn api_address_txs(
                 }));
             }
         }
-        if history.len() >= 100 {
+        if history.len() >= 250 {
             break;
         }
     }
@@ -5501,6 +5510,41 @@ footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--border
     <div class="msg" id="sendMsg"></div>
   </div>
 
+  <div class="card" id="histCard" style="display:none">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+      <h2 style="margin:0">Historique des transactions (Reçus, Envoyés &amp; Minage 1 à 1)</h2>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="secondary" onclick="setTxFilter('all')" id="tf_all" style="padding:6px 10px;font-size:12px">Toutes</button>
+        <button class="secondary" onclick="setTxFilter('in')" id="tf_in" style="padding:6px 10px;font-size:12px">Reçus</button>
+        <button class="secondary" onclick="setTxFilter('out')" id="tf_out" style="padding:6px 10px;font-size:12px">Envoyés</button>
+        <button class="secondary" onclick="setTxFilter('mine')" id="tf_mine" style="padding:6px 10px;font-size:12px">Minage</button>
+        <button class="secondary" onclick="refreshTxHistory()" style="padding:6px 10px;font-size:12px">Actualiser</button>
+      </div>
+    </div>
+    <div class="grid2" style="margin-bottom:12px">
+      <div class="box" style="font-size:12px">Total reçu (transferts + minage) : <strong id="hTotIn" style="color:#34d399">0.0000 CURA</strong><br>Paiements minage affichés : <span id="hCntMine">0</span></div>
+      <div class="box" style="font-size:12px">Total envoyé : <strong id="hTotOut" style="color:#f87171">0.0000 CURA</strong><br>Transactions affichées : <span id="hCntAll">0</span></div>
+    </div>
+    <div style="overflow-x:auto;max-height:440px;overflow-y:auto;border:1px solid rgba(148,163,184,.18);border-radius:10px">
+      <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead>
+          <tr style="background:rgba(15,23,42,.75);text-align:left;color:#94a3b8;position:sticky;top:0">
+            <th style="padding:8px 10px">Date</th>
+            <th style="padding:8px 10px">Sens / Type</th>
+            <th style="padding:8px 10px">Contrepartie</th>
+            <th style="padding:8px 10px">Bloc / Statut</th>
+            <th style="padding:8px 10px;text-align:right">Montant</th>
+            <th style="padding:8px 10px;text-align:right">Frais</th>
+            <th style="padding:8px 10px">TxID</th>
+          </tr>
+        </thead>
+        <tbody id="txHistBody">
+          <tr><td colspan="7" style="padding:14px;text-align:center;color:#94a3b8">Chargement de l'historique...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
   <div class="card" id="labCard" style="display:none;border-color:rgba(34,211,238,.45)">
     <h2>4. Portail Campagne Labo Payante (Soumettre sa propre cible PDB en CURA)</h2>
     <p style="font-size:13px;color:var(--muted);margin-top:0">Un laboratoire soumet sa propre protéine cible (ID PDB ou hash SHA256 confidentiel + clé d'embargo optionnelle) en déposant au moins <strong>100 CURA</strong> : <strong>50 % brûlés</strong> (déflation) + <strong>50 % reversés en bonus</strong> aux mineurs qui trouvent les meilleurs candidats.</p>
@@ -5775,6 +5819,7 @@ function deleteVaultWallet(addr){
     W=null;
     document.getElementById('walletBox').style.display='none';
     document.getElementById('sendCard').style.display='none';
+    if(document.getElementById('histCard'))document.getElementById('histCard').style.display='none';
     document.getElementById('voteCard').style.display='none';
     document.getElementById('labCard').style.display='none';
   }
@@ -5816,6 +5861,7 @@ async function loadKeyPair(kp){
   document.getElementById('wAddr').textContent=addr;
   document.getElementById('walletBox').style.display='block';
   document.getElementById('sendCard').style.display='block';
+  if(document.getElementById('histCard'))document.getElementById('histCard').style.display='block';
   document.getElementById('voteCard').style.display='block';
   document.getElementById('labCard').style.display='block';
   await saveSessionUnlocked(kp, W.pubHex);
@@ -5854,6 +5900,83 @@ async function refreshBal(){
   document.getElementById('wNonce').textContent=W.nonce;
   document.getElementById('wChain').textContent=W.chainId;
   document.getElementById('wPct').textContent=Number(d.testnet_share_pct||0).toFixed(2)+' %';
+  refreshTxHistory();
+}
+
+let TX_FILTER = 'all';
+let TX_CACHE = [];
+function setTxFilter(f){
+  TX_FILTER = f;
+  ['all','in','out','mine'].forEach(k=>{
+    const el=document.getElementById('tf_'+k);
+    if(el){ el.style.borderColor=(k===f?'#38bdf8':''); el.style.color=(k===f?'#38bdf8':''); }
+  });
+  renderTxHistory();
+}
+function fmtTs(ts){
+  if(!ts) return 'En attente';
+  try{ return new Date(ts*1000).toLocaleString('fr-BE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}); }catch(e){ return String(ts); }
+}
+function shortAddr(a){
+  if(!a) return '—';
+  if(a==='COINBASE') return 'COINBASE (Minage)';
+  return a.length>20 ? a.slice(0,12)+'…'+a.slice(-6) : a;
+}
+async function refreshTxHistory(){
+  if(!W) return;
+  try{
+    const d = await fetch('/api/address/'+encodeURIComponent(W.address)+'/txs').then(r=>r.json());
+    TX_CACHE = Array.isArray(d.transactions) ? d.transactions : [];
+    renderTxHistory();
+  }catch(e){
+    const tb=document.getElementById('txHistBody');
+    if(tb) tb.innerHTML='<tr><td colspan="7" style="padding:12px;color:#f87171;text-align:center">Erreur chargement historique</td></tr>';
+  }
+}
+function renderTxHistory(){
+  const tb = document.getElementById('txHistBody');
+  if(!tb || !W) return;
+  let totIn=0, totOut=0, cntMine=0;
+  const rows = [];
+  for(const t of TX_CACHE){
+    const isMine = (t.type === 'Coinbase' || t.from === 'COINBASE');
+    const isOut = (!isMine && t.from === W.address);
+    const isIn = (isMine || (!isOut && t.to === W.address));
+    const amt = Number(t.amount_cura || 0);
+    if(isMine) cntMine++;
+    if(isIn) totIn += amt;
+    if(isOut) totOut += amt;
+    if(TX_FILTER==='in' && (!isIn || isMine)) continue;
+    if(TX_FILTER==='out' && !isOut) continue;
+    if(TX_FILTER==='mine' && !isMine) continue;
+    const badge = isMine
+      ? '<span style="color:#fcd34d;font-weight:700">+ Minage</span>'
+      : (isOut ? '<span style="color:#f87171;font-weight:700">- Envoyé</span>' : '<span style="color:#34d399;font-weight:700">+ Reçu</span>');
+    const peer = isMine ? 'COINBASE' : (isOut ? (t.to || t.type || '—') : (t.from || '—'));
+    const status = t.status==='mempool'
+      ? '<span style="color:#fbbf24">Mempool (en attente)</span>'
+      : ('#'+(t.block_height??'—')+' · '+(t.confirmations??0)+' conf.');
+    const amtHtml = isOut
+      ? '<span style="color:#f87171;font-weight:700">-'+amt.toFixed(4)+' CURA</span>'
+      : '<span style="color:#34d399;font-weight:700">+'+amt.toFixed(4)+' CURA</span>';
+    const fee = Number(t.fee_cura||0);
+    const txid = String(t.txid||'');
+    const txShort = txid.length>18 ? txid.slice(0,10)+'…'+txid.slice(-6) : txid;
+    rows.push('<tr style="border-top:1px solid rgba(148,163,184,.12)">'
+      +'<td style="padding:7px 10px;white-space:nowrap;color:#cbd5e1">'+fmtTs(t.timestamp)+'</td>'
+      +'<td style="padding:7px 10px;white-space:nowrap">'+badge+'</td>'
+      +'<td style="padding:7px 10px;font-family:monospace" title="'+peer+'">'+shortAddr(peer)+'</td>'
+      +'<td style="padding:7px 10px;white-space:nowrap;color:#94a3b8">'+status+'</td>'
+      +'<td style="padding:7px 10px;text-align:right;white-space:nowrap">'+amtHtml+'</td>'
+      +'<td style="padding:7px 10px;text-align:right;color:#94a3b8">'+(fee>0?fee.toFixed(4):'—')+'</td>'
+      +'<td style="padding:7px 10px;font-family:monospace;cursor:pointer;color:#7dd3fc" title="Cliquer pour copier: '+txid+'" onclick="navigator.clipboard&&navigator.clipboard.writeText(\''+txid+'\')">'+txShort+'</td>'
+      +'</tr>');
+  }
+  const elIn=document.getElementById('hTotIn'); if(elIn) elIn.textContent=totIn.toFixed(4)+' CURA';
+  const elOut=document.getElementById('hTotOut'); if(elOut) elOut.textContent=totOut.toFixed(4)+' CURA';
+  const elM=document.getElementById('hCntMine'); if(elM) elM.textContent=String(cntMine);
+  const elA=document.getElementById('hCntAll'); if(elA) elA.textContent=String(rows.length);
+  tb.innerHTML = rows.length ? rows.join('') : '<tr><td colspan="7" style="padding:14px;text-align:center;color:#94a3b8">Aucune transaction dans cette catégorie.</td></tr>';
 }
 
 async function exportKeystore(){
