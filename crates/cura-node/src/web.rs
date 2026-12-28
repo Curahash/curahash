@@ -203,7 +203,7 @@ async fn dispatch_rpc(
                 "nonce": nonce,
             }))
         }
-        "sendrawtransaction" => {
+        "sendrawtransaction" | "sendtx" => {
             let tx: Transaction = serde_json::from_value(params["tx"].clone())?;
             let (txid, is_new) = {
                 let mut c = st.chain.write().await;
