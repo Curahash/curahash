@@ -94,3 +94,22 @@ Currently running on **Private Testnet** for stability and security validation. 
 ## License
 
 MIT License — see [LICENSE](LICENSE).
+
+---
+
+## Mining on HiveOS (Official Custom Miner)
+
+![HiveOS Flight Sheet for CuraHash](docs/images/hiveos-flight-sheet.png)
+
+![HiveOS Custom Miner Config for CuraHash](docs/images/hiveos-custom-miner-config.png)
+
+| HiveOS Field | Value |
+| :--- | :--- |
+| **Miner name** | `curahash-miner` |
+| **Installation URL** | `https://github.com/Curahash/curahash/releases/download/hiveos-v1.0.1/curahash-miner-1.0.1-hiveos.tar.gz` |
+| **Hash algorithm** | `molhash-v2` |
+| **Wallet & worker template** | `%WAL%.%WORKER_NAME%` |
+| **Pool URL** | `https://curahash.be` *(or `http://135.126.221.201:8352`)* |
+| **Extra config arguments** | *(blank = PPLNS, or `--solo` for SOLO mode)* |
+
+Full HiveOS guide: **[docs/HIVEOS.md](docs/HIVEOS.md)**
