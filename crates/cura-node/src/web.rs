@@ -1775,6 +1775,13 @@ async fn api_block_by_id(
                     "confirmations": conf,
                     "miner": b.header.miner_address,
                     "reward_cura": (block_reward_mol(b.header.height) as f64) / (MOL_PER_CURA as f64),
+                    "nonce": b.header.nonce,
+                    "target_id": b.header.target_id,
+                    "affinity_mkcal": b.header.affinity_mkcal,
+                    "affinity_kcal": (b.header.affinity_mkcal as f64) / 1000.0,
+                    "formula": b.candidate.as_ref().map(|x| x.formula.clone()).unwrap_or_default(),
+                    "ligand_hash": b.candidate.as_ref().map(|x| hex::encode(x.ligand_hash)).unwrap_or_default(),
+                    "algorithm": if b.header.height >= V3_ACTIVATION_HEIGHT { "MolHash-V3 (68.7B)" } else { "MolHash-V2 (1.07B)" },
                     "tx_count": txs.len(),
                     "transactions": txs,
                     "coinbase_payouts": payouts
