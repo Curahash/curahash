@@ -586,7 +586,7 @@ fn html_with_csp(body: &'static str) -> impl IntoResponse {
 
 
 const TESTNET_REWARD_POOL_CURA: f64 = 210_000.0; // 1% of 21M halving supply, capped
-const TESTNET_REWARD_MAX_SHARE: f64 = 0.15;      // Max 15% (31,500 CURA) per address
+const TESTNET_REWARD_MAX_SHARE: f64 = 1.00;      // Uncapped pure pro-rata (no per-address cap)
 
 fn compute_testnet_rewards(chain: &crate::chain::Chain) -> Vec<(String, u64, f64, f64)> {
     let mut rows: Vec<(String, u64)> = chain
