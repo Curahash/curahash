@@ -298,12 +298,7 @@ impl BuiltinPool {
         }
         entry.last_seen = now;
         entry.last_share_ts = now;
-        if diff > 0 && diff < entry.current_share_diff {
-            entry.prev_share_diff = diff;
-            entry.prev_diff_until = now + 30;
-            entry.current_share_diff = diff;
-            entry.last_vardiff_ts = now;
-        }
+        // Do not clobber current_share_diff when an in-flight grace-window share arrives at prev_share_diff.
         if reported_lps.is_finite() && reported_lps > 0.0 && reported_lps < 1e12 {
             entry.reported_hashrate_lps = reported_lps;
         }
