@@ -18,7 +18,7 @@ from vina import Vina
 RDLogger.DisableLog("rdApp.*")
 
 NODE_URL = os.environ.get("CURA_NODE_URL", "https://curahash.94.104.195.130.sslip.io")
-PDB_DIR = os.environ.get("CURA_PDB_DIR", "/tmp/vina_bench")
+PDB_DIR = os.environ.get("CURA_PDB_DIR", "/home/aque/curahash/data_pdb")
 OUT_DIR = os.environ.get("CURA_CERT_DIR", "/var/lib/curahash/certified")
 MAX_MOLS = int(os.environ.get("CURA_CERT_MAX", "9"))
 os.makedirs(OUT_DIR, exist_ok=True)
@@ -36,8 +36,8 @@ AROM_ATOMS = {"CG", "CD1", "CD2", "CE1", "CE2", "CE3", "CZ", "CZ2", "CZ3", "CH2"
 
 TARGETS = {
     "TARGET-001": ("1VQQ", "MRSA PBP2a (Ser403 cleft)"),
-    "TARGET-002": ("4TZK", "MDR-TB InhA (NAD site)"),
-    "TARGET-003": ("3QGT", "Malaria PfDHFR (NDP site)"),
+    "TARGET-002": ("4TZK", "MDR-TB InhA (holo +NAD, 641 site)"),
+    "TARGET-003": ("3QGT", "Malaria PfDHFR (holo +NDP, CP6 site)"),
 }
 
 def sha256_file(path):
@@ -50,7 +50,9 @@ def sha256_file(path):
 def pdb_to_pdbqt(pdb_path, out_path):
     lines = []
     for line in open(pdb_path):
-        if not line.startswith("ATOM  ") or line[21] != "A" or line[16] not in (" ", "A"):
+        is_atom = line.startswith("ATOM  ") and line[21] == "A" and line[16] in (" ", "A")
+        is_cof = line.startswith("HETATM") and line[21] == "A" and line[17:20].strip() in ("NDP", "NAD") and line[16] in (" ", "A")
+        if not (is_atom or is_cof):
             continue
         elem = (line[76:78].strip() or line[12:16].strip()[0]).upper()
         if elem == "H":
@@ -74,9 +76,9 @@ def pocket_center(pdb_path, tid):
     for line in open(pdb_path):
         if tid == "TARGET-001" and line.startswith("ATOM  ") and line[21] == "A" and line[17:20].strip() == "SER" and line[22:26].strip() == "403":
             pts.append((float(line[30:38]), float(line[38:46]), float(line[46:54])))
-        elif tid == "TARGET-002" and line.startswith("HETATM") and line[21] == "A" and line[17:20].strip() in ("NAD", "THT"):
+        elif tid == "TARGET-002" and line.startswith("HETATM") and line[21] == "A" and line[17:20].strip() in ("641", "THT"):
             pts.append((float(line[30:38]), float(line[38:46]), float(line[46:54])))
-        elif tid == "TARGET-003" and line.startswith("HETATM") and line[21] == "A" and line[17:20].strip() in ("NDP", "WRA", "WR9", "PYR"):
+        elif tid == "TARGET-003" and line.startswith("HETATM") and line[21] == "A" and line[17:20].strip() in ("CP6", "WRA", "WR9", "PYR"):
             pts.append((float(line[30:38]), float(line[38:46]), float(line[46:54])))
     return [round(sum(p[i] for p in pts) / len(pts), 3) for i in range(3)]
 
