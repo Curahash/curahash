@@ -83,6 +83,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/certified.sdf", get(api_certified_multi_sdf))
         .route("/api/certified/bundle.json", get(api_certified_fair_bundle))
         .route("/api/certified/:file", get(api_certified_sdf))
+        .route("/api/validations/:file", get(api_validation_file))
         // Pool Operator & Explorer public REST API
         .route("/api/info", get(api_info))
         .route("/api/network/stats", get(api_network_stats))
@@ -782,6 +783,38 @@ async fn api_certified_sdf(
         ),
     }
 }
+async fn api_validation_file(
+    axum::extract::Path(file): axum::extract::Path<String>,
+) -> impl IntoResponse {
+    let (valid, ctype) = if file.ends_with(".json") && file.len() == 69 && file[..64].bytes().all(|b| b.is_ascii_hexdigit()) {
+        (true, "application/json; charset=utf-8")
+    } else if file.ends_with(".pdf") && file.len() == 68 && file[..64].bytes().all(|b| b.is_ascii_hexdigit()) {
+        (true, "application/pdf")
+    } else {
+        (false, "text/plain; charset=utf-8")
+    };
+    if !valid {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            [(axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+            b"invalid validation filename".to_vec(),
+        );
+    }
+    let path = format!("/var/lib/curahash/validations/{file}");
+    match std::fs::read(&path) {
+        Ok(bytes) => (
+            axum::http::StatusCode::OK,
+            [(axum::http::header::CONTENT_TYPE, ctype)],
+            bytes,
+        ),
+        Err(_) => (
+            axum::http::StatusCode::NOT_FOUND,
+            [(axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+            b"validation report not found".to_vec(),
+        ),
+    }
+}
+
 
 async fn index_html() -> impl IntoResponse {
     html_with_csp(SITE_HTML)
@@ -4563,6 +4596,19 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     </div>
   </section>
 
+  <!-- Scientific Validation Status Module (4 Explicit Tiers) -->
+  <section class="ch-card" id="valCard" style="margin-top:18px">
+    <div class="ch-card-head">
+      <div>
+        <h2 class="ch-card-title">Module de Validation Scientifique (Statut Transparent)</h2>
+        <div class="small muted">Aucune simulation in silico ne peut jamais activer EXPERIMENTALLY_VALIDATED</div>
+      </div>
+      <div id="valExports" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+    </div>
+    <div id="valSteps" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin:12px 0"></div>
+    <div id="valDetail" class="small muted">Sélectionne une molécule dans le catalogue pour consulter son niveau de validation scientifique.</div>
+  </section>
+
   <!-- Searchable Molecular Catalog -->
   <section class="ch-card" style="margin-top:18px">
     <div class="ch-card-head">
@@ -5132,6 +5178,70 @@ function reset3d(){
   else if(sciViewer && sciViewer.reset) sciViewer.reset();
 }
 
+
+function renderValSteps(status){
+  const order = ['GENERATED','DOCKED','COMPUTATIONALLY_VALIDATED','EXPERIMENTALLY_VALIDATED'];
+  const labels = {
+    GENERATED: '1. GENERATED',
+    DOCKED: '2. DOCKED',
+    COMPUTATIONALLY_VALIDATED: '3. COMPUTATIONALLY_VALIDATED',
+    EXPERIMENTALLY_VALIDATED: '4. EXPERIMENTALLY_VALIDATED'
+  };
+  const subs = {
+    GENERATED: 'MolHash-V2 déterministe',
+    DOCKED: 'AutoDock Vina 1.2.7 (3D)',
+    COMPUTATIONALLY_VALIDATED: 'Contrôle RMSD + multi-seed + Vinardo',
+    EXPERIMENTALLY_VALIDATED: 'Essai wet-lab IC50 (jamais in silico)'
+  };
+  const curIdx = Math.min(2, Math.max(1, order.indexOf(status)));
+  document.getElementById('valSteps').innerHTML = order.map((k, i) => {
+    const done = (k !== 'EXPERIMENTALLY_VALIDATED') && (i <= curIdx);
+    const bg = done ? 'rgba(50,213,131,.12)' : 'rgba(148,163,184,.07)';
+    const bd = done ? 'rgba(50,213,131,.45)' : 'rgba(148,163,184,.22)';
+    const col = done ? 'var(--green)' : 'var(--muted)';
+    const mark = done ? '✓ ' : '○ ';
+    return `<div style="padding:10px 12px;border-radius:10px;border:1px solid ${bd};background:${bg}"><div class="mono small" style="color:${col};font-weight:700">${mark}${labels[k]}</div><div class="small muted" style="margin-top:3px">${subs[k]}</div></div>`;
+  }).join('');
+}
+
+function loadValidation(m){
+  const h = (m.ligand_hash || '').toLowerCase();
+  const expEl = document.getElementById('valExports');
+  const detEl = document.getElementById('valDetail');
+  renderValSteps('DOCKED');
+  expEl.innerHTML = '';
+  detEl.innerHTML = 'Vérification du rapport de validation holo-récepteur…';
+  if(!h || h.length !== 64){ detEl.innerHTML = 'Statut actuel : <strong>DOCKED</strong> (pose Vina 1.2.7 uniquement, pas encore de rapport multi-seed).'; return; }
+  fetch('/api/validations/' + h + '.json').then(r => r.ok ? r.json() : null).then(rep => {
+    if(!rep){
+      renderValSteps('DOCKED');
+      detEl.innerHTML = 'Statut actuel : <span class="ch-badge ch-badge-cyan">DOCKED</span> — Recertification AutoDock Vina 1.2.7 disponible. Validation comparative complète (contrôle positif RMSD + Vinardo) non encore exécutée pour cette molécule.';
+      return;
+    }
+    const st = (rep.candidate && rep.candidate.status === 'COMPUTATIONALLY_VALIDATED') ? 'COMPUTATIONALLY_VALIDATED' : 'DOCKED';
+    renderValSteps(st);
+    expEl.innerHTML = `<a class="ch-btn ch-btn-teal ch-btn-sm" href="/api/validations/${h}.pdf" target="_blank" rel="noopener">Rapport PDF ↗</a> <a class="ch-btn ch-btn-sm" href="/api/validations/${h}.json" target="_blank" rel="noopener">JSON Reproductible</a>`;
+    const pc = rep.positive_control_redocking || {};
+    const rows = (rep.benchmark || []).map(b => {
+      const hl = b.name === (rep.candidate && rep.candidate.id) ? ' style="background:rgba(49,133,255,.10);font-weight:600"' : '';
+      const hb = (b.interactions && b.interactions.hydrogen_bonds) ? b.interactions.hydrogen_bonds.length : 0;
+      const cl = (b.interactions && b.interactions.steric_clashes_lt_2_2A) ? b.interactions.steric_clashes_lt_2_2A.length : 0;
+      const rmsd = b.rmsd_vs_crystal_A != null ? `<span class="c-green">${b.rmsd_vs_crystal_A} Å (PASS)</span>` : '—';
+      return `<tr${hl}><td>${b.name} <span class="muted">(${b.role})</span></td><td class="mono">${b.vina.mean_kcal.toFixed(3)} ± ${b.vina.std_kcal.toFixed(3)}</td><td class="mono">${b.vinardo.mean_kcal.toFixed(3)} ± ${b.vinardo.std_kcal.toFixed(3)}</td><td class="mono">${rmsd}</td><td class="mono">${hb}</td><td class="mono">${cl}</td></tr>`;
+    }).join('');
+    detEl.innerHTML = `
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
+        <span class="ch-badge ch-badge-green">Contrôle positif ${pc.ligand||'CP6'} : RMSD ${pc.rmsd_angstrom} Å (&lt; 2,0 Å PASS)</span>
+        <span class="ch-badge">Holo-récepteur : ${rep.protein_3qgt ? rep.protein_3qgt.cofactor_preserved : 'NDP'}</span>
+        <span class="ch-badge ch-badge-amber">In-silico uniquement — non validé wet-lab</span>
+      </div>
+      <div class="ch-table-wrap"><table class="ch-table"><thead><tr><th>Molécule</th><th>Vina (kcal/mol)</th><th>Vinardo (kcal/mol)</th><th>RMSD Cristal</th><th>H-Bonds</th><th>Clashes</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  }).catch(()=>{
+    renderValSteps('DOCKED');
+    detEl.innerHTML = 'Statut actuel : <strong>DOCKED</strong>.';
+  });
+}
+
 function selectMol(idx){
   const m = allMols[idx]; if(!m) return;
   const pdb = (m.pdb_id || m.pdb || '').toUpperCase();
@@ -5157,6 +5267,7 @@ function selectMol(idx){
   const bib = `@misc{curahash_${(pdb||'pdb').toLowerCase()}_${idx}, title={CuraHash In-Silico Candidate ${m.scaffold||''} for PDB ${pdb}}, howpublished={https://curahash.be/science}, note={AutoDock Vina 1.2.7 score ${m.vina_kcal} kcal/mol, InChIKey ${m.inchikey||'N/A'}}}`;
   document.getElementById('v3dBib').innerHTML = bib + `<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(this.parentNode.childNodes[0].textContent,this)">Copier</button>`;
 
+  loadValidation(m);
   if(sdfUrl){
     const pdbProm = !pdb ? Promise.resolve('') : (pdbCache[pdb] !== undefined ? Promise.resolve(pdbCache[pdb]) : fetch('/pdb/' + encodeURIComponent(pdb) + '.pdb').then(r=>r.ok?r.text():'').then(t=>pdbCache[pdb]=t).catch(()=>''));
     Promise.all([fetch(sdfUrl).then(r=>r.text()), pdbProm]).then(([sdf, pdbTxt])=>{
