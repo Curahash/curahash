@@ -6,6 +6,7 @@ license.workspace = true
 description = "Deterministic MolHash-V1 Proof-of-Useful-Work molecular ligand-receptor screening engine"
 
 [dependencies]
+sha2 = "0.10"
 blake3.workspace = true
 serde.workspace = true
 hex.workspace = true

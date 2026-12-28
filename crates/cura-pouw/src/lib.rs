@@ -4,6 +4,8 @@
 
 pub mod pdb_pockets;
 pub mod smiles_lib;
+pub mod smiles_lib_v3;
+pub mod library_manifest;
 
 use serde::{Deserialize, Serialize};
 
