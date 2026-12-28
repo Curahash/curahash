@@ -1802,6 +1802,11 @@ async fn api_address_txs(
     let c = st.chain.read().await;
     let tip_h = c.blocks.last().map(|b| b.header.height).unwrap_or(0);
     let mut history: Vec<serde_json::Value> = Vec::new();
+    let mut total_received_mol: u128 = 0;
+    let mut total_sent_mol: u128 = 0;
+    let mut total_fees_mol: u128 = 0;
+    let mut total_mining_count: u64 = 0;
+    let mut total_count: u64 = 0;
     for tx in &c.mempool {
         let is_to = match &tx.payload {
             cura_core::TxPayload::Transfer { to, .. } => to == &address,
@@ -1815,35 +1820,48 @@ async fn api_address_txs(
         let conf = tip_h.saturating_sub(b.header.height) + 1;
         let bhash = b.header.block_hash_hex();
         for tx in &b.transactions {
-            let is_to = match &tx.payload {
-                cura_core::TxPayload::Transfer { to, .. } => to == &address,
-                _ => false,
+            let (is_to, transfer_amt) = match &tx.payload {
+                cura_core::TxPayload::Transfer { to, amount_mol } => (to == &address, *amount_mol as u128),
+                _ => (false, 0u128),
             };
-            if tx.from == address || is_to {
-                history.push(tx_to_json(tx, Some(b.header.height), Some(bhash.clone()), Some(b.header.timestamp), conf, "confirmed"));
+            let is_from = tx.from == address;
+            if is_from {
+                total_sent_mol += transfer_amt;
+                total_fees_mol += tx.fee_mol as u128;
+            }
+            if is_to {
+                total_received_mol += transfer_amt;
+            }
+            if is_from || is_to {
+                total_count += 1;
+                if history.len() < 500 {
+                    history.push(tx_to_json(tx, Some(b.header.height), Some(bhash.clone()), Some(b.header.timestamp), conf, "confirmed"));
+                }
             }
         }
         for (idx, p) in b.coinbase_payouts.iter().enumerate() {
             if p.address == address {
-                history.push(serde_json::json!({
-                    "txid": format!("coinbase:{}:{}", b.header.height, idx),
-                    "status": "confirmed",
-                    "confirmations": conf,
-                    "block_height": b.header.height,
-                    "block_hash": bhash,
-                    "timestamp": b.header.timestamp,
-                    "type": "Coinbase",
-                    "from": "COINBASE",
-                    "to": p.address,
-                    "amount_mol": p.amount_mol,
-                    "amount_cura": (p.amount_mol as f64) / (MOL_PER_CURA as f64),
-                    "fee_mol": 0,
-                    "fee_cura": 0.0
-                }));
+                total_received_mol += p.amount_mol as u128;
+                total_mining_count += 1;
+                total_count += 1;
+                if history.len() < 500 {
+                    history.push(serde_json::json!({
+                        "txid": format!("coinbase:{}:{}", b.header.height, idx),
+                        "status": "confirmed",
+                        "confirmations": conf,
+                        "block_height": b.header.height,
+                        "block_hash": bhash,
+                        "timestamp": b.header.timestamp,
+                        "type": "Coinbase",
+                        "from": "COINBASE",
+                        "to": p.address,
+                        "amount_mol": p.amount_mol,
+                        "amount_cura": (p.amount_mol as f64) / (MOL_PER_CURA as f64),
+                        "fee_mol": 0,
+                        "fee_cura": 0.0
+                    }));
+                }
             }
-        }
-        if history.len() >= 250 {
-            break;
         }
     }
     let bal = c.state.balance_of(&address);
@@ -1854,6 +1872,13 @@ async fn api_address_txs(
         "balance_cura": (bal as f64) / (MOL_PER_CURA as f64),
         "nonce": nonce,
         "count": history.len(),
+        "total_count": total_count,
+        "total_mining_count": total_mining_count,
+        "total_received_mol": total_received_mol,
+        "total_received_cura": (total_received_mol as f64) / (MOL_PER_CURA as f64),
+        "total_sent_mol": total_sent_mol,
+        "total_sent_cura": (total_sent_mol as f64) / (MOL_PER_CURA as f64),
+        "total_fees_cura": (total_fees_mol as f64) / (MOL_PER_CURA as f64),
         "transactions": history
     }))
 }
@@ -6004,6 +6029,7 @@ async function refreshTxHistory(){
   if(!W) return;
   try{
     const d = await fetch('/api/address/'+encodeURIComponent(W.address)+'/txs').then(r=>r.json());
+    window.TX_SUMMARY = d || {};
     TX_CACHE = Array.isArray(d.transactions) ? d.transactions : [];
     renderTxHistory();
   }catch(e){
@@ -6057,9 +6083,13 @@ function renderTxHistory(){
         +'</tr>');
     }
   }
-  const elIn=document.getElementById('hTotIn'); if(elIn) elIn.textContent=totIn.toFixed(4)+' CURA';
-  const elOut=document.getElementById('hTotOut'); if(elOut) elOut.textContent=totOut.toFixed(4)+' CURA';
-  const elM=document.getElementById('hCntMine'); if(elM) elM.textContent=String(cntMine);
+  const sm = window.TX_SUMMARY || {};
+  const finalIn = (sm.total_received_cura != null) ? Number(sm.total_received_cura) : totIn;
+  const finalOut = (sm.total_sent_cura != null) ? Number(sm.total_sent_cura) : totOut;
+  const finalMine = (sm.total_mining_count != null) ? Number(sm.total_mining_count) : cntMine;
+  const elIn=document.getElementById('hTotIn'); if(elIn) elIn.textContent=finalIn.toFixed(4)+' CURA';
+  const elOut=document.getElementById('hTotOut'); if(elOut) elOut.textContent=finalOut.toFixed(4)+' CURA';
+  const elM=document.getElementById('hCntMine'); if(elM) elM.textContent=String(cntMine)+(finalMine>cntMine ? (' / '+finalMine+' total') : '');
   const elA=document.getElementById('hCntAll'); if(elA) elA.textContent=String(rows.length);
   tb.innerHTML = rows.length ? rows.join('') : '<tr><td colspan="7" style="padding:14px;text-align:center;color:#94a3b8">Aucune transaction dans cette catégorie.</td></tr>';
 }
