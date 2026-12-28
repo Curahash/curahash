@@ -200,7 +200,7 @@ impl BuiltinPool {
             .workers
             .get(&key)
             .map(|w| {
-                let ref_ts = if w.last_share_ts > 0 { w.last_share_ts } else { w.last_vardiff_ts };
+                let ref_ts = if w.last_share_ts > 0 { w.last_share_ts } else if w.last_vardiff_ts > 0 { w.last_vardiff_ts } else { w.last_seen };
                 let idle = now.saturating_sub(ref_ts);
                 if idle > 45 {
                     let steps = ((idle - 15) / 30).min(20) as u32;
@@ -297,6 +297,12 @@ impl BuiltinPool {
         }
         entry.last_seen = now;
         entry.last_share_ts = now;
+        if diff > 0 && diff < entry.current_share_diff {
+            entry.prev_share_diff = diff;
+            entry.prev_diff_until = now + 30;
+            entry.current_share_diff = diff;
+            entry.last_vardiff_ts = now;
+        }
         if reported_lps.is_finite() && reported_lps > 0.0 && reported_lps < 1e12 {
             entry.reported_hashrate_lps = reported_lps;
         }
@@ -352,8 +358,8 @@ impl BuiltinPool {
                     let mut new_d = old_d;
                     if shares_per_min > 12.0 {
                         let ratio = (shares_per_min / 6.0).clamp(2.0, 8.0) as u64;
-                        new_d = (old_d.saturating_mul(ratio))
-                            .min(net_diff.max(self.share_difficulty));
+                        let max_share = (net_diff / 4).max(self.share_difficulty);
+                        new_d = (old_d.saturating_mul(ratio)).min(max_share);
                     } else if shares_per_min < 2.0 && old_d > self.share_difficulty {
                         new_d = (old_d / 2).max(self.share_difficulty);
                     }
