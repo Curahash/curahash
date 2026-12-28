@@ -105,7 +105,7 @@ MIT License — see [LICENSE](LICENSE).
 
 | HiveOS Field | Value |
 | :--- | :--- |
-| **Miner name** | `curahash-miner` *(exact — remove `-1.0.1` if HiveOS auto-fills it)* |
+| **Miner name** | `curahash-miner-1.0.1` *(keep the exact auto-filled name from the `.tar.gz`)* |
 | **Installation URL** | `https://github.com/Curahash/curahash/releases/download/hiveos-v1.0.1/curahash-miner-1.0.1-hiveos.tar.gz` |
 | **Hash algorithm** | **Leave blank (`----`)** *(auto-reported by miner)* |
 | **Wallet & worker template** | `%WAL%.%WORKER_NAME%` |
