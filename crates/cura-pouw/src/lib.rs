@@ -22,7 +22,7 @@ use crate::pdb_pockets::{
     POCKET_2FOM, POCKET_2FOM_SHA256,
     POCKET_3IUT, POCKET_3IUT_SHA256,
 };
-use crate::smiles_lib::{assemble_ligand_3d, build_smiles, RGROUPS, SCAFFOLDS};
+use crate::smiles_lib_v3::{assemble_ligand_3d_v3 as assemble_ligand_3d, build_smiles_v3 as build_smiles, RGROUPS_V3 as RGROUPS, SCAFFOLDS_V3 as SCAFFOLDS};
 
 pub const COORD_SCALE: i32 = 1000;
 pub const ENERGY_SCALE: i32 = 1000;
@@ -296,18 +296,18 @@ pub fn evaluate_candidate(
     nonce: u64,
 ) -> MolecularCandidate {
     let mut h = blake3::Hasher::new();
-    h.update(b"CURAHASH_DOCK_V2");
+    h.update(b"CURAHASH_DOCK_V3");
     h.update(header_prefix);
     h.update(target.target_id.as_bytes());
     h.update(&nonce.to_le_bytes());
     let seed = *h.finalize().as_bytes();
 
     // MolHash-V2: 64 medicinal/natural scaffolds x 64^4 Enamine-style R-groups = 1,073,741,824 SMILES molecules
-    let scaf_idx = (seed[0] & 63) as usize;
-    let r1 = (seed[1] & 63) as usize;
-    let r2 = (seed[2] & 63) as usize;
-    let r3 = (seed[3] & 63) as usize;
-    let r4 = (seed[10] & 63) as usize;
+    let scaf_idx = seed[0] as usize;
+    let r1 = (seed[1] & 127) as usize;
+    let r2 = (seed[2] & 127) as usize;
+    let r3 = (seed[3] & 127) as usize;
+    let r4 = (seed[10] & 127) as usize;
 
     // Select rigid 3D pose (Euler rotation indices 0..16 + translation -2.5 A .. +2.5 A inside PDB cleft)
     let ax = (seed[4] & 15) as usize;
