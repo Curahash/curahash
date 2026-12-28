@@ -144,7 +144,7 @@ async fn dispatch_rpc(
             Ok(serde_json::json!({
                 "name": "CuraHash",
                 "ticker": "CURA",
-                "algorithm": "MolHash-V2 (1.07B)",
+                "algorithm": "MolHash-V3 (68.7B)",
                 "testnet": c.testnet,
                 "height": c.height(),
                 "tip_hash": c.tip().block_hash_hex(),
