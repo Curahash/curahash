@@ -793,7 +793,7 @@ async fn api_certified_sdf(
         && file[..64].bytes().all(|b| b.is_ascii_hexdigit());
     if !valid {
         return (
-            axum::http::StatusCode::BAD_REQUEST,
+            axum::http::axum::http::StatusCode::BAD_REQUEST,
             [(axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8")],
             "invalid sdf filename".to_string(),
         );
@@ -824,7 +824,7 @@ async fn api_validation_file(
     };
     if !valid {
         return (
-            axum::http::StatusCode::BAD_REQUEST,
+            axum::http::axum::http::StatusCode::BAD_REQUEST,
             [(axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8")],
             b"invalid validation filename".to_vec(),
         );
@@ -7053,7 +7053,7 @@ struct ContactPayload {
 
 async fn api_contact(Json(p): Json<ContactPayload>) -> impl IntoResponse {
     if !p.website.trim().is_empty() {
-        return (StatusCode::OK, Json(serde_json::json!({ "ok": true })));
+        return (axum::http::StatusCode::OK, Json(serde_json::json!({ "ok": true })));
     }
     let name = p.name.trim();
     let email = p.email.trim();
@@ -7061,7 +7061,7 @@ async fn api_contact(Json(p): Json<ContactPayload>) -> impl IntoResponse {
     let subject = if p.subject.trim().is_empty() { "General" } else { p.subject.trim() };
     if name.is_empty() || email.is_empty() || !email.contains('@') || msg.len() < 5 {
         return (
-            StatusCode::BAD_REQUEST,
+            axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({ "ok": false, "error": "Veuillez remplir tous les champs valides." })),
         );
     }
@@ -7100,5 +7100,5 @@ async fn api_contact(Json(p): Json<ContactPayload>) -> impl IntoResponse {
         }
     });
 
-    (StatusCode::OK, Json(serde_json::json!({ "ok": true })))
+    (axum::http::StatusCode::OK, Json(serde_json::json!({ "ok": true })))
 }
