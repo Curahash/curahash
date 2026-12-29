@@ -793,7 +793,7 @@ async fn api_certified_sdf(
         && file[..64].bytes().all(|b| b.is_ascii_hexdigit());
     if !valid {
         return (
-            axum::http::axum::http::StatusCode::BAD_REQUEST,
+            axum::http::StatusCode::BAD_REQUEST,
             [(axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8")],
             "invalid sdf filename".to_string(),
         );
@@ -824,7 +824,7 @@ async fn api_validation_file(
     };
     if !valid {
         return (
-            axum::http::axum::http::StatusCode::BAD_REQUEST,
+            axum::http::StatusCode::BAD_REQUEST,
             [(axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8")],
             b"invalid validation filename".to_vec(),
         );
