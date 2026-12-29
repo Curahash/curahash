@@ -144,7 +144,7 @@ async fn dispatch_rpc(
             Ok(serde_json::json!({
                 "name": "CuraHash",
                 "ticker": "CURA",
-                "algorithm": "MolHash-V2 (1.07B)",
+                "algorithm": if c.height() >= V3_ACTIVATION_HEIGHT { "MolHash-V3 (68.7B)" } else { "MolHash-V2 (1.07B)" },
                 "testnet": c.testnet,
                 "height": c.height(),
                 "tip_hash": c.tip().block_hash_hex(),
@@ -980,7 +980,7 @@ const MINER_HTML: &str = r###"<!doctype html>
     </div>
   </div>
   <div class="ch-footer-bot">
-    <span>CuraHash Open-Source Protocol · MolHash-V2 + AutoDock Vina 1.2.7 + RDKit</span>
+    <span>CuraHash Open-Source Protocol · MolHash-V3 + AutoDock Vina 1.2.7 + RDKit</span>
     <span class="mono">In-silico computational research · Not clinically validated medicines</span>
   </div>
 </footer>
@@ -1035,7 +1035,7 @@ const MINER_HTML: &str = r###"<!doctype html>
     "Puissance de calcul distribuée":"Distributed Computing Power",
     "Les mineurs GPU et CPU rejoignent le réseau en mode SOLO ou PPLNS directement sur n'importe quel nœud complet, sans infrastructure centralisée.":"GPU and CPU miners join the network in SOLO or PPLNS mode directly on any full node, without centralized pool infrastructure.",
     "Docking moléculaire déterministe":"Deterministic Molecular Docking",
-    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V2), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V2), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
+    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V3), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V3), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
     "Résultats ouverts et vérifiables":"Open & Verifiable Results",
     "Les molécules candidates, scores d'affinité, filtres médicinaux (PAINS, Brenk, Lipinski) et structures 3D (.SDF / FAIR JSON) sont publiés librement pour la recherche.":"Candidate molecules, binding affinity scores, medicinal chemistry filters (PAINS, Brenk, Lipinski) and 3D structures (.SDF / FAIR JSON) are openly published for research.",
     "Derniers Blocs Validés":"Latest Validated Blocks","Tous les blocs →":"All blocks →",
@@ -1089,7 +1089,7 @@ const MINER_HTML: &str = r###"<!doctype html>
     "Hauteur":"Height","Hash":"Hash","Méthode":"Method","← Précédent":"← Prev","Suivant →":"Next →","Précédent":"Prev",
     "Fermer ✕":"Close ✕","Exporter CSV":"Export CSV","Hash complet":"Full Hash","Bloc précédent":"Previous Block",
     "Transactions":"Transactions","Formule / Ligand":"Formula / Ligand","Score d'affinité":"Affinity Score",
-    "Algorithme":"Algorithm","MolHash-V2 (1.07B) · déterministe bit-à-bit":"MolHash-V2 (1.07B) · bit-exact deterministic",
+    "Algorithme":"Algorithm","MolHash-V3 (68.7B) · déterministe bit-à-bit":"MolHash-V3 (68.7B) · bit-exact deterministic",
     "Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer",
     "Recherche instantanée par adresse (":"Instant lookup by address (",
     "), hash de transaction, hash de bloc ou hauteur":"), transaction hash, block hash, or height",
@@ -1099,7 +1099,7 @@ const MINER_HTML: &str = r###"<!doctype html>
     "Stats Mineur →":"Miner Stats →","Fiche Transaction":"Transaction Record","Expéditeur":"Sender","Destinataire":"Recipient",
     "Frais":"Fee","Statut / Bloc":"Status / Block","Bloc introuvable.":"Block not found.","Transaction introuvable.":"Transaction not found.",
     // Science (/science)
-    "Criblage déterministe MolHash-V2 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V2 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
+    "Criblage déterministe MolHash-V3 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V3 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
     "Export CSV":"Export CSV","Cadre Méthodologique & Transparence":"Methodological Framework & Transparency",
     "Les scores AutoDock Vina 1.2.7 et les métriques de criblage sont des":"AutoDock Vina 1.2.7 scores and screening metrics are",
     "prédictions informatiques":"computational predictions",
@@ -1117,7 +1117,7 @@ const MINER_HTML: &str = r###"<!doctype html>
     "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets","Rotation déterministe sur chaque bloc CuraHash":"Deterministic rotation on every CuraHash block",
     "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
     "PROTOCOLE & LOGICIELS":"PROTOCOL & SOFTWARE","Pipeline déterministe vérifiable":"Verifiable Deterministic Pipeline",
-    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V2 (1,07 Md combinaisons)":"MolHash-V2 (1.07B combinations)",
+    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V3 (68,7 Md combinaisons)":"MolHash-V3 (68.7B combinations)",
     "lié au consensus PoUW.":"bound to PoUW consensus.","2. Conformères 3D & filtres médicinaux":"2. 3D conformers & medicinal filters",
     "3. Recertification 3D indépendante par":"3. Independent 3D recertification with",
     "sur les structures cristallographiques RCSB PDB officielles.":"against official RCSB PDB crystal structures.",
@@ -1957,7 +1957,7 @@ const SITE_HTML: &str = r###"<!doctype html>
 <section class="ch-hero">
   <div class="ch-hero-inner">
     <div>
-      <span class="ch-badge ch-badge-green"><span class="ch-dot"></span> Testnet Live · MolHash-V2 + AutoDock Vina 1.2.7</span>
+      <span class="ch-badge ch-badge-green"><span class="ch-dot"></span> Testnet Live · MolHash-V3 + AutoDock Vina 1.2.7</span>
       <h1>Turning Computing Power Into Scientific Discovery.</h1>
       <p class="ch-hero-sub">
         CuraHash is a decentralized scientific computing network transforming distributed GPU power into verifiable molecular research.
@@ -2010,7 +2010,7 @@ const SITE_HTML: &str = r###"<!doctype html>
     <div class="ch-step-card">
       <div class="ch-step-num c-cyan">02 · SCIENCE</div>
       <h3>Docking moléculaire déterministe</h3>
-      <p>Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V2), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.</p>
+      <p>Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V3), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.</p>
     </div>
     <div class="ch-step-card">
       <div class="ch-step-num c-green">03 · DISCOVERY</div>
@@ -2086,7 +2086,7 @@ const SITE_HTML: &str = r###"<!doctype html>
     </div>
   </div>
   <div class="ch-footer-bot">
-    <span>CuraHash Open-Source Protocol · MolHash-V2 + AutoDock Vina 1.2.7 + RDKit</span>
+    <span>CuraHash Open-Source Protocol · MolHash-V3 + AutoDock Vina 1.2.7 + RDKit</span>
     <span class="mono">In-silico computational research · Not clinically validated medicines</span>
   </div>
 </footer>
@@ -2141,7 +2141,7 @@ const SITE_HTML: &str = r###"<!doctype html>
     "Puissance de calcul distribuée":"Distributed Computing Power",
     "Les mineurs GPU et CPU rejoignent le réseau en mode SOLO ou PPLNS directement sur n'importe quel nœud complet, sans infrastructure centralisée.":"GPU and CPU miners join the network in SOLO or PPLNS mode directly on any full node, without centralized pool infrastructure.",
     "Docking moléculaire déterministe":"Deterministic Molecular Docking",
-    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V2), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V2), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
+    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V3), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V3), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
     "Résultats ouverts et vérifiables":"Open & Verifiable Results",
     "Les molécules candidates, scores d'affinité, filtres médicinaux (PAINS, Brenk, Lipinski) et structures 3D (.SDF / FAIR JSON) sont publiés librement pour la recherche.":"Candidate molecules, binding affinity scores, medicinal chemistry filters (PAINS, Brenk, Lipinski) and 3D structures (.SDF / FAIR JSON) are openly published for research.",
     "Derniers Blocs Validés":"Latest Validated Blocks","Tous les blocs →":"All blocks →",
@@ -2195,7 +2195,7 @@ const SITE_HTML: &str = r###"<!doctype html>
     "Hauteur":"Height","Hash":"Hash","Méthode":"Method","← Précédent":"← Prev","Suivant →":"Next →","Précédent":"Prev",
     "Fermer ✕":"Close ✕","Exporter CSV":"Export CSV","Hash complet":"Full Hash","Bloc précédent":"Previous Block",
     "Transactions":"Transactions","Formule / Ligand":"Formula / Ligand","Score d'affinité":"Affinity Score",
-    "Algorithme":"Algorithm","MolHash-V2 (1.07B) · déterministe bit-à-bit":"MolHash-V2 (1.07B) · bit-exact deterministic",
+    "Algorithme":"Algorithm","MolHash-V3 (68.7B) · déterministe bit-à-bit":"MolHash-V3 (68.7B) · bit-exact deterministic",
     "Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer",
     "Recherche instantanée par adresse (":"Instant lookup by address (",
     "), hash de transaction, hash de bloc ou hauteur":"), transaction hash, block hash, or height",
@@ -2205,7 +2205,7 @@ const SITE_HTML: &str = r###"<!doctype html>
     "Stats Mineur →":"Miner Stats →","Fiche Transaction":"Transaction Record","Expéditeur":"Sender","Destinataire":"Recipient",
     "Frais":"Fee","Statut / Bloc":"Status / Block","Bloc introuvable.":"Block not found.","Transaction introuvable.":"Transaction not found.",
     // Science (/science)
-    "Criblage déterministe MolHash-V2 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V2 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
+    "Criblage déterministe MolHash-V3 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V3 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
     "Export CSV":"Export CSV","Cadre Méthodologique & Transparence":"Methodological Framework & Transparency",
     "Les scores AutoDock Vina 1.2.7 et les métriques de criblage sont des":"AutoDock Vina 1.2.7 scores and screening metrics are",
     "prédictions informatiques":"computational predictions",
@@ -2223,7 +2223,7 @@ const SITE_HTML: &str = r###"<!doctype html>
     "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets","Rotation déterministe sur chaque bloc CuraHash":"Deterministic rotation on every CuraHash block",
     "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
     "PROTOCOLE & LOGICIELS":"PROTOCOL & SOFTWARE","Pipeline déterministe vérifiable":"Verifiable Deterministic Pipeline",
-    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V2 (1,07 Md combinaisons)":"MolHash-V2 (1.07B combinations)",
+    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V3 (68,7 Md combinaisons)":"MolHash-V3 (68.7B combinations)",
     "lié au consensus PoUW.":"bound to PoUW consensus.","2. Conformères 3D & filtres médicinaux":"2. 3D conformers & medicinal filters",
     "3. Recertification 3D indépendante par":"3. Independent 3D recertification with",
     "sur les structures cristallographiques RCSB PDB officielles.":"against official RCSB PDB crystal structures.",
@@ -2577,32 +2577,6 @@ const POOL_HTML: &str = r###"<!doctype html>
 </header>
 
 <main class="wrap">
-  <style>
-    @keyframes chFlashBorder {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.75); border-color: #facc15; background: linear-gradient(90deg, rgba(234,179,8,0.22), rgba(239,68,68,0.18), rgba(234,179,8,0.22)); }
-      50% { box-shadow: 0 0 22px 2px rgba(239, 68, 68, 0.55); border-color: #f97316; background: linear-gradient(90deg, rgba(239,68,68,0.26), rgba(234,179,8,0.22), rgba(239,68,68,0.26)); }
-    }
-    .ch-v3-flash {
-      animation: chFlashBorder 1.8s ease-in-out infinite;
-      border: 2px solid #facc15;
-      border-radius: 12px;
-      padding: 14px 18px;
-      margin: 0 0 18px 0;
-      color: #fefce8;
-      font-size: 14px;
-      line-height: 1.5;
-    }
-    .ch-v3-flash strong { color: #fde047; }
-    .ch-v3-flash a.ch-v3-btn {
-      display: inline-block; margin-left: 8px; padding: 5px 12px; border-radius: 7px;
-      background: #facc15; color: #0f172a; font-weight: 800; text-decoration: none;
-    }
-    .ch-v3-flash a.ch-v3-btn:hover { background: #fde047; }
-  </style>
-  <div class="ch-v3-flash" id="v3UpgradeBanner">
-    <div><strong>[FR] MISE À JOUR OBLIGATOIRE — MOLHASH-V3 CE SOIR À 22h00 CET (BLOC #1360) :</strong> Passage sur MolHash-V3 (68,7 milliards de molécules + 10/10 cibles PDB HOLO validées). <strong>ZÉRO coin perdu (100 % des soldes conservés, 1 tCURA = 1 CURA Mainnet).</strong> Installez <strong>cura-miner v1.1.0</strong> (auto-switch V2→V3 sans coupure) dès maintenant ! <a class="ch-v3-btn" href="https://github.com/Curahash/curahash/releases/tag/v1.1.0" target="_blank" rel="noopener">Télécharger v1.1.0 / HiveOS →</a></div>
-    <div style="margin-top:6px;opacity:.96"><strong>[EN] MANDATORY UPGRADE — MOLHASH-V3 TONIGHT AT 22:00 CET (BLOCK #1360):</strong> Upgrading to MolHash-V3 (68.7B molecules + 10/10 validated HOLO PDB targets). <strong>ZERO coins lost (100% of balances preserved, 1 tCURA = 1 CURA Mainnet).</strong> Install <strong>cura-miner v1.1.0</strong> (seamless V2→V3 auto-switch, zero downtime) right now! <a class="ch-v3-btn" href="https://github.com/Curahash/curahash/releases/tag/v1.1.0" target="_blank" rel="noopener">Download v1.1.0 / HiveOS →</a></div>
-  </div>
   <div class="ch-page-head">
     <div>
       <h1>Mining Operations Dashboard</h1>
@@ -2779,7 +2753,7 @@ const POOL_HTML: &str = r###"<!doctype html>
     </div>
   </div>
   <div class="ch-footer-bot">
-    <span>CuraHash Open-Source Protocol · MolHash-V2 + AutoDock Vina 1.2.7 + RDKit</span>
+    <span>CuraHash Open-Source Protocol · MolHash-V3 + AutoDock Vina 1.2.7 + RDKit</span>
     <span class="mono">In-silico computational research · Not clinically validated medicines</span>
   </div>
 </footer>
@@ -2834,7 +2808,7 @@ const POOL_HTML: &str = r###"<!doctype html>
     "Puissance de calcul distribuée":"Distributed Computing Power",
     "Les mineurs GPU et CPU rejoignent le réseau en mode SOLO ou PPLNS directement sur n'importe quel nœud complet, sans infrastructure centralisée.":"GPU and CPU miners join the network in SOLO or PPLNS mode directly on any full node, without centralized pool infrastructure.",
     "Docking moléculaire déterministe":"Deterministic Molecular Docking",
-    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V2), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V2), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
+    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V3), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V3), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
     "Résultats ouverts et vérifiables":"Open & Verifiable Results",
     "Les molécules candidates, scores d'affinité, filtres médicinaux (PAINS, Brenk, Lipinski) et structures 3D (.SDF / FAIR JSON) sont publiés librement pour la recherche.":"Candidate molecules, binding affinity scores, medicinal chemistry filters (PAINS, Brenk, Lipinski) and 3D structures (.SDF / FAIR JSON) are openly published for research.",
     "Derniers Blocs Validés":"Latest Validated Blocks","Tous les blocs →":"All blocks →",
@@ -2888,7 +2862,7 @@ const POOL_HTML: &str = r###"<!doctype html>
     "Hauteur":"Height","Hash":"Hash","Méthode":"Method","← Précédent":"← Prev","Suivant →":"Next →","Précédent":"Prev",
     "Fermer ✕":"Close ✕","Exporter CSV":"Export CSV","Hash complet":"Full Hash","Bloc précédent":"Previous Block",
     "Transactions":"Transactions","Formule / Ligand":"Formula / Ligand","Score d'affinité":"Affinity Score",
-    "Algorithme":"Algorithm","MolHash-V2 (1.07B) · déterministe bit-à-bit":"MolHash-V2 (1.07B) · bit-exact deterministic",
+    "Algorithme":"Algorithm","MolHash-V3 (68.7B) · déterministe bit-à-bit":"MolHash-V3 (68.7B) · bit-exact deterministic",
     "Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer",
     "Recherche instantanée par adresse (":"Instant lookup by address (",
     "), hash de transaction, hash de bloc ou hauteur":"), transaction hash, block hash, or height",
@@ -2898,7 +2872,7 @@ const POOL_HTML: &str = r###"<!doctype html>
     "Stats Mineur →":"Miner Stats →","Fiche Transaction":"Transaction Record","Expéditeur":"Sender","Destinataire":"Recipient",
     "Frais":"Fee","Statut / Bloc":"Status / Block","Bloc introuvable.":"Block not found.","Transaction introuvable.":"Transaction not found.",
     // Science (/science)
-    "Criblage déterministe MolHash-V2 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V2 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
+    "Criblage déterministe MolHash-V3 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V3 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
     "Export CSV":"Export CSV","Cadre Méthodologique & Transparence":"Methodological Framework & Transparency",
     "Les scores AutoDock Vina 1.2.7 et les métriques de criblage sont des":"AutoDock Vina 1.2.7 scores and screening metrics are",
     "prédictions informatiques":"computational predictions",
@@ -2916,7 +2890,7 @@ const POOL_HTML: &str = r###"<!doctype html>
     "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets","Rotation déterministe sur chaque bloc CuraHash":"Deterministic rotation on every CuraHash block",
     "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
     "PROTOCOLE & LOGICIELS":"PROTOCOL & SOFTWARE","Pipeline déterministe vérifiable":"Verifiable Deterministic Pipeline",
-    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V2 (1,07 Md combinaisons)":"MolHash-V2 (1.07B combinations)",
+    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V3 (68,7 Md combinaisons)":"MolHash-V3 (68.7B combinations)",
     "lié au consensus PoUW.":"bound to PoUW consensus.","2. Conformères 3D & filtres médicinaux":"2. 3D conformers & medicinal filters",
     "3. Recertification 3D indépendante par":"3. Independent 3D recertification with",
     "sur les structures cristallographiques RCSB PDB officielles.":"against official RCSB PDB crystal structures.",
@@ -3465,7 +3439,7 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
     <div class="ch-kv-grid" id="mBlockKv"></div>
     <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border)">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-        <h3 class="ch-card-title c-purple">Scientific Proof (MolHash-V2)</h3>
+        <h3 id="mSciTitle" class="ch-card-title c-purple">Scientific Proof (MolHash-V3)</h3>
         <a class="ch-btn ch-btn-teal ch-btn-sm" href="/api/discoveries.csv">Exporter CSV</a>
       </div>
       <div class="ch-kv-grid" id="mSciKv"></div>
@@ -3510,7 +3484,7 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
     </div>
   </div>
   <div class="ch-footer-bot">
-    <span>CuraHash Open-Source Protocol · MolHash-V2 + AutoDock Vina 1.2.7 + RDKit</span>
+    <span>CuraHash Open-Source Protocol · MolHash-V3 + AutoDock Vina 1.2.7 + RDKit</span>
     <span class="mono">In-silico computational research · Not clinically validated medicines</span>
   </div>
 </footer>
@@ -3565,7 +3539,7 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
     "Puissance de calcul distribuée":"Distributed Computing Power",
     "Les mineurs GPU et CPU rejoignent le réseau en mode SOLO ou PPLNS directement sur n'importe quel nœud complet, sans infrastructure centralisée.":"GPU and CPU miners join the network in SOLO or PPLNS mode directly on any full node, without centralized pool infrastructure.",
     "Docking moléculaire déterministe":"Deterministic Molecular Docking",
-    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V2), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V2), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
+    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V3), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V3), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
     "Résultats ouverts et vérifiables":"Open & Verifiable Results",
     "Les molécules candidates, scores d'affinité, filtres médicinaux (PAINS, Brenk, Lipinski) et structures 3D (.SDF / FAIR JSON) sont publiés librement pour la recherche.":"Candidate molecules, binding affinity scores, medicinal chemistry filters (PAINS, Brenk, Lipinski) and 3D structures (.SDF / FAIR JSON) are openly published for research.",
     "Derniers Blocs Validés":"Latest Validated Blocks","Tous les blocs →":"All blocks →",
@@ -3619,7 +3593,7 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
     "Hauteur":"Height","Hash":"Hash","Méthode":"Method","← Précédent":"← Prev","Suivant →":"Next →","Précédent":"Prev",
     "Fermer ✕":"Close ✕","Exporter CSV":"Export CSV","Hash complet":"Full Hash","Bloc précédent":"Previous Block",
     "Transactions":"Transactions","Formule / Ligand":"Formula / Ligand","Score d'affinité":"Affinity Score",
-    "Algorithme":"Algorithm","MolHash-V2 (1.07B) · déterministe bit-à-bit":"MolHash-V2 (1.07B) · bit-exact deterministic",
+    "Algorithme":"Algorithm","MolHash-V3 (68.7B) · déterministe bit-à-bit":"MolHash-V3 (68.7B) · bit-exact deterministic",
     "Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer",
     "Recherche instantanée par adresse (":"Instant lookup by address (",
     "), hash de transaction, hash de bloc ou hauteur":"), transaction hash, block hash, or height",
@@ -3629,7 +3603,7 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
     "Stats Mineur →":"Miner Stats →","Fiche Transaction":"Transaction Record","Expéditeur":"Sender","Destinataire":"Recipient",
     "Frais":"Fee","Statut / Bloc":"Status / Block","Bloc introuvable.":"Block not found.","Transaction introuvable.":"Transaction not found.",
     // Science (/science)
-    "Criblage déterministe MolHash-V2 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V2 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
+    "Criblage déterministe MolHash-V3 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V3 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
     "Export CSV":"Export CSV","Cadre Méthodologique & Transparence":"Methodological Framework & Transparency",
     "Les scores AutoDock Vina 1.2.7 et les métriques de criblage sont des":"AutoDock Vina 1.2.7 scores and screening metrics are",
     "prédictions informatiques":"computational predictions",
@@ -3647,7 +3621,7 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
     "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets","Rotation déterministe sur chaque bloc CuraHash":"Deterministic rotation on every CuraHash block",
     "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
     "PROTOCOLE & LOGICIELS":"PROTOCOL & SOFTWARE","Pipeline déterministe vérifiable":"Verifiable Deterministic Pipeline",
-    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V2 (1,07 Md combinaisons)":"MolHash-V2 (1.07B combinations)",
+    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V3 (68,7 Md combinaisons)":"MolHash-V3 (68.7B combinations)",
     "lié au consensus PoUW.":"bound to PoUW consensus.","2. Conformères 3D & filtres médicinaux":"2. 3D conformers & medicinal filters",
     "3. Recertification 3D indépendante par":"3. Independent 3D recertification with",
     "sur les structures cristallographiques RCSB PDB officielles.":"against official RCSB PDB crystal structures.",
@@ -3919,12 +3893,15 @@ async function openBlockDetail(id){
       <div class="k">Récompense</div><div class="v mono c-green">${b.reward_cura ?? '10.00000000 CURA'}</div>
       <div class="k">Transactions</div><div class="v mono">${b.tx_count ?? (b.transactions?b.transactions.length:0)}</div>`;
     const aff = b.affinity_kcal != null ? Number(b.affinity_kcal).toFixed(3)+' kcal/mol' : (hdr.affinity_mkcal != null ? (Number(hdr.affinity_mkcal)/1000).toFixed(3)+' kcal/mol' : '—');
+    const algo = b.algorithm || (Number(b.height ?? hdr.height ?? 0) >= 1360 ? 'MolHash-V3 (68.7B)' : 'MolHash-V2 (1.07B)');
+    const sciT = document.getElementById('mSciTitle');
+    if (sciT) sciT.textContent = 'Scientific Proof (' + algo.split(' ')[0] + ')';
     document.getElementById('mSciKv').innerHTML = `
       <div class="k">Cible PDB</div><div class="v mono">${hdr.target_id || b.target_id || '—'}</div>
       <div class="k">Formule / Ligand</div><div class="v mono">${b.formula || hdr.ligand_hash || '—'}</div>
       <div class="k">Score d'affinité</div><div class="v mono c-purple"><strong>${aff}</strong></div>
       <div class="k">Nonce</div><div class="v mono">${hdr.nonce ?? b.nonce ?? '—'}</div>
-      <div class="k">Algorithme</div><div class="v">MolHash-V2 (1.07B) · déterministe bit-à-bit</div>`;
+      <div class="k">Algorithme</div><div class="v">${algo} · déterministe bit-à-bit</div>`;
     document.getElementById('blkModal').classList.add('open');
   } catch(e){ console.error(e); }
 }
@@ -4101,7 +4078,7 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
     </div>
   </div>
   <div class="ch-footer-bot">
-    <span>CuraHash Open-Source Protocol · MolHash-V2 + AutoDock Vina 1.2.7 + RDKit</span>
+    <span>CuraHash Open-Source Protocol · MolHash-V3 + AutoDock Vina 1.2.7 + RDKit</span>
     <span class="mono">In-silico computational research · Not clinically validated medicines</span>
   </div>
 </footer>
@@ -4156,7 +4133,7 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
     "Puissance de calcul distribuée":"Distributed Computing Power",
     "Les mineurs GPU et CPU rejoignent le réseau en mode SOLO ou PPLNS directement sur n'importe quel nœud complet, sans infrastructure centralisée.":"GPU and CPU miners join the network in SOLO or PPLNS mode directly on any full node, without centralized pool infrastructure.",
     "Docking moléculaire déterministe":"Deterministic Molecular Docking",
-    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V2), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V2), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
+    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V3), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V3), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
     "Résultats ouverts et vérifiables":"Open & Verifiable Results",
     "Les molécules candidates, scores d'affinité, filtres médicinaux (PAINS, Brenk, Lipinski) et structures 3D (.SDF / FAIR JSON) sont publiés librement pour la recherche.":"Candidate molecules, binding affinity scores, medicinal chemistry filters (PAINS, Brenk, Lipinski) and 3D structures (.SDF / FAIR JSON) are openly published for research.",
     "Derniers Blocs Validés":"Latest Validated Blocks","Tous les blocs →":"All blocks →",
@@ -4210,7 +4187,7 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
     "Hauteur":"Height","Hash":"Hash","Méthode":"Method","← Précédent":"← Prev","Suivant →":"Next →","Précédent":"Prev",
     "Fermer ✕":"Close ✕","Exporter CSV":"Export CSV","Hash complet":"Full Hash","Bloc précédent":"Previous Block",
     "Transactions":"Transactions","Formule / Ligand":"Formula / Ligand","Score d'affinité":"Affinity Score",
-    "Algorithme":"Algorithm","MolHash-V2 (1.07B) · déterministe bit-à-bit":"MolHash-V2 (1.07B) · bit-exact deterministic",
+    "Algorithme":"Algorithm","MolHash-V3 (68.7B) · déterministe bit-à-bit":"MolHash-V3 (68.7B) · bit-exact deterministic",
     "Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer",
     "Recherche instantanée par adresse (":"Instant lookup by address (",
     "), hash de transaction, hash de bloc ou hauteur":"), transaction hash, block hash, or height",
@@ -4220,7 +4197,7 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
     "Stats Mineur →":"Miner Stats →","Fiche Transaction":"Transaction Record","Expéditeur":"Sender","Destinataire":"Recipient",
     "Frais":"Fee","Statut / Bloc":"Status / Block","Bloc introuvable.":"Block not found.","Transaction introuvable.":"Transaction not found.",
     // Science (/science)
-    "Criblage déterministe MolHash-V2 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V2 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
+    "Criblage déterministe MolHash-V3 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V3 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
     "Export CSV":"Export CSV","Cadre Méthodologique & Transparence":"Methodological Framework & Transparency",
     "Les scores AutoDock Vina 1.2.7 et les métriques de criblage sont des":"AutoDock Vina 1.2.7 scores and screening metrics are",
     "prédictions informatiques":"computational predictions",
@@ -4238,7 +4215,7 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
     "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets","Rotation déterministe sur chaque bloc CuraHash":"Deterministic rotation on every CuraHash block",
     "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
     "PROTOCOLE & LOGICIELS":"PROTOCOL & SOFTWARE","Pipeline déterministe vérifiable":"Verifiable Deterministic Pipeline",
-    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V2 (1,07 Md combinaisons)":"MolHash-V2 (1.07B combinations)",
+    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V3 (68,7 Md combinaisons)":"MolHash-V3 (68.7B combinations)",
     "lié au consensus PoUW.":"bound to PoUW consensus.","2. Conformères 3D & filtres médicinaux":"2. 3D conformers & medicinal filters",
     "3. Recertification 3D indépendante par":"3. Independent 3D recertification with",
     "sur les structures cristallographiques RCSB PDB officielles.":"against official RCSB PDB crystal structures.",
@@ -4530,7 +4507,7 @@ async function inspectBlock(id){
       <div class="k">Timestamp</div><div class="v">${hdr.timestamp?new Date(hdr.timestamp*1000).toLocaleString():'—'}</div>
       <div class="k">Difficulté</div><div class="v mono">${Number(hdr.difficulty??b.difficulty??0).toLocaleString()}</div>
       <div class="k">Cible PDB</div><div class="v mono c-cyan">${hdr.target_id || b.target_id || '—'}</div>
-      <div class="k">Affinité MolHash-V2</div><div class="v mono c-purple"><strong>${aff}</strong></div>
+      <div class="k">Affinité MolHash-V3</div><div class="v mono c-purple"><strong>${aff}</strong></div>
     </div>`);
 }
 
@@ -4633,7 +4610,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
   <div class="ch-page-head">
     <div>
       <h1>Scientific Research Explorer</h1>
-      <p>Criblage déterministe MolHash-V2 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)</p>
+      <p>Criblage déterministe MolHash-V3 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <a class="ch-btn ch-btn-teal ch-btn-sm" href="/api/certified.sdf">Multi-SDF 3D</a>
@@ -4749,7 +4726,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
       <div class="ch-step-card">
         <div class="ch-step-num c-cyan">PROTOCOLE &amp; LOGICIELS</div>
         <h3>Pipeline déterministe vérifiable</h3>
-        <p class="small muted">1. Criblage déterministe <strong>MolHash-V2 (1,07 Md combinaisons)</strong> lié au consensus PoUW.<br>
+        <p class="small muted">1. Criblage déterministe <strong>MolHash-V3 (68,7 Md combinaisons)</strong> lié au consensus PoUW.<br>
         2. Conformères 3D &amp; filtres médicinaux <strong>RDKit 2026.09.3</strong> (PAINS, Brenk, Lipinski, Veber, QED, TPSA).<br>
         3. Recertification 3D indépendante par <strong>AutoDock Vina 1.2.7</strong> sur les structures cristallographiques RCSB PDB officielles.</p>
       </div>
@@ -4816,7 +4793,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     </div>
   </div>
   <div class="ch-footer-bot">
-    <span>CuraHash Open-Source Protocol · MolHash-V2 + AutoDock Vina 1.2.7 + RDKit</span>
+    <span>CuraHash Open-Source Protocol · MolHash-V3 + AutoDock Vina 1.2.7 + RDKit</span>
     <span class="mono">In-silico computational research · Not clinically validated medicines</span>
   </div>
 </footer>
@@ -4871,7 +4848,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     "Puissance de calcul distribuée":"Distributed Computing Power",
     "Les mineurs GPU et CPU rejoignent le réseau en mode SOLO ou PPLNS directement sur n'importe quel nœud complet, sans infrastructure centralisée.":"GPU and CPU miners join the network in SOLO or PPLNS mode directly on any full node, without centralized pool infrastructure.",
     "Docking moléculaire déterministe":"Deterministic Molecular Docking",
-    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V2), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V2), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
+    "Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V3), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.":"Every hash evaluates ligands against 10 real RCSB PDB biological targets (MolHash-V3), then top candidates are independently recertified in 3D by AutoDock Vina 1.2.7 and RDKit.",
     "Résultats ouverts et vérifiables":"Open & Verifiable Results",
     "Les molécules candidates, scores d'affinité, filtres médicinaux (PAINS, Brenk, Lipinski) et structures 3D (.SDF / FAIR JSON) sont publiés librement pour la recherche.":"Candidate molecules, binding affinity scores, medicinal chemistry filters (PAINS, Brenk, Lipinski) and 3D structures (.SDF / FAIR JSON) are openly published for research.",
     "Derniers Blocs Validés":"Latest Validated Blocks","Tous les blocs →":"All blocks →",
@@ -4925,7 +4902,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     "Hauteur":"Height","Hash":"Hash","Méthode":"Method","← Précédent":"← Prev","Suivant →":"Next →","Précédent":"Prev",
     "Fermer ✕":"Close ✕","Exporter CSV":"Export CSV","Hash complet":"Full Hash","Bloc précédent":"Previous Block",
     "Transactions":"Transactions","Formule / Ligand":"Formula / Ligand","Score d'affinité":"Affinity Score",
-    "Algorithme":"Algorithm","MolHash-V2 (1.07B) · déterministe bit-à-bit":"MolHash-V2 (1.07B) · bit-exact deterministic",
+    "Algorithme":"Algorithm","MolHash-V3 (68.7B) · déterministe bit-à-bit":"MolHash-V3 (68.7B) · bit-exact deterministic",
     "Explorateur Blockchain CuraHash":"CuraHash Blockchain Explorer",
     "Recherche instantanée par adresse (":"Instant lookup by address (",
     "), hash de transaction, hash de bloc ou hauteur":"), transaction hash, block hash, or height",
@@ -4935,7 +4912,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     "Stats Mineur →":"Miner Stats →","Fiche Transaction":"Transaction Record","Expéditeur":"Sender","Destinataire":"Recipient",
     "Frais":"Fee","Statut / Bloc":"Status / Block","Bloc introuvable.":"Block not found.","Transaction introuvable.":"Transaction not found.",
     // Science (/science)
-    "Criblage déterministe MolHash-V2 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V2 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
+    "Criblage déterministe MolHash-V3 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)":"Deterministic MolHash-V3 screening · AutoDock Vina 1.2.7 3D recertification + RDKit medicinal filters (PAINS, Brenk, Lipinski, Veber)",
     "Export CSV":"Export CSV","Cadre Méthodologique & Transparence":"Methodological Framework & Transparency",
     "Les scores AutoDock Vina 1.2.7 et les métriques de criblage sont des":"AutoDock Vina 1.2.7 scores and screening metrics are",
     "prédictions informatiques":"computational predictions",
@@ -4953,7 +4930,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     "10 Cibles Thérapeutiques PDB":"10 Therapeutic PDB Targets","Rotation déterministe sur chaque bloc CuraHash":"Deterministic rotation on every CuraHash block",
     "Scientific Evidence — Méthodologie, Cibles PDB & Reproductibilité":"Scientific Evidence — Methodology, PDB Targets & Reproducibility",
     "PROTOCOLE & LOGICIELS":"PROTOCOL & SOFTWARE","Pipeline déterministe vérifiable":"Verifiable Deterministic Pipeline",
-    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V2 (1,07 Md combinaisons)":"MolHash-V2 (1.07B combinations)",
+    "1. Criblage déterministe":"1. Deterministic screening","MolHash-V3 (68,7 Md combinaisons)":"MolHash-V3 (68.7B combinations)",
     "lié au consensus PoUW.":"bound to PoUW consensus.","2. Conformères 3D & filtres médicinaux":"2. 3D conformers & medicinal filters",
     "3. Recertification 3D indépendante par":"3. Independent 3D recertification with",
     "sur les structures cristallographiques RCSB PDB officielles.":"against official RCSB PDB crystal structures.",
@@ -5289,7 +5266,7 @@ function renderValSteps(status){
     EXPERIMENTALLY_VALIDATED: '4. EXPERIMENTALLY_VALIDATED'
   };
   const subs = {
-    GENERATED: 'MolHash-V2 déterministe',
+    GENERATED: 'MolHash-V3 déterministe',
     DOCKED: 'AutoDock Vina 1.2.7 (3D)',
     COMPUTATIONALLY_VALIDATED: 'Contrôle RMSD + multi-seed + Vinardo',
     EXPERIMENTALLY_VALIDATED: 'Essai wet-lab IC50 (jamais in silico)'
