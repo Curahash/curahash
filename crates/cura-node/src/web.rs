@@ -892,6 +892,12 @@ const MINER_HTML: &str = r###"<!doctype html>
     </div>
   </nav>
 </header>
+<div id="ch-node-update-banner" style="background:linear-gradient(90deg,rgba(245,158,11,.18),rgba(239,68,68,.16),rgba(245,158,11,.18));border-bottom:1px solid rgba(245,158,11,.45);color:#fef3c7;padding:10px 16px;font-size:13px;line-height:1.45;text-align:center;">
+  <div style="max-width:1200px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;">
+    <span style="background:#f59e0b;color:#0b1120;font-weight:800;padding:2px 8px;border-radius:999px;font-size:11px;letter-spacing:.04em;">NODE OPERATORS / OPÉRATEURS DE NŒUDS</span>
+    <span><strong>Rotation des maladies active (#2120+ · Cancer → Alzheimer → Parkinson → AMR) :</strong> mettez à jour votre nœud (<code style="background:rgba(15,23,42,.7);padding:2px 6px;border-radius:4px;color:#fde68a;">git pull &amp;&amp; cargo build --release --bin cura-node</code>) · <em>Node operators: please rebuild cura-node to stay synced.</em> <span style="color:#86efac;font-weight:600;">Miners v1.1.0: NO update needed / Mineurs : aucune MAJ requise.</span></span>
+  </div>
+</div>
 
 <main class="wrap">
   <div class="ch-page-head">
@@ -1968,6 +1974,12 @@ const SITE_HTML: &str = r###"<!doctype html>
     </div>
   </nav>
 </header>
+<div id="ch-node-update-banner" style="background:linear-gradient(90deg,rgba(245,158,11,.18),rgba(239,68,68,.16),rgba(245,158,11,.18));border-bottom:1px solid rgba(245,158,11,.45);color:#fef3c7;padding:10px 16px;font-size:13px;line-height:1.45;text-align:center;">
+  <div style="max-width:1200px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;">
+    <span style="background:#f59e0b;color:#0b1120;font-weight:800;padding:2px 8px;border-radius:999px;font-size:11px;letter-spacing:.04em;">NODE OPERATORS / OPÉRATEURS DE NŒUDS</span>
+    <span><strong>Rotation des maladies active (#2120+ · Cancer → Alzheimer → Parkinson → AMR) :</strong> mettez à jour votre nœud (<code style="background:rgba(15,23,42,.7);padding:2px 6px;border-radius:4px;color:#fde68a;">git pull &amp;&amp; cargo build --release --bin cura-node</code>) · <em>Node operators: please rebuild cura-node to stay synced.</em> <span style="color:#86efac;font-weight:600;">Miners v1.1.0: NO update needed / Mineurs : aucune MAJ requise.</span></span>
+  </div>
+</div>
 
 <!-- Hero with Live Interactive 3D Molecular Visualization -->
 <section class="ch-hero">
@@ -2628,6 +2640,12 @@ const POOL_HTML: &str = r###"<!doctype html>
     </div>
   </nav>
 </header>
+<div id="ch-node-update-banner" style="background:linear-gradient(90deg,rgba(245,158,11,.18),rgba(239,68,68,.16),rgba(245,158,11,.18));border-bottom:1px solid rgba(245,158,11,.45);color:#fef3c7;padding:10px 16px;font-size:13px;line-height:1.45;text-align:center;">
+  <div style="max-width:1200px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;">
+    <span style="background:#f59e0b;color:#0b1120;font-weight:800;padding:2px 8px;border-radius:999px;font-size:11px;letter-spacing:.04em;">NODE OPERATORS / OPÉRATEURS DE NŒUDS</span>
+    <span><strong>Rotation des maladies active (#2120+ · Cancer → Alzheimer → Parkinson → AMR) :</strong> mettez à jour votre nœud (<code style="background:rgba(15,23,42,.7);padding:2px 6px;border-radius:4px;color:#fde68a;">git pull &amp;&amp; cargo build --release --bin cura-node</code>) · <em>Node operators: please rebuild cura-node to stay synced.</em> <span style="color:#86efac;font-weight:600;">Miners v1.1.0: NO update needed / Mineurs : aucune MAJ requise.</span></span>
+  </div>
+</div>
 
 <main class="wrap">
   <div class="ch-page-head">
@@ -3433,6 +3451,12 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
     </div>
   </nav>
 </header>
+<div id="ch-node-update-banner" style="background:linear-gradient(90deg,rgba(245,158,11,.18),rgba(239,68,68,.16),rgba(245,158,11,.18));border-bottom:1px solid rgba(245,158,11,.45);color:#fef3c7;padding:10px 16px;font-size:13px;line-height:1.45;text-align:center;">
+  <div style="max-width:1200px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;">
+    <span style="background:#f59e0b;color:#0b1120;font-weight:800;padding:2px 8px;border-radius:999px;font-size:11px;letter-spacing:.04em;">NODE OPERATORS / OPÉRATEURS DE NŒUDS</span>
+    <span><strong>Rotation des maladies active (#2120+ · Cancer → Alzheimer → Parkinson → AMR) :</strong> mettez à jour votre nœud (<code style="background:rgba(15,23,42,.7);padding:2px 6px;border-radius:4px;color:#fde68a;">git pull &amp;&amp; cargo build --release --bin cura-node</code>) · <em>Node operators: please rebuild cura-node to stay synced.</em> <span style="color:#86efac;font-weight:600;">Miners v1.1.0: NO update needed / Mineurs : aucune MAJ requise.</span></span>
+  </div>
+</div>
 
 <main class="wrap">
   <div class="ch-page-head">
@@ -4041,6 +4065,12 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
     </div>
   </nav>
 </header>
+<div id="ch-node-update-banner" style="background:linear-gradient(90deg,rgba(245,158,11,.18),rgba(239,68,68,.16),rgba(245,158,11,.18));border-bottom:1px solid rgba(245,158,11,.45);color:#fef3c7;padding:10px 16px;font-size:13px;line-height:1.45;text-align:center;">
+  <div style="max-width:1200px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;">
+    <span style="background:#f59e0b;color:#0b1120;font-weight:800;padding:2px 8px;border-radius:999px;font-size:11px;letter-spacing:.04em;">NODE OPERATORS / OPÉRATEURS DE NŒUDS</span>
+    <span><strong>Rotation des maladies active (#2120+ · Cancer → Alzheimer → Parkinson → AMR) :</strong> mettez à jour votre nœud (<code style="background:rgba(15,23,42,.7);padding:2px 6px;border-radius:4px;color:#fde68a;">git pull &amp;&amp; cargo build --release --bin cura-node</code>) · <em>Node operators: please rebuild cura-node to stay synced.</em> <span style="color:#86efac;font-weight:600;">Miners v1.1.0: NO update needed / Mineurs : aucune MAJ requise.</span></span>
+  </div>
+</div>
 
 <main class="wrap">
   <div class="ch-page-head">
@@ -4658,6 +4688,12 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     </div>
   </nav>
 </header>
+<div id="ch-node-update-banner" style="background:linear-gradient(90deg,rgba(245,158,11,.18),rgba(239,68,68,.16),rgba(245,158,11,.18));border-bottom:1px solid rgba(245,158,11,.45);color:#fef3c7;padding:10px 16px;font-size:13px;line-height:1.45;text-align:center;">
+  <div style="max-width:1200px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;">
+    <span style="background:#f59e0b;color:#0b1120;font-weight:800;padding:2px 8px;border-radius:999px;font-size:11px;letter-spacing:.04em;">NODE OPERATORS / OPÉRATEURS DE NŒUDS</span>
+    <span><strong>Rotation des maladies active (#2120+ · Cancer → Alzheimer → Parkinson → AMR) :</strong> mettez à jour votre nœud (<code style="background:rgba(15,23,42,.7);padding:2px 6px;border-radius:4px;color:#fde68a;">git pull &amp;&amp; cargo build --release --bin cura-node</code>) · <em>Node operators: please rebuild cura-node to stay synced.</em> <span style="color:#86efac;font-weight:600;">Miners v1.1.0: NO update needed / Mineurs : aucune MAJ requise.</span></span>
+  </div>
+</div>
 
 <main class="wrap">
   <div class="ch-page-head">
@@ -5596,6 +5632,12 @@ footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--border
     </div>
   </nav>
 </header>
+<div id="ch-node-update-banner" style="background:linear-gradient(90deg,rgba(245,158,11,.18),rgba(239,68,68,.16),rgba(245,158,11,.18));border-bottom:1px solid rgba(245,158,11,.45);color:#fef3c7;padding:10px 16px;font-size:13px;line-height:1.45;text-align:center;">
+  <div style="max-width:1200px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;">
+    <span style="background:#f59e0b;color:#0b1120;font-weight:800;padding:2px 8px;border-radius:999px;font-size:11px;letter-spacing:.04em;">NODE OPERATORS / OPÉRATEURS DE NŒUDS</span>
+    <span><strong>Rotation des maladies active (#2120+ · Cancer → Alzheimer → Parkinson → AMR) :</strong> mettez à jour votre nœud (<code style="background:rgba(15,23,42,.7);padding:2px 6px;border-radius:4px;color:#fde68a;">git pull &amp;&amp; cargo build --release --bin cura-node</code>) · <em>Node operators: please rebuild cura-node to stay synced.</em> <span style="color:#86efac;font-weight:600;">Miners v1.1.0: NO update needed / Mineurs : aucune MAJ requise.</span></span>
+  </div>
+</div>
 <div class="wrap">
   <div class="warn"><strong>100 % Non-Custodial (côté navigateur) :</strong> ta clé privée Ed25519 est générée et signée localement via WebCrypto + BLAKE3 + Bech32m. <strong>Aucune clé privée ne quitte jamais ton navigateur.</strong> Sauvegarde ton fichier keystore chiffré avant de fermer l'onglet.</div>
 
