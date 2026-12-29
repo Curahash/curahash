@@ -1928,7 +1928,17 @@ const SITE_HTML: &str = r###"<!doctype html>
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
-<title>CuraHash — Decentralized Computing for Scientific Discovery</title>
+<title>CuraHash — Recherche Médicale Décentralisée (Antibiorésistance, Cancer, Alzheimer, Parkinson)</title>
+<meta name="description" content="CuraHash est un réseau scientifique décentralisé (Proof-of-Useful-Work) qui transforme la puissance GPU en criblage moléculaire in silico ouvert (MolHash-V3, AutoDock Vina 1.2.7, Vinardo, RDKit) pour la recherche contre l'antibiorésistance, le cancer, Alzheimer et Parkinson.">
+<meta name="keywords" content="CuraHash, Proof of Useful Work, recherche médicale décentralisée, docking moléculaire, AutoDock Vina, cancer, Alzheimer, Parkinson, antibiorésistance, science ouverte, in silico">
+<link rel="canonical" href="https://curahash.be/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://curahash.be/">
+<meta property="og:title" content="CuraHash — Recherche Médicale Décentralisée par Proof-of-Useful-Work">
+<meta property="og:description" content="Criblage moléculaire 3D ouvert et vérifiable (AutoDock Vina 1.2.7 + RDKit) : antibiorésistance en cours, campagnes Cancer, Alzheimer et Parkinson calibrées (10/10 HOLO < 1,50 Å).">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"ResearchProject","name":"CuraHash","url":"https://curahash.be","description":"Réseau scientifique décentralisé de criblage moléculaire in silico (Proof-of-Useful-Work) dédié à la recherche ouverte contre l'antibiorésistance, le cancer, la maladie d'Alzheimer et la maladie de Parkinson.","sameAs":["https://github.com/Curahash/curahash"]}
+</script>
 <link rel="stylesheet" href="/theme.css">
 <script src="/3dmol-min.js" defer></script>
 </head>
@@ -2018,6 +2028,43 @@ const SITE_HTML: &str = r###"<!doctype html>
       <p>Les molécules candidates, scores d'affinité, filtres médicinaux (PAINS, Brenk, Lipinski) et structures 3D (.SDF / FAIR JSON) sont publiés librement pour la recherche.</p>
     </div>
   </div>
+
+  <!-- Mission Scientifique & Saisons de Recherche (SEO & Transparence) -->
+  <section class="ch-card" style="margin-top:24px">
+    <div class="ch-card-head">
+      <h2 class="ch-card-title">Notre Mission Scientifique &amp; Prochaines Maladies Ciblées</h2>
+      <span class="ch-badge ch-badge-green">Science Ouverte · Données 3D Publiques</span>
+    </div>
+    <p style="margin:0 0 14px;color:var(--text-2);line-height:1.65">
+      <strong>CuraHash n'est pas un simple réseau de minage :</strong> au lieu de dépenser la puissance des cartes graphiques sur des calculs cryptographiques sans utilité, chaque bloc miné crible des candidats médicaments en 3D (<strong>68,7 milliards</strong> de molécules via <code>MolHash-V3</code>) dans de vraies poches protéiques expérimentales (RCSB PDB). Les meilleurs candidats sont ensuite recertifiés de façon indépendante par <strong>AutoDock Vina 1.2.7, Vinardo, contrôles HOLO, decoys appariés et filtres médicinaux RDKit</strong>, puis publiés librement (fichiers <code>.SDF</code> 3D &amp; InChIKey) pour les universités et laboratoires.
+    </p>
+    <div class="ch-grid-2" style="gap:14px">
+      <div class="ch-step-card" style="margin:0">
+        <div class="ch-step-num c-green">SAISON 1 · EN COURS</div>
+        <h3>Antibiorésistance &amp; Pathogènes Prioritaires (OMS)</h3>
+        <p style="margin-bottom:8px">10 cibles bactériennes et virales HOLO calibrées (<code>RMSD 0,37–1,79 Å</code>) actuellement criblées en direct sur le réseau : <strong>MRSA</strong>, <em>A. baumannii</em>, <em>P. aeruginosa</em>, <em>E. coli</em> (ESKAPE), Tuberculose MDR-TB, Paludisme et SARS-CoV-2.</p>
+        <a class="small" href="/science">Voir les molécules certifiées en direct →</a>
+      </div>
+      <div class="ch-step-card" style="margin:0">
+        <div class="ch-step-num c-purple">SAISON 2 · CALIBRÉE (10/10 HOLO &lt; 1,50 Å)</div>
+        <h3>Cancer (Oncologie)</h3>
+        <p style="margin-bottom:0">4 cibles oncologiques humaines déjà calibrées par re-docking AutoDock Vina : <strong>BRAF V600E</strong> (<code>3OG7</code> · Mélanome, <code>0,56 Å</code>), <strong>BCR-ABL1</strong> (<code>2HYY</code> · Leucémie, <code>0,78 Å</code>), <strong>Récepteur Œstrogène α</strong> (<code>3ERT</code> · Cancer du sein, <code>1,16 Å</code>) et <strong>PARP1</strong> (<code>5DS3</code> · Sein / Ovaire, <code>1,46 Å</code>).</p>
+      </div>
+      <div class="ch-step-card" style="margin:0">
+        <div class="ch-step-num c-cyan">SAISON 2 · CALIBRÉE (10/10 HOLO &lt; 1,50 Å)</div>
+        <h3>Maladie d'Alzheimer</h3>
+        <p style="margin-bottom:0">3 cibles humaines déjà calibrées sur les voies cholinergique et amyloïde : <strong>Acétylcholinestérase AChE</strong> (<code>4EY7</code> Donépézil, <code>0,50 Å</code> &amp; <code>4EY6</code> Galantamine, <code>0,77 Å</code>) et <strong>β-Sécrétase BACE1</strong> (<code>2ZJM</code>, <code>1,15 Å</code>).</p>
+      </div>
+      <div class="ch-step-card" style="margin:0">
+        <div class="ch-step-num c-blue">SAISON 2 · CALIBRÉE (10/10 HOLO &lt; 1,50 Å)</div>
+        <h3>Maladie de Parkinson</h3>
+        <p style="margin-bottom:0">3 cibles dopaminergiques humaines déjà calibrées : <strong>Monoamine Oxydase B (MAO-B)</strong> (<code>4A79</code>, <code>0,73 Å</code> &amp; <code>2V5Z</code> Safinamide, <code>1,39 Å</code>) et <strong>Récepteur Dopamine D3</strong> (<code>3PBL</code>, <code>1,27 Å</code>).</p>
+      </div>
+    </div>
+    <p class="small muted" style="margin:14px 0 0;line-height:1.5">
+      Grâce aux poches 3D dynamiques de <code>MolHash-V3</code>, le réseau pourra passer d'une saison scientifique à l'autre <strong>sans jamais changer de mineur</strong>. <em>Transparence scientifique :</em> les molécules certifiées par CuraHash sont des <strong>candidats in silico</strong> (validation computationnelle uniquement) destinés à guider et accélérer les essais expérimentaux (<em>in vitro</em> / <em>in vivo</em>) par des laboratoires indépendants.
+    </p>
+  </section>
 
   <!-- Live Network Activity: Recent Blocks + Certified Molecules -->
   <div class="ch-grid-2" style="margin-top:24px">
