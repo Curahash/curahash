@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use bech32::{Bech32m, Hrp};
 use cura_pouw::{
-    build_target, difficulty_to_target, evaluate_candidate_at_height, genesis_targets, hash_meets_target, v3_holo_targets, V3_ACTIVATION_HEIGHT,
+    build_target, difficulty_to_target, evaluate_candidate_at_height, genesis_targets, hash_meets_target, all_holo_targets, season_targets_for_height, v3_holo_targets, SEASON_ROTATION_HEIGHT, V3_ACTIVATION_HEIGHT,
     MolecularCandidate, ProteinTarget,
 };
 use ed25519_dalek::{Signature, VerifyingKey};
@@ -431,7 +431,11 @@ impl ChainState {
     /// Resolve a target by `target_id` at a given block height:
     /// uses the 10 validated HOLO targets for height >= V3_ACTIVATION_HEIGHT.
     pub fn target_for_height(&self, target_id: &str, height: u64) -> Option<ProteinTarget> {
-        if height >= V3_ACTIVATION_HEIGHT {
+        if height >= SEASON_ROTATION_HEIGHT {
+            if let Some(t) = all_holo_targets().into_iter().find(|t| t.target_id == target_id) {
+                return Some(t);
+            }
+        } else if height >= V3_ACTIVATION_HEIGHT {
             if let Some(t) = v3_holo_targets().into_iter().find(|t| t.target_id == target_id) {
                 return Some(t);
             }
@@ -439,8 +443,14 @@ impl ChainState {
         self.campaigns.get(target_id).map(|c| c.target.clone())
     }
 
-    /// Height-aware owned target selection for mining templates.
+    /// Height-aware owned target selection for mining templates (automatic disease season rotation).
     pub fn active_target_owned(&self, height: u64) -> ProteinTarget {
+        if height >= SEASON_ROTATION_HEIGHT {
+            let pool = season_targets_for_height(height);
+            if !pool.is_empty() {
+                return pool[(height as usize) % pool.len()].clone();
+            }
+        }
         let base = self.active_target_for_height(height);
         self.target_for_height(&base.target_id, height).unwrap_or_else(|| base.clone())
     }

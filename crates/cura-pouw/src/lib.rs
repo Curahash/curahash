@@ -4,12 +4,15 @@
 
 pub mod pdb_pockets;
 pub mod pdb_pockets_v3;
+pub mod pdb_pockets_onco_neuro;
 pub mod smiles_lib;
 pub mod smiles_lib_v3;
 
 /// Block height at which MolHash-V3 (256x128 chemical space + 10/10 validated HOLO PDB targets)
 /// activates automatically on the main Testnet (~22:00 CET, Dec 28 2026). All V2 balances preserved.
 pub const V3_ACTIVATION_HEIGHT: u64 = 1360;
+pub const SEASON_ROTATION_HEIGHT: u64 = 2120;
+pub const SEASON_PERIOD_BLOCKS: u64 = 360;
 
 use serde::{Deserialize, Serialize};
 
@@ -431,6 +434,89 @@ pub fn v3_holo_targets() -> Vec<ProteinTarget> {
         min_affinity_mkcal: -4_500,
         pocket_atoms: pdb_atoms_v3(raw),
     }).collect()
+}
+
+
+/// Returns the 10 validated HOLO targets for Oncology & Neurodegeneration (Cancer, Alzheimer, Parkinson).
+pub fn onco_neuro_holo_targets() -> Vec<ProteinTarget> {
+    use crate::pdb_pockets_onco_neuro::{
+        pdb_atoms_onco_neuro,
+        POCKET_3OG7, POCKET_3OG7_SHA256,
+        POCKET_2HYY, POCKET_2HYY_SHA256,
+        POCKET_3ERT, POCKET_3ERT_SHA256,
+        POCKET_5DS3, POCKET_5DS3_SHA256,
+        POCKET_4EY7, POCKET_4EY7_SHA256,
+        POCKET_4EY6, POCKET_4EY6_SHA256,
+        POCKET_2ZJM, POCKET_2ZJM_SHA256,
+        POCKET_4A79, POCKET_4A79_SHA256,
+        POCKET_3PBL, POCKET_3PBL_SHA256,
+        POCKET_2V5Z, POCKET_2V5Z_SHA256,
+    };
+    let defs: &[(&str, &str, &str, &str, &str, &[(i32, i32, i32, u8); 64])] = &[
+        ("ONCO-001", "BRAF V600E Kinase (Holo Vemurafenib)",          "Cancer — Melanoma (Oncology)",               "3OG7", POCKET_3OG7_SHA256, &POCKET_3OG7),
+        ("ONCO-002", "BCR-ABL1 Tyrosine Kinase (Holo Imatinib)",      "Cancer — Leukemia (Oncology)",               "2HYY", POCKET_2HYY_SHA256, &POCKET_2HYY),
+        ("ONCO-003", "Estrogen Receptor Alpha (Holo Tamoxifen)",      "Cancer — Breast Cancer (Oncology)",          "3ERT", POCKET_3ERT_SHA256, &POCKET_3ERT),
+        ("ONCO-004", "PARP1 Catalytic Domain (Holo Olaparib)",        "Cancer — Breast & Ovarian (Oncology)",       "5DS3", POCKET_5DS3_SHA256, &POCKET_5DS3),
+        ("ALZ-001",  "Human AChE Acetylcholinesterase (Holo E20)",    "Alzheimer's Disease (Cholinergic)",          "4EY7", POCKET_4EY7_SHA256, &POCKET_4EY7),
+        ("ALZ-002",  "Human AChE Acetylcholinesterase (Holo GNT)",    "Alzheimer's Disease (Cholinergic)",          "4EY6", POCKET_4EY6_SHA256, &POCKET_4EY6),
+        ("ALZ-003",  "Human BACE1 Beta-Secretase (Holo F1M)",         "Alzheimer's Disease (Amyloid Pathway)",      "2ZJM", POCKET_2ZJM_SHA256, &POCKET_2ZJM),
+        ("PARK-001", "Human MAO-B Monoamine Oxidase B (Holo P1B)",    "Parkinson's Disease (Dopaminergic)",         "4A79", POCKET_4A79_SHA256, &POCKET_4A79),
+        ("PARK-002", "Human Dopamine D3 Receptor (Holo Eticlopride)", "Parkinson's Disease (Dopamine Signaling)",   "3PBL", POCKET_3PBL_SHA256, &POCKET_3PBL),
+        ("PARK-003", "Human MAO-B Monoamine Oxidase B (Holo SAG)",    "Parkinson's Disease (Dopaminergic)",         "2V5Z", POCKET_2V5Z_SHA256, &POCKET_2V5Z),
+    ];
+    defs.iter().map(|&(tid, name, disease, pdb, sha, raw)| ProteinTarget {
+        target_id: tid.into(),
+        name: name.into(),
+        disease: disease.into(),
+        pdb_reference: format!("PDB:{} (sha256:{}..)", pdb, &sha[..12]),
+        pocket_seed: *blake3::hash(format!("CURAHASH_PDB_{}_{}", pdb, sha).as_bytes()).as_bytes(),
+        min_affinity_mkcal: -4_500,
+        pocket_atoms: pdb_atoms_onco_neuro(raw),
+    }).collect()
+}
+
+/// All 20 validated HOLO targets (Antimicrobial/ESKAPE + Cancer + Alzheimer + Parkinson).
+pub fn all_holo_targets() -> Vec<ProteinTarget> {
+    let mut all = v3_holo_targets();
+    all.extend(onco_neuro_holo_targets());
+    all
+}
+
+/// Deterministic scientific season metadata for a given block height.
+/// Returns (code, display_name, next_display_name, blocks_remaining, phase_index).
+pub fn season_info_for_height(height: u64) -> (&'static str, &'static str, &'static str, u64, u64) {
+    if height < SEASON_ROTATION_HEIGHT {
+        return (
+            "AMR",
+            "Antibiorésistance & Pathogènes (OMS)",
+            "Cancer (Oncologie)",
+            SEASON_ROTATION_HEIGHT.saturating_sub(height),
+            3,
+        );
+    }
+    let elapsed = height - SEASON_ROTATION_HEIGHT;
+    let phase = (elapsed / SEASON_PERIOD_BLOCKS) % 4;
+    let rem = SEASON_PERIOD_BLOCKS - (elapsed % SEASON_PERIOD_BLOCKS);
+    match phase {
+        0 => ("CANCER",    "Cancer (Oncologie)",                  "Maladie d'Alzheimer",                  rem, 0),
+        1 => ("ALZHEIMER", "Maladie d'Alzheimer",                 "Maladie de Parkinson",                 rem, 1),
+        2 => ("PARKINSON", "Maladie de Parkinson",                "Antibiorésistance & Pathogènes (OMS)", rem, 2),
+        _ => ("AMR",       "Antibiorésistance & Pathogènes (OMS)","Cancer (Oncologie)",                   rem, 3),
+    }
+}
+
+/// Deterministic active target pool for the current scientific season at `height`.
+pub fn season_targets_for_height(height: u64) -> Vec<ProteinTarget> {
+    if height < SEASON_ROTATION_HEIGHT {
+        return v3_holo_targets();
+    }
+    let phase = ((height - SEASON_ROTATION_HEIGHT) / SEASON_PERIOD_BLOCKS) % 4;
+    match phase {
+        0 => onco_neuro_holo_targets().into_iter().filter(|t| t.target_id.starts_with("ONCO-")).collect(),
+        1 => onco_neuro_holo_targets().into_iter().filter(|t| t.target_id.starts_with("ALZ-")).collect(),
+        2 => onco_neuro_holo_targets().into_iter().filter(|t| t.target_id.starts_with("PARK-")).collect(),
+        _ => v3_holo_targets(),
+    }
 }
 
 /// Deterministic MolHash-V3 PoUW evaluation (exact V3 consensus copy).

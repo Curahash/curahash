@@ -15,7 +15,7 @@ use cura_core::{
     block_reward_mol, format_cura, validate_address, Block, Transaction, INITIAL_SUPPLY_CAP_CURA,
     MOL_PER_CURA,
 };
-use cura_pouw::{difficulty_to_target, evaluate_candidate_at_height, hash_meets_target, V3_ACTIVATION_HEIGHT};
+use cura_pouw::{difficulty_to_target, evaluate_candidate_at_height, hash_meets_target, season_info_for_height, SEASON_PERIOD_BLOCKS, SEASON_ROTATION_HEIGHT, V3_ACTIVATION_HEIGHT};
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
@@ -145,6 +145,12 @@ async fn dispatch_rpc(
                 "name": "CuraHash",
                 "ticker": "CURA",
                 "algorithm": if c.height() >= V3_ACTIVATION_HEIGHT { "MolHash-V3 (68.7B)" } else { "MolHash-V2 (1.07B)" },
+                "active_season": season_info_for_height(c.height()).1,
+                "season_code": season_info_for_height(c.height()).0,
+                "next_season": season_info_for_height(c.height()).2,
+                "season_blocks_remaining": season_info_for_height(c.height()).3,
+                "season_period_blocks": SEASON_PERIOD_BLOCKS,
+                "season_rotation_height": SEASON_ROTATION_HEIGHT,
                 "testnet": c.testnet,
                 "height": c.height(),
                 "tip_hash": c.tip().block_hash_hex(),
@@ -1967,7 +1973,7 @@ const SITE_HTML: &str = r###"<!doctype html>
 <section class="ch-hero">
   <div class="ch-hero-inner">
     <div>
-      <span class="ch-badge ch-badge-green"><span class="ch-dot"></span> Testnet Live · MolHash-V3 + AutoDock Vina 1.2.7</span>
+      <span class="ch-badge ch-badge-green" id="heroSeasonBadge"><span class="ch-dot"></span> Testnet Live · MolHash-V3 + AutoDock Vina 1.2.7</span>
       <h1>Turning Computing Power Into Scientific Discovery.</h1>
       <p class="ch-hero-sub">
         CuraHash is a decentralized scientific computing network transforming distributed GPU power into verifiable molecular research.
