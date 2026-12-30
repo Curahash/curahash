@@ -626,15 +626,23 @@ async fn api_pool_miner(
     State(st): State<Arc<AppState>>,
     AxumPath(address): AxumPath<String>,
 ) -> impl IntoResponse {
-    let (bal, solo_blocks) = {
+    let (bal, solo_blocks, solo_block_list) = {
         let c = st.chain.read().await;
         let bal = c.state.balance_of(&address);
-        let sb: u64 = c
+        let mut sbl: Vec<serde_json::Value> = c
             .blocks
             .iter()
+            .rev()
             .filter(|b| b.header.height > 0 && b.coinbase_payouts.len() == 1 && b.coinbase_payouts[0].address == address)
-            .count() as u64;
-        (bal, sb)
+            .map(|b| serde_json::json!({
+                "block_height": b.header.height,
+                "amount_cura": (b.coinbase_payouts[0].amount_mol as f64) / 1e8,
+                "timestamp": b.header.timestamp,
+            }))
+            .collect();
+        let sb = sbl.len() as u64;
+        sbl.truncate(100);
+        (bal, sb, sbl)
     };
     let workers: Vec<_> = st
         .pool
@@ -650,6 +658,7 @@ async fn api_pool_miner(
         "confirmed_balance_mol": bal,
         "confirmed_balance": format_cura(bal),
         "solo_blocks": solo_blocks,
+        "solo_block_list": solo_block_list,
         "workers": workers,
     }))
 }
@@ -1057,6 +1066,10 @@ const MINER_HTML: &str = r###"<!doctype html>
   <section class="ch-card" style="margin-top:16px">
     <div class="ch-card-head">
       <h2 class="ch-card-title">Paiements &amp; Blocs Récents</h2>
+      <div style="display:flex;gap:6px;flex-wrap:wrap" id="mPayTabs">
+        <button type="button" class="ch-btn" id="mTabSolo" style="padding:4px 10px;font-size:12px" onclick="window.__mSetPayTab&&window.__mSetPayTab('solo')">Blocs SOLO</button>
+        <button type="button" class="ch-btn" id="mTabAll" style="padding:4px 10px;font-size:12px" onclick="window.__mSetPayTab&&window.__mSetPayTab('all')">Tous (25 récents)</button>
+      </div>
     </div>
     <div class="ch-table-wrap">
       <table class="ch-table">
@@ -1424,12 +1437,41 @@ async function loadMiner(){
     if(ub) ub.style.display = anyNeedsUpd ? 'block' : 'none';
 
     const pays = (txs.transactions || []).filter(t => t.to === curAddr);
-    document.getElementById('mPBody').innerHTML = pays.slice(0,25).map(p=>`<tr class="clickable" onclick="location.href='/explorer?q=${p.block_height}'">
-      <td class="mono"><a href="/explorer?q=${p.block_height}">#${p.block_height}</a></td>
-      <td><span class="ch-badge ch-badge-teal">${p.type||'Coinbase'}</span></td>
-      <td class="mono c-green">+${Number(p.amount_cura||0).toFixed(4)} CURA</td>
-      <td class="muted">${chAgo(p.timestamp)}</td>
-    </tr>`).join('') || '<tr><td colspan="4" class="muted">Aucun paiement récent enregistré.</td></tr>';
+    const soloList = d.solo_block_list || [];
+    window.__mLastPays = pays;
+    window.__mLastSolo = soloList;
+    if (!window.__mPayTab) window.__mPayTab = allSolo ? 'solo' : 'all';
+    const renderPayTab = () => {
+      const tab = window.__mPayTab || 'all';
+      const bSolo = document.getElementById('mTabSolo');
+      const bAll = document.getElementById('mTabAll');
+      if (bSolo) {
+        bSolo.textContent = `Blocs SOLO (${soloBlocks})`;
+        bSolo.style.borderColor = tab === 'solo' ? '#f59e0b' : '';
+        bSolo.style.color = tab === 'solo' ? '#fbbf24' : '';
+      }
+      if (bAll) {
+        bAll.style.borderColor = tab === 'all' ? '#38bdf8' : '';
+        bAll.style.color = tab === 'all' ? '#38bdf8' : '';
+      }
+      if (tab === 'solo') {
+        document.getElementById('mPBody').innerHTML = (window.__mLastSolo || []).map(p=>`<tr class="clickable" onclick="location.href='/explorer?q=${p.block_height}'">
+          <td class="mono"><a href="/explorer?q=${p.block_height}">#${p.block_height}</a></td>
+          <td><span class="ch-badge ch-badge-amber">Bloc SOLO (100 %)</span></td>
+          <td class="mono c-green">+${Number(p.amount_cura||0).toFixed(4)} CURA</td>
+          <td class="muted">${chAgo(p.timestamp)}</td>
+        </tr>`).join('') || '<tr><td colspan="4" class="muted">Aucun bloc SOLO trouvé pour cette adresse.</td></tr>';
+      } else {
+        document.getElementById('mPBody').innerHTML = (window.__mLastPays || []).slice(0,25).map(p=>`<tr class="clickable" onclick="location.href='/explorer?q=${p.block_height}'">
+          <td class="mono"><a href="/explorer?q=${p.block_height}">#${p.block_height}</a></td>
+          <td><span class="ch-badge ch-badge-teal">${p.type||'Coinbase'}</span></td>
+          <td class="mono c-green">+${Number(p.amount_cura||0).toFixed(4)} CURA</td>
+          <td class="muted">${chAgo(p.timestamp)}</td>
+        </tr>`).join('') || '<tr><td colspan="4" class="muted">Aucun paiement récent enregistré.</td></tr>';
+      }
+    };
+    window.__mSetPayTab = (t) => { window.__mPayTab = t; renderPayTab(); };
+    renderPayTab();
   } catch(e){ console.error(e); }
 }
 loadMiner();
