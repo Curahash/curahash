@@ -2,12 +2,14 @@
   <img src="assets/curahash_logo.svg" width="128" alt="CuraHash Logo" />
 </p>
 
-<h1 align="center">CuraHash (CURA)</h1>
+<h1 align="center">CuraHash (CURA) — MolHash-V3</h1>
 
 <p align="center">
-  <strong>Open-Source Proof-of-Useful-Work (PoUW) Blockchain for Deterministic Molecular & Antibiotic Screening</strong><br/>
-  Every equal full node is a Solo or PPLNS pool &bull; GPU OpenCL mining &bull; FAIR Open Science exports
+  <strong>Decentralized Scientific Computing for Molecular Discovery</strong><br/>
+  Open-Source Proof-of-Useful-Work (PoUW) Blockchain &bull; <code>ENGINE VERSION: MOLHASH-V3</code> &bull; Every equal full node is a Solo or PPLNS pool &bull; FAIR Open Science exports
 </p>
+
+> **Scientific Honesty & Scope:** Computational predictions (`MolHash-V3`, AutoDock Vina 1.2.7, Vinardo, RDKit) are **not** proof of biological activity or medical efficacy. `CERTIFIED_IN_SILICO` means strict computational controls passed; experimental *wet-lab* validation is always required.
 
 ---
 
@@ -16,100 +18,101 @@
 | Resource | URL |
 |---|---|
 | **Official Website** | https://curahash.be |
-| **Official Mining Pool (PPLNS & SOLO)** | https://curahash.be/pool |
+| **Scientific Research Explorer (3D & FAIR Exports)** | https://curahash.be/science |
+| **Research Observatory (Live Real-Time Metrics)** | https://curahash.be/research-observatory |
+| **Mining Pool (PPLNS & SOLO)** | https://curahash.be/pool |
 | **Block Explorer & Recent Blocks** | https://curahash.be/explorer &bull; https://curahash.be/blocks |
-| **Science & Lab Portal (FAIR Exports)** | https://curahash.be/science |
 | **Non-Custodial Web Wallet** | https://curahash.be/wallet |
-| **Exchange Listing Treasury (2% Pool Fee, On-Chain)** | https://curahash.be/api/treasury |
+| **Public Read-Only API** | https://curahash.be/api/info &bull; https://curahash.be/api/certified |
 | **Official Discord Community** | https://discord.gg/QcXWVRxj5U |
 | **Source Code & Releases** | https://github.com/Curahash/curahash &bull; https://github.com/Curahash/curahash/releases |
 
-## Overview
+---
 
-**CuraHash (`CURA`)** replaces arbitrary hashing with **`MolHash-V2`**, a deterministic integer/fixed-point 3D molecular screening kernel that runs identically bit-for-bit on CPUs and GPUs (NVIDIA / AMD / Intel via OpenCL).
+## 1. Architecture Overview
 
-- **Equal Full Nodes = Built-in Pool:** Every `cura-node` validates blocks, serves a pure Crypto Explorer (`/explorer`), a Science & Lab Portal (`/science`), a non-custodial browser Web Wallet (`/wallet`), and a built-in **Solo or PPLNS** mining pool (`/pool`) with VarDiff.
-- **Real Protein Targets (RCSB PDB, `CC0-1.0`):** `1VQQ` (MRSA PBP2a), `4TZK` (MDR-TB InhA), `3QGT` (Malaria PfDHFR), `3UE3` (*A. baumannii* PBP3), `3UHM` (*P. aeruginosa* LpxC).
-- **Lab-Grade Chemical Space:** `1,073,741,824 (1.07 Billion)` RDKit-validated medicinal SMILES (with automated RDKit/PAINS/Brenk screening & SA-Score filtering on `/science`), secondary certification via **AutoDock Vina `1.2.7`**, 3D `.SDF` poses, FAIR `bundle.json`, and **PubChem / ZINC20** links.
-- **Honest Scientific Scope:** `MolHash-V2` and AutoDock Vina are computational screening tools. Computational affinity is **not** proof of biological activity or medical efficacy; wet-lab *in vitro* validation is required.
-
-## Benchmark Summary (AutoDock Vina 1.2.7 + EMBL-EBI ChEMBL)
-
-| Benchmark (`4TZK` MDR-TB InhA / `CHEMBL1849`) | Mean Vina (`kcal/mol`) | Metric |
-|---|---|---|
-| True ChEMBL Active Inhibitors (`IC50 <= 500 nM`, `n=8`) | **`-9.67`** | **ROC-AUC = `1.000`** |
-| Drug-like Negative Controls (`n=8`) | **`-6.04`** | **EF25% = `2.00x`** |
-| CuraHash GPU Top Candidate (`Diaminopyrimidine`) | **`-8.66`** | PAINS/Brenk/Veber clean |
-
-## Tokenomics & Consensus
-
-- **Fair Launch & Transparent Listing Treasury (Option A):** `0%` premine. `2%` official pool fee on `curahash.be` is routed transparently on-chain to the public Exchange Listing Treasury (`/api/treasury`).
-- **Ticker:** `CURA` (`1 CURA = 100,000,000 mol`), Bech32m addresses (`cura1...`)
-- **Initial Block Reward:** `10 CURA` (~60 s target), halving every `1,051,200` blocks (`~21M` halving phase) + `0.5 CURA` tail emission
-- **Chain Isolation:** `chain_id = 1` (Mainnet), `chain_id = 2` (Testnet), Ed25519 strict signatures (`CURAHASH_TX_V2`)
-- **Paid Lab Campaigns:** Laboratories can submit custom PDB targets (`SubmitCampaign`, min `100 CURA` — `50%` burned, `50%` miner bonus) with optional confidentiality embargo keys.
-
-## Quick Start (Build from Source)
-
-```bash
-cargo test --workspace
-cargo build --release --workspace
-```
-
-### Run a Full Node + Built-in Pool (PPLNS or Solo)
-
-```bash
-# PPLNS Pool Node (Testnet)
-./target/release/cura-node --testnet --datadir ./data_node \
-  --listen 0.0.0.0 --port 8350 --rpc-listen 0.0.0.0 --rpc-port 8352 \
-  --pool-mode pplns --pool-fee-address cura1...
-
-# Solo Node (Testnet)
-./target/release/cura-node --testnet --datadir ./data_solo \
-  --listen 0.0.0.0 --port 8360 --rpc-listen 0.0.0.0 --rpc-port 8362 \
-  --pool-mode solo --connect <PEER_IP>:8350
-```
-
-### Mine on GPU (OpenCL, Independent Per-GPU Threads)
-
-```bash
-./target/release/cura-miner --node http://127.0.0.1:8352 \
-  --address cura1... --worker rig01 --devices all
-```
-
-## Exchange & Developer APIs
-
-- `GET /api/info` — Network height, difficulty, chain status
-- `GET /api/block/:id` — Block by height or block hash
-- `GET /api/tx/:hash` — Transaction status (`confirmed` / `mempool`) and confirmations
-- `GET /api/txs/recent` — Recent transactions for exchange indexing
-- `GET /api/address/:address/txs` — Balance, nonce, transfers & coinbase payouts
-- `GET /api/address/validate/:address` — Bech32m `cura1...` address validator
-- `GET /api/certified.sdf` / `GET /api/certified/bundle.json` — FAIR 3D `.SDF` & JSON exports
-
-## Status
-
-Currently running on **Private Testnet** for stability and security validation. Public Testnet and Mainnet will not launch until validation and external audit pass.
-
-## License
-
-MIT License — see [LICENSE](LICENSE).
+- **Blockchain & Equal Full Nodes (`cura-core`, `cura-node`):** Modular Rust architecture (`chainparams.rs`, `genesis.rs`, `consensus.rs`, `p2p.rs`) with `0%` premine, `21,000,000 CURA` initial halving supply cap, `1 min` target block time (LWMA difficulty), P2P port `8350`, RPC/HTTP port `8352`. Every full node validates the chain, relays blocks/txs, and acts as a built-in **SOLO or PPLNS** pool with VarDiff — zero central pool dependency.
+- **Proof-of-Useful-Work Engine (`cura-pouw` · `MolHash-V3`):** Deterministic fixed-point 3D molecular screening kernel exploring **68.7 billion** medicinal chemistry combinations (`MolHash-V3`, `68.7B`) bit-for-bit identically across CPUs and GPUs (NVIDIA / AMD / Intel via OpenCL).
+- **V2 / V3 Separation:** `MolHash-V2` (1.07B) is preserved as historical archive only; **Public Testnet V3** runs `MolHash-V3` in complete isolation without overwriting historical V2 results.
+- **Off-Chain Strict Scientific Certifier (`V3.1-holo-strict`):** Independently re-evaluates on-chain molecular candidates using **AutoDock Vina 1.2.7** (3 independent seeds), **Vinardo**, matched physicochemical **decoys**, steric clash checks (`< 2.2 Å`), and **RDKit** medicinal chemistry filters (`Lipinski`, `Veber`, `PAINS=0`, `Brenk=0`, `SA Score`).
 
 ---
 
-## Mining on HiveOS (Official Custom Miner)
+## 2. Homologated V3 Scientific Target Panel (`10/10 STRUCTURAL POSITIVE CONTROLS PASSED`)
 
-![HiveOS Flight Sheet for CuraHash](docs/images/hiveos-flight-sheet.png)
+All 10 antimicrobial/antiviral target structures passed independent HOLO co-crystallized ligand redocking with **AutoDock Vina 1.2.7**, polar hydrogens, 3 independent seeds, and symmetry-corrected heavy-atom **RMSD < 2.0 Å** (validating redocking reproducibility, not biological activity of new candidates):
 
-![HiveOS Custom Miner Config for CuraHash](docs/images/hiveos-custom-miner-config.png)
+| PDB | Protein | Pathogen / Organism | Co-Crystallized Ligand | Cofactors | Top-1 RMSD | Status |
+|---|---|---|---|---|---:|---|
+| [3QGT](https://www.rcsb.org/structure/3QGT) | PfDHFR | *Plasmodium falciparum* | `CP6` | `NDP` | `0.373 Å` | `PC_PASS` |
+| [7RM2](https://www.rcsb.org/structure/7RM2) | Mpro (3CLpro) | SARS-CoV-2 | `5YJ` | — | `0.713 Å` | `PC_PASS` |
+| [7UT5](https://www.rcsb.org/structure/7UT5) | DHODH | *Acinetobacter baumannii* | `OBR` | `FMN` | `0.799 Å` | `PC_PASS` |
+| [3G7E](https://www.rcsb.org/structure/3G7E) | DNA Gyrase B | *Staphylococcus aureus* | `B46` | — | `0.851 Å` | `PC_PASS` |
+| [4K4O](https://www.rcsb.org/structure/4K4O) | DNA Gyrase B | *Escherichia coli* | `DOO` | — | `0.909 Å` | `PC_PASS` |
+| [4CUZ](https://www.rcsb.org/structure/4CUZ) | FabI (enoyl-ACP red.) | *Staphylococcus aureus* | `AEW` | `NDP` | `1.350 Å` | `PC_PASS` |
+| [4TZK](https://www.rcsb.org/structure/4TZK) | InhA (enoyl-ACP red.) | *Mycobacterium tuberculosis* | `641` | `NAD` | `1.510 Å` | `PC_PASS` |
+| [3UHM](https://www.rcsb.org/structure/3UHM) | LpxC | *Pseudomonas aeruginosa* | `RFN` | `ZN` | `1.519 Å` | `PC_PASS` |
+| [2UV0](https://www.rcsb.org/structure/2UV0) | LasR | *Pseudomonas aeruginosa* | `OHN` | — | `1.543 Å` | `PC_PASS` |
+| [5MMN](https://www.rcsb.org/structure/5MMN) | DNA Gyrase B | *Escherichia coli* | `O54` | — | `1.742 Å` | `PC_PASS` |
 
-| HiveOS Field | Value |
-| :--- | :--- |
-| **Miner name** | `curahash-miner` *(keep the exact auto-filled name from the `.tar.gz`)* |
-| **Installation URL** | `https://github.com/Curahash/curahash/releases/download/v1.1.0/curahash-miner-1.1.0.tar.gz` |
-| **Hash algorithm** | **Leave blank (`----`)** *(auto-reported by miner)* |
-| **Wallet & worker template** | `%WAL%.%WORKER_NAME%` |
-| **Pool URL** | `https://curahash.be` *(or `http://135.126.221.201:8352`)* |
-| **Extra config arguments** | *(blank = PPLNS, or `--solo` for SOLO mode)* |
+> **Transparency Note:** This panel intentionally discloses functional redundancy across 3 DNA Gyrase B structures (`3G7E`, `4K4O`, `5MMN`) and 2 enoyl-ACP reductases (`4CUZ`, `4TZK`). `5MMN` remains in the active panel and historical archive until any replacement is formally validated.
 
-Full HiveOS guide: **[docs/HIVEOS.md](docs/HIVEOS.md)**
+### Multi-Disease Expansion (Season 2 HOLO Panel — `10/10 < 1.50 Å`)
+- **Oncology (`ACTIVE`):** `3OG7` (BRAF V600E, `0.56 Å`), `2HYY` (BCR-ABL1, `0.78 Å`), `3ERT` (ERα, `1.16 Å`), `5DS3` (PARP1, `1.46 Å`).
+- **Alzheimer's (`ACTIVE`):** `4EY7` (AChE Donepezil, `0.50 Å`), `4EY6` (AChE Galantamine, `0.77 Å`), `2ZJM` (BACE1, `1.15 Å`).
+- **Parkinson's (`ACTIVE`):** `4A79` (MAO-B, `0.73 Å`), `3PBL` (Dopamine D3R, `1.27 Å`), `2V5Z` (MAO-B Safinamide, `1.39 Å`).
+- **Planned Future Programs (`PLANNED`):** ALS (SLA), Huntington's Disease, Rare Diseases.
+
+---
+
+## 3. Scientific Status Nomenclature
+
+| Status | Meaning |
+|---|---|
+| `CHEM_VALID` / `FILTER_VALID` | Valid canonical SMILES + RDKit medicinal chemistry filters (`Lipinski`, `Veber`, `PAINS=0`, `Brenk=0`, `SA Score`). |
+| `TARGET_VALID` / `PC_PASS` | Prepared PDB receptor with polar hydrogens & cofactors + positive control redocking `< 2.0 Å`. |
+| `DOCK_PASS` / `VINARDO_PASS` / `DECOY_PASS` / `GEOMETRY_PASS` | Multi-seed Vina 1.2.7 + Vinardo + matched decoys enrichment + 0 steric clashes (`< 2.2 Å`). |
+| `CERTIFIED_IN_SILICO` | All strict computational checks passed (**not** proof of biological activity). |
+| `EXPERIMENTALLY_CONFIRMED` | Reserved exclusively for independently verified wet-lab biological assays. |
+
+---
+
+## 4. Quick Start — Mining & Connecting to Public Testnet V3
+
+### 1. Download `cura-miner v1.1.0` (Linux x86_64 GPU/CPU)
+```bash
+wget https://github.com/Curahash/curahash/releases/download/v1.1.0/curahash-miner-1.1.0.tar.gz
+tar -xzf curahash-miner-1.1.0.tar.gz
+cd curahash-miner-1.1.0
+```
+
+### 2. Connect a Worker (PPLNS or SOLO)
+```bash
+# PPLNS Pool Mode (replace with your cura1... wallet address from https://curahash.be/wallet)
+./cura-miner --node https://curahash.be --address cura1YOUR_ADDRESS --worker rig1 --gpu
+
+# SOLO Mode
+./cura-miner --node https://curahash.be --address cura1YOUR_ADDRESS --worker rig1 --mode solo --gpu
+```
+
+### 3. Verify Engine Version & Contributions
+- **Engine Version:** `curl -s https://curahash.be/api/info | jq '{height, algorithm, active_season}'`
+- **Your Worker & Shares:** https://curahash.be/pool (or `https://curahash.be/miner?addr=cura1YOUR_ADDRESS`)
+- **Scientific Results & Exports:** https://curahash.be/science &bull; https://curahash.be/research-observatory
+
+---
+
+## 5. Building from Source (Node Operators)
+
+```bash
+git clone https://github.com/Curahash/curahash.git
+cd curahash
+cargo build --release --bin cura-node
+cargo test --workspace
+```
+
+---
+
+## License
+
+Open-source under the repository license. Scientific outputs (`.SDF`, FAIR JSON, CSV) are released openly for academic and laboratory verification.

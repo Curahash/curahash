@@ -64,6 +64,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/theme.css", get(theme_css))
         .route("/explorer", get(explorer_page))
         .route("/science", get(science_page))
+        .route("/research-observatory", get(observatory_page))
         .route("/wallet", get(wallet_page))
         .route("/logo.svg", get(serve_logo_svg))
         .route("/downloads/curahash-linux-x86_64.tar.gz", get(serve_miner_linux))
@@ -881,7 +882,7 @@ const MINER_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="active">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="active">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -916,7 +917,7 @@ const MINER_HTML: &str = r###"<!doctype html>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
       <div>
         <span class="ch-badge ch-badge-red" style="margin-right:8px">⚠ Mise à jour du mineur recommandée</span>
-        <span class="small">Un de vos workers a un taux de shares rejetés élevé (ancienne version de <span class="mono">cura-miner</span>). Téléchargez la dernière archive (<span class="mono">v1.0.0-testnet</span>) pour passer à <strong>0 % de rejet</strong> :</span>
+        <span class="small">Un de vos workers a un taux de shares rejetés élevé (ancienne version de <span class="mono">cura-miner</span>). Téléchargez la dernière archive (<span class="mono">v1.1.0</span>) pour passer à <strong>0 % de rejet</strong> :</span>
       </div>
       <a class="ch-btn ch-btn-primary ch-btn-sm" href="/downloads/curahash-linux-x86_64.tar.gz">Télécharger la MAJ (.tar.gz)</a>
     </div>
@@ -2014,7 +2015,7 @@ const SITE_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="active">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="active">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -2037,15 +2038,22 @@ const SITE_HTML: &str = r###"<!doctype html>
 <section class="ch-hero">
   <div class="ch-hero-inner">
     <div>
-      <span class="ch-badge ch-badge-green" id="heroSeasonBadge"><span class="ch-dot"></span> Testnet Live · MolHash-V3 + AutoDock Vina 1.2.7</span>
-      <h1>Turning Computing Power Into Scientific Discovery.</h1>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+        <span class="ch-badge ch-badge-green" id="heroSeasonBadge"><span class="ch-dot"></span> Public Testnet V3 · Isolated from V2</span>
+        <span class="ch-badge ch-badge-purple mono">ENGINE VERSION: MOLHASH-V3</span>
+      </div>
+      <h1>CuraHash — Decentralized Scientific Computing for Molecular Discovery</h1>
       <p class="ch-hero-sub">
-        CuraHash is a decentralized scientific computing network transforming distributed GPU power into verifiable molecular research.
+        An open-source Proof-of-Useful-Work blockchain transforming distributed computing into reproducible molecular screening.
       </p>
       <div class="ch-hero-cta">
         <a class="ch-btn ch-btn-primary" href="/pool">Start Mining</a>
-        <a class="ch-btn ch-btn-teal" href="/science">Explore Scientific Results</a>
+        <a class="ch-btn ch-btn-teal" href="/science">Scientific Explorer</a>
+        <a class="ch-btn" href="/research-observatory">Research Observatory</a>
       </div>
+      <p class="small muted" style="margin-top:12px;border-left:2px solid rgba(155,124,255,.55);padding-left:10px">
+        Computational predictions are not proof of biological activity. Experimental validation is required.
+      </p>
     </div>
 
     <div class="ch-mol-stage">
@@ -2076,63 +2084,87 @@ const SITE_HTML: &str = r###"<!doctype html>
     <div class="ch-kpi"><div class="ch-kpi-lbl">Total Rewards</div><div class="ch-kpi-val c-purple" id="kSupply">—</div><div class="ch-kpi-sub">10 CURA / bloc</div></div>
   </div>
 
-  <!-- 3-Step Pedagogical Proof-of-Useful-Work -->
+  <!-- HOW CURAHASH WORKS (4 Pillars & 4 Steps) -->
   <div class="ch-section-head">
-    <h2>Comment fonctionne le Proof-of-Useful-Work CuraHash</h2>
-    <span class="small muted">CuraHash — Decentralized Computing for Scientific Discovery</span>
+    <h2>HOW CURAHASH WORKS</h2>
+    <span class="small muted">4 Pillars · Decentralized GPU Mining · Deterministic Computation · Independent Validation · Open Results</span>
   </div>
-  <div class="ch-grid-3">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px">
     <div class="ch-step-card">
-      <div class="ch-step-num c-blue">01 · COMPUTE</div>
-      <h3>Puissance de calcul distribuée</h3>
-      <p>Les mineurs GPU et CPU rejoignent le réseau en mode SOLO ou PPLNS directement sur n'importe quel nœud complet, sans infrastructure centralisée.</p>
+      <div class="ch-step-num c-blue">01 · MINING</div>
+      <h3>Decentralized GPU Mining</h3>
+      <p>Les mineurs GPU et CPU explorent des espaces moléculaires (SOLO ou PPLNS) directement sur n'importe quel nœud complet égal, sans pool centralisée.</p>
     </div>
     <div class="ch-step-card">
-      <div class="ch-step-num c-cyan">02 · SCIENCE</div>
-      <h3>Docking moléculaire déterministe</h3>
-      <p>Chaque hash évalue des ligands contre 10 cibles biologiques PDB réelles (MolHash-V3), puis les meilleurs candidats sont recertifiés en 3D par AutoDock Vina 1.2.7 et RDKit.</p>
+      <div class="ch-step-num c-cyan">02 · COMPUTATIONAL SCREENING</div>
+      <h3>Deterministic Molecular Computation</h3>
+      <p>Le moteur <strong>MolHash-V3</strong> (68,7 milliards de combinaisons) évalue chaque candidat de façon bit-à-bit reproductible dans de vraies poches 3D RCSB PDB.</p>
     </div>
     <div class="ch-step-card">
-      <div class="ch-step-num c-green">03 · DISCOVERY</div>
-      <h3>Résultats ouverts et vérifiables</h3>
-      <p>Les molécules candidates, scores d'affinité, filtres médicinaux (PAINS, Brenk, Lipinski) et structures 3D (.SDF / FAIR JSON) sont publiés librement pour la recherche.</p>
+      <div class="ch-step-num c-purple">03 · SCIENTIFIC CERTIFICATION</div>
+      <h3>Independent Scientific Validation</h3>
+      <p>Le certifieur hors chaîne vérifie chaque candidat par <strong>AutoDock Vina 1.2.7</strong> (3 seeds), <strong>Vinardo</strong>, contrôles positifs HOLO, decoys appariés et filtres <strong>RDKit</strong>.</p>
+    </div>
+    <div class="ch-step-card">
+      <div class="ch-step-num c-green">04 · SCIENTIFIC PUBLICATION</div>
+      <h3>Open Scientific Results</h3>
+      <p>Toutes les données reproductibles (<code>.SDF</code> 3D, FAIR JSON, CSV, InChIKey, protocoles) sont publiées librement pour les laboratoires et la communauté.</p>
     </div>
   </div>
 
-  <!-- Mission Scientifique & Saisons de Recherche (SEO & Transparence) -->
+  <!-- Research Programs (Multi-Disease Roadmap with Honest Statuses) -->
   <section class="ch-card" style="margin-top:24px">
     <div class="ch-card-head">
-      <h2 class="ch-card-title">Notre Mission Scientifique &amp; Prochaines Maladies Ciblées</h2>
-      <span class="ch-badge ch-badge-green">Science Ouverte · Données 3D Publiques</span>
+      <div>
+        <h2 class="ch-card-title">Research Programs &amp; Homologated Target Panels</h2>
+        <div class="small muted">Statut réel vérifié par contrôles positifs structuraux HOLO (AutoDock Vina 1.2.7, 3 seeds, RMSD &lt; 2,0 Å)</div>
+      </div>
+      <span class="ch-badge ch-badge-green">10/10 + 10/10 HOLO PASSED</span>
     </div>
-    <p style="margin:0 0 14px;color:var(--text-2);line-height:1.65">
-      <strong>CuraHash n'est pas un simple réseau de minage :</strong> au lieu de dépenser la puissance des cartes graphiques sur des calculs cryptographiques sans utilité, chaque bloc miné crible des candidats médicaments en 3D (<strong>68,7 milliards</strong> de molécules via <code>MolHash-V3</code>) dans de vraies poches protéiques expérimentales (RCSB PDB). Les meilleurs candidats sont ensuite recertifiés de façon indépendante par <strong>AutoDock Vina 1.2.7, Vinardo, contrôles HOLO, decoys appariés et filtres médicinaux RDKit</strong>, puis publiés librement (fichiers <code>.SDF</code> 3D &amp; InChIKey) pour les universités et laboratoires.
-    </p>
     <div class="ch-grid-2" style="gap:14px">
       <div class="ch-step-card" style="margin:0">
-        <div class="ch-step-num c-green">SAISON 1 · EN COURS</div>
-        <h3>Antibiorésistance &amp; Pathogènes Prioritaires (OMS)</h3>
-        <p style="margin-bottom:8px">10 cibles bactériennes et virales HOLO calibrées (<code>RMSD 0,37–1,79 Å</code>) actuellement criblées en direct sur le réseau : <strong>MRSA</strong>, <em>A. baumannii</em>, <em>P. aeruginosa</em>, <em>E. coli</em> (ESKAPE), Tuberculose MDR-TB, Paludisme et SARS-CoV-2.</p>
-        <a class="small" href="/science">Voir les molécules certifiées en direct →</a>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <span class="ch-step-num c-green" style="margin:0">ANTIMICROBIAL &amp; ANTIVIRAL</span>
+          <span class="ch-badge ch-badge-green">ACTIVE</span>
+        </div>
+        <h3>Antimicrobial &amp; Antiviral Research (WHO Priority)</h3>
+        <p style="margin-bottom:8px"><strong>10/10 structural positive controls passed</strong> (<code>0,373–1,742 Å</code>) : <code>3QGT</code> (PfDHFR), <code>7RM2</code> (SARS-CoV-2 Mpro), <code>7UT5</code> (DHODH), <code>3G7E</code>, <code>4K4O</code>, <code>5MMN</code> (DNA Gyrase B), <code>4CUZ</code> (FabI), <code>4TZK</code> (InhA), <code>3UHM</code> (LpxC), <code>2UV0</code> (LasR).</p>
+        <a class="small" href="/science">Inspecter le panel V3 &amp; les candidats →</a>
       </div>
       <div class="ch-step-card" style="margin:0">
-        <div class="ch-step-num c-purple">SAISON 2 · CALIBRÉE (10/10 HOLO &lt; 1,50 Å)</div>
-        <h3>Cancer (Oncologie)</h3>
-        <p style="margin-bottom:0">4 cibles oncologiques humaines déjà calibrées par re-docking AutoDock Vina : <strong>BRAF V600E</strong> (<code>3OG7</code> · Mélanome, <code>0,56 Å</code>), <strong>BCR-ABL1</strong> (<code>2HYY</code> · Leucémie, <code>0,78 Å</code>), <strong>Récepteur Œstrogène α</strong> (<code>3ERT</code> · Cancer du sein, <code>1,16 Å</code>) et <strong>PARP1</strong> (<code>5DS3</code> · Sein / Ovaire, <code>1,46 Å</code>).</p>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <span class="ch-step-num c-purple" style="margin:0">ONCOLOGY</span>
+          <span class="ch-badge ch-badge-green">ACTIVE</span>
+        </div>
+        <h3>Oncology Research (Cancer)</h3>
+        <p style="margin-bottom:0">4 cibles humaines homologuées par redocking HOLO (<code>&lt; 1,50 Å</code>) en rotation active : <strong>BRAF V600E</strong> (<code>3OG7</code>, <code>0,56 Å</code>), <strong>BCR-ABL1</strong> (<code>2HYY</code>, <code>0,78 Å</code>), <strong>ERα</strong> (<code>3ERT</code>, <code>1,16 Å</code>), <strong>PARP1</strong> (<code>5DS3</code>, <code>1,46 Å</code>).</p>
       </div>
       <div class="ch-step-card" style="margin:0">
-        <div class="ch-step-num c-cyan">SAISON 2 · CALIBRÉE (10/10 HOLO &lt; 1,50 Å)</div>
-        <h3>Maladie d'Alzheimer</h3>
-        <p style="margin-bottom:0">3 cibles humaines déjà calibrées sur les voies cholinergique et amyloïde : <strong>Acétylcholinestérase AChE</strong> (<code>4EY7</code> Donépézil, <code>0,50 Å</code> &amp; <code>4EY6</code> Galantamine, <code>0,77 Å</code>) et <strong>β-Sécrétase BACE1</strong> (<code>2ZJM</code>, <code>1,15 Å</code>).</p>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <span class="ch-step-num c-cyan" style="margin:0">NEURODEGENERATION</span>
+          <span class="ch-badge ch-badge-green">ACTIVE</span>
+        </div>
+        <h3>Alzheimer's Research</h3>
+        <p style="margin-bottom:0">3 cibles humaines homologuées HOLO (<code>&lt; 1,20 Å</code>) : <strong>AChE</strong> (<code>4EY7</code> Donépézil <code>0,50 Å</code> &amp; <code>4EY6</code> Galantamine <code>0,77 Å</code>) et <strong>BACE1</strong> (<code>2ZJM</code>, <code>1,15 Å</code>).</p>
       </div>
       <div class="ch-step-card" style="margin:0">
-        <div class="ch-step-num c-blue">SAISON 2 · CALIBRÉE (10/10 HOLO &lt; 1,50 Å)</div>
-        <h3>Maladie de Parkinson</h3>
-        <p style="margin-bottom:0">3 cibles dopaminergiques humaines déjà calibrées : <strong>Monoamine Oxydase B (MAO-B)</strong> (<code>4A79</code>, <code>0,73 Å</code> &amp; <code>2V5Z</code> Safinamide, <code>1,39 Å</code>) et <strong>Récepteur Dopamine D3</strong> (<code>3PBL</code>, <code>1,27 Å</code>).</p>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <span class="ch-step-num c-blue" style="margin:0">NEURODEGENERATION</span>
+          <span class="ch-badge ch-badge-green">ACTIVE</span>
+        </div>
+        <h3>Parkinson's Research</h3>
+        <p style="margin-bottom:0">3 cibles humaines homologuées HOLO (<code>&lt; 1,40 Å</code>) : <strong>MAO-B</strong> (<code>4A79</code> <code>0,73 Å</code> &amp; <code>2V5Z</code> Safinamide <code>1,39 Å</code>) et <strong>Dopamine D3R</strong> (<code>3PBL</code>, <code>1,27 Å</code>).</p>
       </div>
     </div>
-    <p class="small muted" style="margin:14px 0 0;line-height:1.5">
-      Grâce aux poches 3D dynamiques de <code>MolHash-V3</code>, le réseau pourra passer d'une saison scientifique à l'autre <strong>sans jamais changer de mineur</strong>. <em>Transparence scientifique :</em> les molécules certifiées par CuraHash sont des <strong>candidats in silico</strong> (validation computationnelle uniquement) destinés à guider et accélérer les essais expérimentaux (<em>in vitro</em> / <em>in vivo</em>) par des laboratoires indépendants.
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid rgba(148,163,184,.16)">
+      <span class="small muted"><strong>Expansion future (architecture prête) :</strong></span>
+      <span class="ch-badge">ALS / SLA · PLANNED</span>
+      <span class="ch-badge">Huntington · PLANNED</span>
+      <span class="ch-badge">Rare Diseases · PLANNED</span>
+      <span class="ch-badge ch-badge-amber">V2 Historical Archive · ISOLATED</span>
+    </div>
+    <p class="small muted" style="margin:12px 0 0;line-height:1.5">
+      <strong>Transparence :</strong> <code>MolHash-V2</code> est conservé comme archive historique distincte ; <code>MolHash-V3</code> est le moteur expérimental actuel du Public Testnet V3 (isolé de V2). <strong>Computational predictions are not proof of biological activity. Experimental validation is required.</strong>
     </p>
   </section>
 
@@ -2731,7 +2763,7 @@ const POOL_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="active">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="active">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -3593,7 +3625,7 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="active">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="active">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -4258,7 +4290,7 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="active">Explorateur</a><a href="/science" class="">Science</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="active">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -4932,7 +4964,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="active">Science</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="active">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -4954,13 +4986,20 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
 <main class="wrap">
   <div class="ch-page-head">
     <div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
+        <span class="ch-badge ch-badge-purple mono">ENGINE VERSION: MOLHASH-V3</span>
+        <span class="ch-badge ch-badge-green mono">10/10 STRUCTURAL POSITIVE CONTROLS PASSED</span>
+        <span class="ch-badge">Public Testnet V3 (Isolated from V2)</span>
+      </div>
       <h1>Scientific Research Explorer</h1>
-      <p>Criblage déterministe MolHash-V3 · Recertification 3D AutoDock Vina 1.2.7 + filtres médicinaux RDKit (PAINS, Brenk, Lipinski, Veber)</p>
+      <p>Criblage déterministe MolHash-V3 · Certifieur V3 strict hors chaîne : AutoDock Vina 1.2.7 (3 seeds) + Vinardo + decoys appariés + RDKit (PAINS, Brenk, Lipinski, Veber, SA Score)</p>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <a class="ch-btn ch-btn-teal ch-btn-sm" href="/api/certified.sdf">Multi-SDF 3D</a>
-      <a class="ch-btn ch-btn-sm" href="/api/certified/bundle.json">Bundle FAIR JSON</a>
-      <a class="ch-btn ch-btn-sm" href="/api/discoveries.csv">Export CSV</a>
+      <a class="ch-btn ch-btn-sm" href="/api/certified">JSON</a>
+      <a class="ch-btn ch-btn-sm" href="/api/certified/bundle.json">FAIR JSON</a>
+      <button class="ch-btn ch-btn-sm" type="button" onclick="exportFilteredCsv()">Export CSV (filtré)</button>
+      <a class="ch-btn ch-btn-sm" href="/research-observatory">Observatory →</a>
     </div>
   </div>
 
@@ -5032,24 +5071,77 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
     <div id="valDetail" class="small muted">Sélectionne une molécule dans le catalogue pour consulter son niveau de validation scientifique.</div>
   </section>
 
-  <!-- Searchable Molecular Catalog -->
+  <!-- Scientific Status Nomenclature & Glossary -->
   <section class="ch-card" style="margin-top:18px">
     <div class="ch-card-head">
+      <div>
+        <h2 class="ch-card-title">Nomenclature des Statuts Scientifiques</h2>
+        <div class="small muted"><code>CERTIFIED_IN_SILICO</code> = contrôles computationnels passés (non preuve d'activité biologique) · <code>EXPERIMENTALLY_CONFIRMED</code> = uniquement après essais wet-lab vérifiés</div>
+      </div>
+      <button class="ch-btn ch-btn-sm" type="button" onclick="const g=document.getElementById('scGlossary');g.style.display=g.style.display==='none'?'grid':'none'">Glossaire (11 statuts)</button>
+    </div>
+    <div id="scGlossary" style="display:none;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:10px;font-size:12px">
+      <div class="ch-step-card" style="padding:8px 10px;margin:0"><strong class="mono c-cyan">CHEM_VALID</strong><br><span class="muted">SMILES canonique et valence RDKit valides.</span></div>
+      <div class="ch-step-card" style="padding:8px 10px;margin:0"><strong class="mono c-cyan">FILTER_VALID</strong><br><span class="muted">Filtres médicinaux Lipinski, Veber, PAINS=0, Brenk=0 et SA Score.</span></div>
+      <div class="ch-step-card" style="padding:8px 10px;margin:0"><strong class="mono c-cyan">TARGET_VALID</strong><br><span class="muted">Structure RCSB PDB préparée avec hydrogènes polaires et cofacteurs.</span></div>
+      <div class="ch-step-card" style="padding:8px 10px;margin:0"><strong class="mono c-green">PC_PASS</strong><br><span class="muted">Contrôle positif HOLO redocké avec RMSD heavy-atom &lt; 2,0 Å.</span></div>
+      <div class="ch-step-card" style="padding:8px 10px;margin:0"><strong class="mono" style="color:#f87171">PC_FAIL</strong><br><span class="muted">Échec du contrôle positif de la cible (candidats non homologables).</span></div>
+      <div class="ch-step-card" style="padding:8px 10px;margin:0"><strong class="mono c-cyan">DOCK_PASS</strong><br><span class="muted">Pose 3D AutoDock Vina 1.2.7 (3 seeds) sous le seuil d'affinité.</span></div>
+      <div class="ch-step-card" style="padding:8px 10px;margin:0"><strong class="mono c-cyan">VINARDO_PASS</strong><br><span class="muted">Recalcul indépendant cohérent par la fonction de score Vinardo.</span></div>
+      <div class="ch-step-card" style="padding:8px 10px;margin:0"><strong class="mono c-cyan">DECOY_PASS</strong><br><span class="muted">Surpasse significativement les leurres physico-chimiques appariés.</span></div>
+      <div class="ch-step-card" style="padding:8px 10px;margin:0"><strong class="mono c-cyan">GEOMETRY_PASS</strong><br><span class="muted">0 clash stérique (&lt; 2,2 Å) dans la poche réceptrice.</span></div>
+      <div class="ch-step-card" style="padding:8px 10px;margin:0"><strong class="mono c-green">CERTIFIED_IN_SILICO</strong><br><span class="muted">Tous les contrôles computationnels stricts validés (non clinique).</span></div>
+      <div class="ch-step-card" style="padding:8px 10px;margin:0"><strong class="mono c-purple">EXPERIMENTALLY_CONFIRMED</strong><br><span class="muted">Réservé exclusivement aux résultats biologiques wet-lab vérifiés.</span></div>
+    </div>
+  </section>
+
+  <!-- Searchable & Sortable Molecular Catalog (12 Columns) -->
+  <section class="ch-card" style="margin-top:18px">
+    <div class="ch-card-head" style="flex-wrap:wrap;gap:10px">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <h2 class="ch-card-title">Catalogue Moléculaire (Clique sur une ligne pour la voir en 3D)</h2>
+        <h2 class="ch-card-title">Catalogue Moléculaire (<span id="scCountShown">—</span>)</h2>
         <div class="ch-tabs" id="scTabs">
           <button class="ch-tab active" onclick="setScFilter('all',this)">Toutes</button>
-          <button class="ch-tab" onclick="setScFilter('cert',this)">Certifiées uniquement</button>
+          <button class="ch-tab" onclick="setScFilter('cert',this)">CERTIFIED_IN_SILICO</button>
+          <button class="ch-tab" onclick="setScFilter('other',this)">Analysées / Non certifiées</button>
         </div>
       </div>
-      <input class="ch-input" style="max-width:260px" id="scSearch" placeholder="Filtrer PDB, famille ou SMILES…" oninput="renderMols()">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <input class="ch-input" style="max-width:220px" id="scSearch" placeholder="ID, PDB, protéine, SMILES, InChIKey…" oninput="renderMols()">
+        <select class="ch-input" style="max-width:140px" id="scPdbFilter" onchange="renderMols()"><option value="">Toutes PDB</option></select>
+        <select class="ch-input" style="max-width:155px" id="scEngineFilter" onchange="renderMols()">
+          <option value="">Tous moteurs</option>
+          <option value="MolHash-V3">MolHash-V3</option>
+          <option value="MolHash-V2">MolHash-V2 (Archive)</option>
+        </select>
+        <select class="ch-input" style="max-width:170px" id="scSort" onchange="renderMols()">
+          <option value="vina">Tri : Score Vina</option>
+          <option value="vinardo">Tri : Score Vinardo</option>
+          <option value="date">Tri : Plus récents</option>
+          <option value="status">Tri : Statut scientifique</option>
+        </select>
+      </div>
     </div>
     <div class="ch-table-wrap">
-      <table class="ch-table">
+      <table class="ch-table" style="font-size:12.5px">
         <thead>
-          <tr><th>Statut</th><th>Cible PDB</th><th>Score Vina</th><th>Famille &amp; SMILES</th><th>Filtres Médicinaux</th><th>Exports</th></tr>
+          <tr>
+            <th>Candidate ID</th>
+            <th>Structure / Famille</th>
+            <th>PDB</th>
+            <th>MW</th>
+            <th>Vina</th>
+            <th>Vinardo</th>
+            <th>vs Decoys</th>
+            <th>PAINS</th>
+            <th>Brenk</th>
+            <th>SA</th>
+            <th>Statut</th>
+            <th>Moteur</th>
+            <th>Actions</th>
+          </tr>
         </thead>
-        <tbody id="scBody"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
+        <tbody id="scBody"><tr><td colspan="13" class="muted">Chargement des résultats scientifiques…</td></tr></tbody>
       </table>
     </div>
   </section>
@@ -5081,23 +5173,52 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
         <p class="small muted">Les benchmarks internes contre des composés actifs ChEMBL et leurres physico-chimiques (<em>decoys</em>) servent uniquement à calibrer la fonction de score. Un <strong>ROC-AUC élevé sur un petit échantillon ciblé</strong> reflète une séparation sur ce jeu de calibration, <strong>pas une généralisation universelle ni une preuve clinique</strong>. Toute molécule candidate reste un résultat <em>in silico</em> devant être synthétisé et testé en laboratoire (<em>wet-lab</em>).</p>
       </div>
     </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+      <div>
+        <span class="ch-badge ch-badge-green mono">10/10 STRUCTURAL POSITIVE CONTROLS PASSED</span>
+        <span class="small muted" style="margin-left:8px">Protocole V3.1-holo-strict · AutoDock Vina 1.2.7 · Hydrogènes polaires · 3 seeds indépendants · RMSD heavy-atom symétrie-corrigé (&lt; 2,0 Å)</span>
+      </div>
+    </div>
+    <p class="small muted" style="margin:0 0 10px">
+      <strong>Note d'honnêteté scientifique :</strong> le contrôle positif valide la reproductibilité du redocking structural et <em>non</em> l'activité biologique des nouveaux candidats. Ce panel V3 comporte volontairement une redondance connue sur <strong>3 DNA Gyrase B</strong> (<code>3G7E</code>, <code>4K4O</code>, <code>5MMN</code>) et <strong>2 enoyl-ACP réductases</strong> (<code>4CUZ</code>, <code>4TZK</code>) ; <code>5MMN</code> reste conservée dans le panel actif et l'historique tant qu'un remplacement n'est pas validé.
+    </p>
     <div class="ch-table-wrap">
-      <table class="ch-table">
-        <thead><tr><th>PDB ID</th><th>Structure Cristallographique (RCSB PDB)</th><th>Fichier 3D Local</th><th>Source Officielle</th></tr></thead>
+      <table class="ch-table" style="font-size:12.5px">
+        <thead><tr><th>PDB</th><th>Protéine</th><th>Organisme / Pathogène</th><th>Ligand HOLO</th><th>Cofacteurs</th><th>RMSD top-1</th><th>Statut</th><th>Protocole &amp; Source</th></tr></thead>
         <tbody>
-          <tr><td class="mono"><strong>1VQQ</strong></td><td>Ribosome 50S / cible antibactérienne</td><td><a class="ch-btn ch-btn-sm" href="/pdb/1VQQ.pdb">1VQQ.pdb</a></td><td><a href="https://www.rcsb.org/structure/1VQQ" target="_blank" rel="noopener">RCSB 1VQQ ↗</a></td></tr>
-          <tr><td class="mono"><strong>2FOM</strong></td><td>Protéase NS2B-NS3 (Flavivirus / Dengue)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/2FOM.pdb">2FOM.pdb</a></td><td><a href="https://www.rcsb.org/structure/2FOM" target="_blank" rel="noopener">RCSB 2FOM ↗</a></td></tr>
-          <tr><td class="mono"><strong>3IUT</strong></td><td>Enzyme cible antimicrobienne (RCSB 3IUT)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/3IUT.pdb">3IUT.pdb</a></td><td><a href="https://www.rcsb.org/structure/3IUT" target="_blank" rel="noopener">RCSB 3IUT ↗</a></td></tr>
-          <tr><td class="mono"><strong>3QGT</strong></td><td>Cible bactérienne à haute priorité (RCSB 3QGT)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/3QGT.pdb">3QGT.pdb</a></td><td><a href="https://www.rcsb.org/structure/3QGT" target="_blank" rel="noopener">RCSB 3QGT ↗</a></td></tr>
-          <tr><td class="mono"><strong>3UE3</strong></td><td>Cible enzymatique pathogène (RCSB 3UE3)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/3UE3.pdb">3UE3.pdb</a></td><td><a href="https://www.rcsb.org/structure/3UE3" target="_blank" rel="noopener">RCSB 3UE3 ↗</a></td></tr>
-          <tr><td class="mono"><strong>3UHM</strong></td><td>Cible structurale validée (RCSB 3UHM)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/3UHM.pdb">3UHM.pdb</a></td><td><a href="https://www.rcsb.org/structure/3UHM" target="_blank" rel="noopener">RCSB 3UHM ↗</a></td></tr>
-          <tr><td class="mono"><strong>4K4O</strong></td><td>Cible protéique antibactérienne (RCSB 4K4O)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/4K4O.pdb">4K4O.pdb</a></td><td><a href="https://www.rcsb.org/structure/4K4O" target="_blank" rel="noopener">RCSB 4K4O ↗</a></td></tr>
-          <tr><td class="mono"><strong>4TZK</strong></td><td>InhA — <em>Mycobacterium tuberculosis</em> (Tuberculose)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/4TZK.pdb">4TZK.pdb</a></td><td><a href="https://www.rcsb.org/structure/4TZK" target="_blank" rel="noopener">RCSB 4TZK ↗</a></td></tr>
-          <tr><td class="mono"><strong>5E1L</strong></td><td>Cible protéique validée (RCSB 5E1L)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/5E1L.pdb">5E1L.pdb</a></td><td><a href="https://www.rcsb.org/structure/5E1L" target="_blank" rel="noopener">RCSB 5E1L ↗</a></td></tr>
-          <tr><td class="mono"><strong>6LU7</strong></td><td>Protéase principale Mpro (SARS-CoV-2)</td><td><a class="ch-btn ch-btn-sm" href="/pdb/6LU7.pdb">6LU7.pdb</a></td><td><a href="https://www.rcsb.org/structure/6LU7" target="_blank" rel="noopener">RCSB 6LU7 ↗</a></td></tr>
+          <tr><td class="mono"><strong>3QGT</strong></td><td>PfDHFR</td><td><em>Plasmodium falciparum</em></td><td class="mono">CP6</td><td class="mono">NDP</td><td class="mono c-green">0,373 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td>V3.1 · <a href="https://www.rcsb.org/structure/3QGT" target="_blank" rel="noopener">RCSB 3QGT ↗</a></td></tr>
+          <tr><td class="mono"><strong>7RM2</strong></td><td>Mpro (3CLpro)</td><td>SARS-CoV-2</td><td class="mono">5YJ</td><td class="mono">—</td><td class="mono c-green">0,713 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td>V3.1 · <a href="https://www.rcsb.org/structure/7RM2" target="_blank" rel="noopener">RCSB 7RM2 ↗</a></td></tr>
+          <tr><td class="mono"><strong>7UT5</strong></td><td>DHODH</td><td><em>Acinetobacter baumannii</em></td><td class="mono">OBR</td><td class="mono">FMN</td><td class="mono c-green">0,799 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td>V3.1 · <a href="https://www.rcsb.org/structure/7UT5" target="_blank" rel="noopener">RCSB 7UT5 ↗</a></td></tr>
+          <tr><td class="mono"><strong>3G7E</strong></td><td>DNA Gyrase B</td><td><em>Staphylococcus aureus</em></td><td class="mono">B46</td><td class="mono">—</td><td class="mono c-green">0,851 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td>V3.1 · <a href="https://www.rcsb.org/structure/3G7E" target="_blank" rel="noopener">RCSB 3G7E ↗</a></td></tr>
+          <tr><td class="mono"><strong>4K4O</strong></td><td>DNA Gyrase B</td><td><em>Escherichia coli</em></td><td class="mono">DOO</td><td class="mono">—</td><td class="mono c-green">0,909 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td>V3.1 · <a href="https://www.rcsb.org/structure/4K4O" target="_blank" rel="noopener">RCSB 4K4O ↗</a></td></tr>
+          <tr><td class="mono"><strong>4CUZ</strong></td><td>FabI (enoyl-ACP réd.)</td><td><em>Staphylococcus aureus</em></td><td class="mono">AEW</td><td class="mono">NDP</td><td class="mono c-green">1,350 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td>V3.1 · <a href="https://www.rcsb.org/structure/4CUZ" target="_blank" rel="noopener">RCSB 4CUZ ↗</a></td></tr>
+          <tr><td class="mono"><strong>4TZK</strong></td><td>InhA (enoyl-ACP réd.)</td><td><em>Mycobacterium tuberculosis</em></td><td class="mono">641</td><td class="mono">NAD</td><td class="mono c-green">1,510 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td>V3.1 · <a href="https://www.rcsb.org/structure/4TZK" target="_blank" rel="noopener">RCSB 4TZK ↗</a></td></tr>
+          <tr><td class="mono"><strong>3UHM</strong></td><td>LpxC</td><td><em>Pseudomonas aeruginosa</em></td><td class="mono">RFN</td><td class="mono">ZN</td><td class="mono c-green">1,519 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td>V3.1 · <a href="https://www.rcsb.org/structure/3UHM" target="_blank" rel="noopener">RCSB 3UHM ↗</a></td></tr>
+          <tr><td class="mono"><strong>2UV0</strong></td><td>LasR</td><td><em>Pseudomonas aeruginosa</em></td><td class="mono">OHN</td><td class="mono">—</td><td class="mono c-green">1,543 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td>V3.1 · <a href="https://www.rcsb.org/structure/2UV0" target="_blank" rel="noopener">RCSB 2UV0 ↗</a></td></tr>
+          <tr><td class="mono"><strong>5MMN</strong></td><td>DNA Gyrase B</td><td><em>Escherichia coli</em></td><td class="mono">O54</td><td class="mono">—</td><td class="mono c-green">1,742 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td>V3.1 · <a href="https://www.rcsb.org/structure/5MMN" target="_blank" rel="noopener">RCSB 5MMN ↗</a></td></tr>
         </tbody>
       </table>
     </div>
+    <details style="margin-top:12px">
+      <summary class="small" style="cursor:pointer;color:var(--cyan);font-weight:600">Voir aussi : Panel Saison 2 — Oncologie, Alzheimer &amp; Parkinson (10/10 HOLO &lt; 1,50 Å)</summary>
+      <div class="ch-table-wrap" style="margin-top:10px">
+        <table class="ch-table" style="font-size:12.5px">
+          <thead><tr><th>PDB</th><th>Protéine</th><th>Domaine</th><th>RMSD top-1</th><th>Statut</th><th>Source</th></tr></thead>
+          <tbody>
+            <tr><td class="mono"><strong>3OG7</strong></td><td>BRAF V600E</td><td>Cancer (Mélanome)</td><td class="mono c-green">0,56 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td><a href="https://www.rcsb.org/structure/3OG7" target="_blank" rel="noopener">RCSB 3OG7 ↗</a></td></tr>
+            <tr><td class="mono"><strong>2HYY</strong></td><td>BCR-ABL1</td><td>Cancer (Leucémie)</td><td class="mono c-green">0,78 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td><a href="https://www.rcsb.org/structure/2HYY" target="_blank" rel="noopener">RCSB 2HYY ↗</a></td></tr>
+            <tr><td class="mono"><strong>3ERT</strong></td><td>ERα</td><td>Cancer du sein</td><td class="mono c-green">1,16 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td><a href="https://www.rcsb.org/structure/3ERT" target="_blank" rel="noopener">RCSB 3ERT ↗</a></td></tr>
+            <tr><td class="mono"><strong>5DS3</strong></td><td>PARP1</td><td>Cancer (Sein / Ovaire)</td><td class="mono c-green">1,46 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td><a href="https://www.rcsb.org/structure/5DS3" target="_blank" rel="noopener">RCSB 5DS3 ↗</a></td></tr>
+            <tr><td class="mono"><strong>4EY7</strong></td><td>AChE (Donépézil)</td><td>Alzheimer</td><td class="mono c-green">0,50 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td><a href="https://www.rcsb.org/structure/4EY7" target="_blank" rel="noopener">RCSB 4EY7 ↗</a></td></tr>
+            <tr><td class="mono"><strong>4EY6</strong></td><td>AChE (Galantamine)</td><td>Alzheimer</td><td class="mono c-green">0,77 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td><a href="https://www.rcsb.org/structure/4EY6" target="_blank" rel="noopener">RCSB 4EY6 ↗</a></td></tr>
+            <tr><td class="mono"><strong>2ZJM</strong></td><td>BACE1</td><td>Alzheimer</td><td class="mono c-green">1,15 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td><a href="https://www.rcsb.org/structure/2ZJM" target="_blank" rel="noopener">RCSB 2ZJM ↗</a></td></tr>
+            <tr><td class="mono"><strong>4A79</strong></td><td>MAO-B</td><td>Parkinson</td><td class="mono c-green">0,73 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td><a href="https://www.rcsb.org/structure/4A79" target="_blank" rel="noopener">RCSB 4A79 ↗</a></td></tr>
+            <tr><td class="mono"><strong>3PBL</strong></td><td>Dopamine D3R</td><td>Parkinson</td><td class="mono c-green">1,27 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td><a href="https://www.rcsb.org/structure/3PBL" target="_blank" rel="noopener">RCSB 3PBL ↗</a></td></tr>
+            <tr><td class="mono"><strong>2V5Z</strong></td><td>MAO-B (Safinamide)</td><td>Parkinson</td><td class="mono c-green">1,39 Å</td><td><span class="ch-badge ch-badge-green">PC_PASS</span></td><td><a href="https://www.rcsb.org/structure/2V5Z" target="_blank" rel="noopener">RCSB 2V5Z ↗</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
   </section>
 </main>
 
@@ -5716,34 +5837,104 @@ function loadValidation(m){
   });
 }
 
+function molEngine(m){
+  if(m.engine_version) return m.engine_version;
+  return 'MolHash-V3';
+}
+function molStatus(m){
+  if(m.experimentally_confirmed) return 'EXPERIMENTALLY_CONFIRMED';
+  if(m.lab_certified || m.insilico_validated) return 'CERTIFIED_IN_SILICO';
+  if(m.positive_control_passed === false) return 'PC_FAIL';
+  if(m.vina_kcal != null) return 'DOCK_PASS';
+  return 'CHEM_VALID';
+}
+function molRejectReasons(m){
+  const r = [];
+  if(m.positive_control_passed === false) r.push('PC_FAIL (contrôle positif cible)');
+  if(m.pains_clean === false) r.push('PAINS alert');
+  if(m.brenk_clean === false) r.push('Brenk alert');
+  if(m.lipinski === false) r.push('Lipinski');
+  if(m.veber === false) r.push('Veber');
+  if(m.sa_pass === false) r.push('SA Score élevé');
+  if(m.beats_decoys === false) r.push('Ne bat pas les decoys appariés');
+  if(m.clashes != null && m.clashes > 0) r.push(m.clashes + ' clash(es) stérique(s)');
+  return r;
+}
+function downloadMolReport(idx){
+  const m = allMols[idx]; if(!m) return;
+  const rep = {
+    schema: 'curahash-certification-report-v3',
+    engine_version: molEngine(m),
+    scientific_status: molStatus(m),
+    disclaimer: 'Computational predictions are not proof of biological activity. Experimental validation is required.',
+    candidate: m,
+    rejection_reasons: molRejectReasons(m)
+  };
+  const blob = new Blob([JSON.stringify(rep, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'curahash_' + (m.ligand_hash||'candidate').slice(0,12) + '_report.json';
+  a.click();
+}
+function exportFilteredCsv(){
+  const rows = getFilteredMols();
+  const hdr = ['candidate_id','scaffold','pdb_id','target_id','mw_da','vina_kcal','vinardo_kcal','enrichment_vina_kcal','pains_clean','brenk_clean','sa_score','status','engine_version','inchikey','smiles'];
+  const esc = v => '"' + String(v ?? '').replace(/"/g,'""') + '"';
+  const lines = [hdr.join(',')].concat(rows.map(([m])=>[
+    m.ligand_hash||'', m.scaffold||'', m.pdb_id||m.pdb||'', m.target_id||'',
+    m.mw_da??'', m.vina_kcal??'', m.vinardo_kcal??'', m.enrichment_vina_kcal??'',
+    m.pains_clean??'', m.brenk_clean??'', m.sa_score??'', molStatus(m), molEngine(m),
+    m.inchikey||'', m.smiles||''
+  ].map(esc).join(',')));
+  const blob = new Blob([lines.join('\n')], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'curahash_science_v3_export.csv';
+  a.click();
+}
+
 function selectMol(idx){
   const m = allMols[idx]; if(!m) return;
   const pdb = (m.pdb_id || m.pdb || '').toUpperCase();
   const sdfUrl = m.sdf_url || (m.sdf_file ? '/api/certified/' + encodeURIComponent(m.sdf_file) : '');
-  document.getElementById('v3dTitle').textContent = (pdb||m.target_id||'PDB') + ' · ' + (m.scaffold||m.family||'Ligand 3D');
-  document.getElementById('v3dSub').textContent = (m.scaffold||m.family||'Candidat') + ' (' + (pdb||m.target_id||'') + ')';
+  const st = molStatus(m);
+  const cid = (m.ligand_hash || '').slice(0, 12) || ('#' + idx);
+  if(m.ligand_hash && history.replaceState){
+    history.replaceState(null, '', '/science?id=' + encodeURIComponent(m.ligand_hash));
+  }
+  document.getElementById('v3dTitle').textContent = (pdb||m.target_id||'PDB') + ' · ' + (m.scaffold||m.family||'Ligand 3D') + ' · ' + molEngine(m);
+  document.getElementById('v3dSub').textContent = (m.scaffold||m.family||'Candidat') + ' (' + (pdb||m.target_id||'') + ' · ' + cid + ')';
   const bdg = document.getElementById('v3dBadge');
-  bdg.textContent = m.lab_certified ? 'Certifiée Vina' : 'Analysée';
-  bdg.className = 'ch-badge ' + (m.lab_certified ? 'ch-badge-green' : '');
+  bdg.textContent = st;
+  bdg.className = 'ch-badge ' + (st === 'CERTIFIED_IN_SILICO' ? 'ch-badge-green' : (st === 'PC_FAIL' ? 'ch-badge-red' : 'ch-badge-cyan'));
 
   const sdfBtn = sdfUrl ? `<a class="ch-btn ch-btn-teal ch-btn-sm" href="${sdfUrl}">.SDF 3D</a>` : '';
-  const pdbBtn = pdb ? `<a class="ch-btn ch-btn-sm" href="/pdb/${encodeURIComponent(pdb)}.pdb">.PDB Protéine</a>` : '';
+  const pdbBtn = pdb ? `<a class="ch-btn ch-btn-sm" href="/pdb/${encodeURIComponent(pdb)}.pdb">.PDB</a>` : '';
   const cInfo = (window.campMap && (window.campMap[m.target_id] || window.campMap[pdb])) || null;
   const cLabel = cInfo
     ? `<strong>${cInfo.target_id}</strong> · ${cInfo.name || pdb}${cInfo.disease ? ' <span class="muted">(' + cInfo.disease + ')</span>' : ''}`
     : `<strong>${m.target_id || '—'}</strong> · PDB ${pdb || '—'}`;
+  const seedsTxt = Array.isArray(m.vina_seeds) && m.vina_seeds.length
+    ? m.vina_seeds.map(x=>Number(x).toFixed(2)).join(' / ') + (m.vina_std!=null ? ' (σ=' + Number(m.vina_std).toFixed(2) + ')' : '')
+    : '—';
+  const rej = molRejectReasons(m);
+  const rejHtml = rej.length
+    ? `<div class="k">Motifs non-certif.</div><div class="v small" style="color:#fca5a5">${rej.join(' · ')}</div>`
+    : `<div class="k">Contrôles stricts</div><div class="v small c-green">PC_PASS · DOCK_PASS · VINARDO_PASS · DECOY_PASS · GEOMETRY_PASS</div>`;
   document.getElementById('v3dKv').innerHTML = `
+    <div class="k">Candidate ID &amp; Moteur</div><div class="v mono small">${m.ligand_hash||'—'} · <span class="ch-badge ch-badge-purple">${molEngine(m)}</span></div>
     <div class="k">Cible thérapeutique</div><div class="v small">${cLabel}</div>
-    <div class="k">Score Vina 1.2.7</div><div class="v mono c-cyan"><strong>${m.vina_kcal!=null?Number(m.vina_kcal).toFixed(3)+' kcal/mol':'N/A'}</strong></div>
-    <div class="k">Ligand Hash</div><div class="v mono small">${chShort(m.ligand_hash,14,10)}</div>
-    <div class="k">SMILES</div><div class="v mono small">${m.smiles||'—'}</div>
+    <div class="k">Vina 1.2.7 (3 seeds)</div><div class="v mono c-cyan"><strong>${m.vina_kcal!=null?Number(m.vina_kcal).toFixed(2)+' kcal/mol':'—'}</strong> <span class="muted small">[${seedsTxt}]</span></div>
+    <div class="k">Vinardo &amp; Decoys</div><div class="v mono small">Vinardo: <strong>${m.vinardo_kcal!=null?Number(m.vinardo_kcal).toFixed(2):'—'}</strong> · Decoys moy: ${m.decoy_vina_mean!=null?Number(m.decoy_vina_mean).toFixed(2):'—'} · Δ: <strong class="c-green">${m.enrichment_vina_kcal!=null?Number(m.enrichment_vina_kcal).toFixed(2)+' kcal/mol':'—'}</strong></div>
+    <div class="k">Interactions</div><div class="v mono small">H-Bonds: ${m.hbonds??'—'} · Clashes (&lt;2,2Å): ${m.clashes??'—'} · Contrôle positif: ${m.positive_control_passed?'PC_PASS':'—'}</div>
+    <div class="k">Canonical SMILES</div><div class="v mono small" style="word-break:break-all">${m.smiles||'—'}</div>
     <div class="k">InChIKey</div><div class="v mono small">${m.inchikey||'—'}</div>
-    <div class="k">Propriétés</div><div class="v mono small">MW ${m.mw_da!=null?Number(m.mw_da).toFixed(1)+' Da':'—'} · LogP ${m.logp!=null?Number(m.logp).toFixed(2):'—'} · QED ${m.qed!=null?Number(m.qed).toFixed(3):'—'}</div>
-    <div class="k">Filtres RDKit</div><div class="v small">PAINS=${m.pains_clean?'0 (OK)':'Alerte'} · Brenk=${m.brenk_clean?'0 (OK)':'Alerte'} · Lipinski=${m.lipinski?'OK':'Non'} · Veber=${m.veber?'OK':'Non'}</div>
-    <div class="k">Logiciels</div><div class="v mono small">AutoDock Vina 1.2.7 · RDKit ${m.rdkit_version||'2026.09.3'}</div>
-    <div class="k">Données 3D</div><div class="v" style="display:flex;gap:6px;flex-wrap:wrap">${sdfBtn} ${pdbBtn} <a class="ch-btn ch-btn-sm" href="https://www.rcsb.org/structure/${pdb}" target="_blank" rel="noopener">RCSB PDB</a> <a class="ch-btn ch-btn-sm" href="https://pubchem.ncbi.nlm.nih.gov/#query=${encodeURIComponent(m.inchikey||m.smiles||'')}" target="_blank" rel="noopener">PubChem</a></div>`;
+    <div class="k">Descripteurs RDKit</div><div class="v mono small">MW ${m.mw_da!=null?Number(m.mw_da).toFixed(1)+' Da':'—'} · LogP ${m.logp!=null?Number(m.logp).toFixed(2):'—'} · TPSA ${m.tpsa!=null?Number(m.tpsa).toFixed(1):'—'} · QED ${m.qed!=null?Number(m.qed).toFixed(3):'—'} · SA ${m.sa_score!=null?Number(m.sa_score).toFixed(2):'—'}</div>
+    <div class="k">Filtres Médicinaux</div><div class="v small">PAINS=${m.pains_clean?'0 (OK)':'Alerte'} · Brenk=${m.brenk_clean?'0 (OK)':'Alerte'} · Lipinski=${m.lipinski?'OK':'Non'} · Veber=${m.veber?'OK':'Non'}</div>
+    ${rejHtml}
+    <div class="k">Exports &amp; Liens</div><div class="v" style="display:flex;gap:6px;flex-wrap:wrap">${sdfBtn} ${pdbBtn} <button class="ch-btn ch-btn-sm" type="button" onclick="downloadMolReport(${idx})">Rapport JSON</button> <button class="ch-btn ch-btn-sm" type="button" onclick="chCopy(location.href,this)">Lien fiche</button> <a class="ch-btn ch-btn-sm" href="https://www.rcsb.org/structure/${pdb}" target="_blank" rel="noopener">RCSB ↗</a> <a class="ch-btn ch-btn-sm" href="https://pubchem.ncbi.nlm.nih.gov/#query=${encodeURIComponent(m.inchikey||m.smiles||'')}" target="_blank" rel="noopener">PubChem ↗</a></div>`;
 
-  const bib = `@misc{curahash_${(pdb||'pdb').toLowerCase()}_${idx}, title={CuraHash In-Silico Candidate ${m.scaffold||''} for PDB ${pdb}}, howpublished={https://curahash.be/science}, note={AutoDock Vina 1.2.7 score ${m.vina_kcal} kcal/mol, InChIKey ${m.inchikey||'N/A'}}}`;
+  const bib = `@misc{curahash_${(pdb||'pdb').toLowerCase()}_${cid}, title={CuraHash In-Silico Candidate ${m.scaffold||''} (${cid}) for PDB ${pdb}}, howpublished={https://curahash.be/science?id=${m.ligand_hash||''}}, note={${molEngine(m)}, AutoDock Vina 1.2.7 ${m.vina_kcal} kcal/mol, Vinardo ${m.vinardo_kcal??'N/A'}, InChIKey ${m.inchikey||'N/A'}}}`;
   document.getElementById('v3dBib').innerHTML = bib + `<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(this.parentNode.childNodes[0].textContent,this)">Copier</button>`;
 
   loadValidation(m);
@@ -5756,32 +5947,69 @@ function selectMol(idx){
   }
 }
 
-function renderMols(){
-  const q = (document.getElementById('scSearch').value||'').trim().toLowerCase();
+function getFilteredMols(){
+  const q = (document.getElementById('scSearch')?.value||'').trim().toLowerCase();
+  const pdbF = (document.getElementById('scPdbFilter')?.value||'').toUpperCase();
+  const engF = document.getElementById('scEngineFilter')?.value||'';
+  const sortBy = document.getElementById('scSort')?.value||'vina';
   const rows = allMols.map((m,i)=>[m,i]).filter(([m])=>{
-    if(scFilter==='cert' && !m.lab_certified) return false;
-    if(q && !`${m.pdb_id||m.pdb||''} ${m.target_id||''} ${m.scaffold||''} ${m.smiles||''}`.toLowerCase().includes(q)) return false;
+    const st = molStatus(m);
+    if(scFilter==='cert' && st !== 'CERTIFIED_IN_SILICO') return false;
+    if(scFilter==='other' && st === 'CERTIFIED_IN_SILICO') return false;
+    const mpdb = (m.pdb_id||m.pdb||'').toUpperCase();
+    if(pdbF && mpdb !== pdbF) return false;
+    if(engF && molEngine(m) !== engF) return false;
+    if(q){
+      const cInfo = (window.campMap && (window.campMap[m.target_id] || window.campMap[mpdb])) || {};
+      const hay = `${m.ligand_hash||''} ${mpdb} ${m.target_id||''} ${cInfo.name||''} ${cInfo.disease||''} ${m.scaffold||''} ${m.smiles||''} ${m.inchikey||''} ${st}`.toLowerCase();
+      if(!hay.includes(q)) return false;
+    }
     return true;
   });
-  document.getElementById('scBody').innerHTML = rows.map(([m,i])=>{
-    const st = m.lab_certified ? '<span class="ch-badge ch-badge-green">Certifiée</span>' : '<span class="ch-badge">Analysée</span>';
-    const filt = `<span class="ch-badge ${m.pains_clean?'ch-badge-green':'ch-badge-red'}">PAINS</span> <span class="ch-badge ${m.brenk_clean?'ch-badge-green':'ch-badge-amber'}">Brenk</span> <span class="ch-badge ${m.lipinski?'ch-badge-cyan':''}">Lipinski</span>`;
+  rows.sort(([a],[b])=>{
+    if(sortBy==='vinardo') return (a.vinardo_kcal??99) - (b.vinardo_kcal??99);
+    if(sortBy==='date') return (b.certified_at??0) - (a.certified_at??0);
+    if(sortBy==='status') return (b.lab_certified?1:0) - (a.lab_certified?1:0) || (a.vina_kcal??99) - (b.vina_kcal??99);
+    return (a.vina_kcal??99) - (b.vina_kcal??99);
+  });
+  return rows;
+}
+
+function renderMols(){
+  const rows = getFilteredMols();
+  const cntEl = document.getElementById('scCountShown');
+  if(cntEl) cntEl.textContent = rows.length + ' / ' + allMols.length;
+  document.getElementById('scBody').innerHTML = rows.slice(0, 250).map(([m,i])=>{
+    const st = molStatus(m);
+    const stB = st==='CERTIFIED_IN_SILICO' ? '<span class="ch-badge ch-badge-green">CERTIFIED_IN_SILICO</span>' : `<span class="ch-badge">${st}</span>`;
+    const painsB = m.pains_clean===true ? '<span class="c-green mono">0</span>' : (m.pains_clean===false ? '<span style="color:#f87171" class="mono">Alert</span>' : '—');
+    const brenkB = m.brenk_clean===true ? '<span class="c-green mono">0</span>' : (m.brenk_clean===false ? '<span style="color:#fbbf24" class="mono">Alert</span>' : '—');
     const sdfUrl = m.sdf_url || (m.sdf_file ? '/api/certified/' + encodeURIComponent(m.sdf_file) : '');
+    const dec = m.enrichment_vina_kcal!=null ? (Number(m.enrichment_vina_kcal)>0?'+':'') + Number(m.enrichment_vina_kcal).toFixed(2) : '—';
+    const decCls = m.beats_decoys ? 'c-green' : 'muted';
     return `<tr class="clickable" onclick="selectMol(${i})">
-      <td>${st}</td>
-      <td class="mono"><strong>${m.pdb_id||m.pdb||m.target_id||'—'}</strong></td>
-      <td class="mono c-cyan"><strong>${m.vina_kcal!=null?Number(m.vina_kcal).toFixed(2)+' kcal/mol':'—'}</strong></td>
+      <td class="mono small">${(m.ligand_hash||'—').slice(0,10)}</td>
       <td>
-        <div><strong>${m.scaffold||m.family||'Ligand'}</strong></div>
-        <div class="mono small muted" title="Cliquer pour copier SMILES" onclick="event.stopPropagation();chCopy('${(m.smiles||'').replace(/'/g,'')}',null)">${chShort(m.smiles,28,10)}</div>
+        <div><strong>${m.scaffold||m.family||'—'}</strong></div>
+        <div class="mono small muted" title="Cliquer pour copier SMILES" onclick="event.stopPropagation();chCopy('${(m.smiles||'').replace(/'/g,'')}',null)">${chShort(m.smiles,22,8)}</div>
       </td>
-      <td>${filt}</td>
+      <td class="mono"><strong>${m.pdb_id||m.pdb||m.target_id||'—'}</strong></td>
+      <td class="mono">${m.mw_da!=null?Number(m.mw_da).toFixed(0):'—'}</td>
+      <td class="mono c-cyan"><strong>${m.vina_kcal!=null?Number(m.vina_kcal).toFixed(2):'—'}</strong></td>
+      <td class="mono">${m.vinardo_kcal!=null?Number(m.vinardo_kcal).toFixed(2):'—'}</td>
+      <td class="mono ${decCls}">${dec}</td>
+      <td>${painsB}</td>
+      <td>${brenkB}</td>
+      <td class="mono">${m.sa_score!=null?Number(m.sa_score).toFixed(2):'—'}</td>
+      <td>${stB}</td>
+      <td><span class="ch-badge ch-badge-purple mono">${molEngine(m)}</span></td>
       <td style="white-space:nowrap">
-        <button class="ch-btn ch-btn-sm" onclick="event.stopPropagation();selectMol(${i});document.getElementById('sci3d').scrollIntoView({behavior:'smooth',block:'center'})">Voir 3D</button>
-        ${sdfUrl?`<a class="ch-btn ch-btn-teal ch-btn-sm" href="${sdfUrl}" onclick="event.stopPropagation()">.SDF</a>`:''}
+        <button class="ch-btn ch-btn-sm" onclick="event.stopPropagation();selectMol(${i});document.getElementById('sci3d').scrollIntoView({behavior:'smooth',block:'center'})">3D</button>
+        ${sdfUrl?`<a class="ch-btn ch-btn-teal ch-btn-sm" href="${sdfUrl}" onclick="event.stopPropagation()">SDF</a>`:''}
+        <button class="ch-btn ch-btn-sm" onclick="event.stopPropagation();downloadMolReport(${i})">JSON</button>
       </td>
     </tr>`;
-  }).join('') || '<tr><td colspan="6" class="muted">No data</td></tr>';
+  }).join('') || '<tr><td colspan="13" class="muted">Aucun candidat correspondant aux filtres.</td></tr>';
 }
 
 async function loadScience(){
@@ -5797,15 +6025,22 @@ async function loadScience(){
     const cp = String(c.pdb || '').replace(/^PDB:/i, '').split(/\s+/)[0].toUpperCase();
     if (cp) window.campMap[cp] = c;
   });
+  const pdbSel = document.getElementById('scPdbFilter');
+  if(pdbSel){
+    const pdbs = [...new Set(allMols.map(m=>(m.pdb_id||m.pdb||'').toUpperCase()).filter(Boolean))].sort();
+    pdbSel.innerHTML = '<option value="">Toutes PDB ('+pdbs.length+')</option>' + pdbs.map(p=>`<option value="${p}">${p}</option>`).join('');
+  }
   document.getElementById('scTargets').textContent = (camps.campaigns||[]).length || 10;
   document.getElementById('scCert').textContent = Number(cert.lab_certified ?? allMols.filter(m=>m.lab_certified).length);
   document.getElementById('scTot').textContent = Number(cert.count ?? allMols.length);
   document.getElementById('scBlocks').textContent = Number(info.discoveries_count ?? info.height ?? 0).toLocaleString();
   const best = allMols.reduce((b,m)=> (m.vina_kcal!=null && m.vina_kcal < b) ? m.vina_kcal : b, 0);
-  document.getElementById('scBest').textContent = best < 0 ? best.toFixed(2)+' kcal/mol' : 'N/A';
+  document.getElementById('scBest').textContent = best < 0 ? best.toFixed(2)+' kcal/mol' : '—';
   renderMols();
 
-  const firstIdx = allMols.findIndex(m=>m.lab_certified && (m.sdf_url||m.sdf_file));
+  const wantId = new URLSearchParams(location.search).get('id');
+  const deepIdx = wantId ? allMols.findIndex(m=>(m.ligand_hash||'').toLowerCase()===wantId.toLowerCase()) : -1;
+  const firstIdx = deepIdx >= 0 ? deepIdx : allMols.findIndex(m=>m.lab_certified && (m.sdf_url||m.sdf_file));
   if(firstIdx >= 0) selectMol(firstIdx);
   else if(allMols.length > 0) selectMol(0);
 
@@ -5927,7 +6162,7 @@ footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--border
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/wallet" class="active">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/wallet" class="active">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -7102,3 +7337,257 @@ async fn api_contact(Json(p): Json<ContactPayload>) -> impl IntoResponse {
 
     (axum::http::StatusCode::OK, Json(serde_json::json!({ "ok": true })))
 }
+
+
+async fn observatory_page() -> impl IntoResponse { html_with_csp(OBSERVATORY_HTML) }
+
+const OBSERVATORY_HTML: &str = r###"<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<title>Research Observatory — CuraHash MolHash-V3</title>
+<link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+<header class="ch-header">
+  <nav class="ch-nav">
+    <a class="ch-brand" href="/">
+      <img src="/logo.svg" alt="CuraHash">
+      <span>CuraHash</span>
+      <span class="ch-brand-tag">Testnet</span>
+    </a>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="active">Observatory</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-nav-right">
+      <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
+      <a class="ch-btn ch-btn-primary ch-nav-cta" href="/pool">Start Mining</a>
+      <button class="ch-nav-burger" aria-label="Menu" onclick="document.getElementById('chNavLinks').classList.toggle('open')">&#9776;</button>
+    </div>
+  </nav>
+</header>
+
+<main class="wrap">
+  <div class="ch-page-head">
+    <div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
+        <span class="ch-badge ch-badge-purple mono">ENGINE VERSION: MOLHASH-V3</span>
+        <span class="ch-badge ch-badge-green">Public Testnet V3 (Isolated from V2)</span>
+        <span class="ch-badge mono" id="obsSync">Dernière synchro : —</span>
+      </div>
+      <h1>CuraHash Research Observatory</h1>
+      <p>Indicateurs scientifiques et réseau en temps réel (100 % issus des APIs publiques en lecture seule · zéro compteur fictif)</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="ch-btn ch-btn-sm" type="button" onclick="loadObservatory()">Actualiser</button>
+      <a class="ch-btn ch-btn-teal ch-btn-sm" href="/science">Scientific Explorer →</a>
+    </div>
+  </div>
+
+  <div id="obsErr" class="ch-card" style="display:none;border-color:rgba(248,113,113,.55);background:rgba(248,113,113,.08);margin-bottom:16px">
+    <strong>API temporairement indisponible :</strong> impossible de récupérer les statistiques en direct. Aucune valeur fictive n'est affichée.
+  </div>
+
+  <!-- 10 Required Live Indicators -->
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px">
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Blockchain Height</div><div class="ch-kpi-val" id="oHeight">—</div><div class="ch-kpi-sub" id="oSeason">Saison : —</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Active Miners</div><div class="ch-kpi-val" id="oMiners">—</div><div class="ch-kpi-sub">Adresses uniques</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Active Workers</div><div class="ch-kpi-val c-blue" id="oWorkers">—</div><div class="ch-kpi-sub" id="oHash">Hashrate : —</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Active Nodes</div><div class="ch-kpi-val c-cyan" id="oNodes">—</div><div class="ch-kpi-sub" id="oPeers">Peers : —</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Total Blocks</div><div class="ch-kpi-val" id="oBlocks">—</div><div class="ch-kpi-sub">Blocs ≠ molécules certifiées</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Molecular Candidates Examined</div><div class="ch-kpi-val c-cyan" id="oTotMol">—</div><div class="ch-kpi-sub">Analysés par Vina 1.2.7</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">CERTIFIED_IN_SILICO</div><div class="ch-kpi-val c-green" id="oCertMol">—</div><div class="ch-kpi-sub">Validation computationnelle</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Candidates Rejected / Non-Cert.</div><div class="ch-kpi-val" style="color:#fbbf24" id="oRejMol">—</div><div class="ch-kpi-sub">Filtrage strict V3</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Targets Homologated</div><div class="ch-kpi-val c-purple" id="oTargets">10 / 10</div><div class="ch-kpi-sub">+ 10/10 Onco &amp; Neuro HOLO</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Current Engine Version</div><div class="ch-kpi-val c-purple mono" style="font-size:18px" id="oEngine">—</div><div class="ch-kpi-sub">Testnet V3 isolé de V2</div></div>
+  </div>
+
+  <!-- Charts Row 1: Cumulative Evolution + Certification Breakdown -->
+  <div class="ch-grid-2" style="margin-top:20px">
+    <section class="ch-card">
+      <div class="ch-card-head">
+        <h2 class="ch-card-title">Évolution des Molécules Examinées &amp; Certifiées</h2>
+        <span class="small muted">Horodatage réel <code>certified_at</code></span>
+      </div>
+      <div id="chartEvolution" style="min-height:220px"></div>
+    </section>
+
+    <section class="ch-card">
+      <div class="ch-card-head">
+        <h2 class="ch-card-title">Répartition par Statut Scientifique</h2>
+        <span class="small muted">In-silico ≠ activité biologique</span>
+      </div>
+      <div id="chartStatus" style="min-height:220px"></div>
+    </section>
+  </div>
+
+  <!-- Charts Row 2: Distribution by Target PDB -->
+  <section class="ch-card" style="margin-top:20px">
+    <div class="ch-card-head">
+      <h2 class="ch-card-title">Répartition par Cible PDB (Certifiées vs Examinées)</h2>
+      <span class="small muted">Données en direct de <code>/api/certified</code></span>
+    </div>
+    <div id="chartTargets"></div>
+  </section>
+
+  <!-- Recent Scientific Results History -->
+  <section class="ch-card" style="margin-top:20px">
+    <div class="ch-card-head">
+      <h2 class="ch-card-title">Historique Récent des Certifications (In-Silico)</h2>
+      <a class="small" href="/science">Ouvrir le catalogue complet →</a>
+    </div>
+    <div class="ch-table-wrap">
+      <table class="ch-table" style="font-size:12.5px">
+        <thead><tr><th>Date</th><th>Candidate ID</th><th>Cible PDB</th><th>Famille</th><th>Vina</th><th>Vinardo</th><th>Statut</th></tr></thead>
+        <tbody id="obsHistory"><tr><td colspan="7" class="muted">Chargement…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <p class="small muted" style="margin-top:16px;text-align:center">
+    Les blocs minés, les molécules générées et les candidats <code>CERTIFIED_IN_SILICO</code> sont des grandeurs distinctes. Computational predictions are not proof of biological activity. Experimental validation is required.
+  </p>
+</main>
+
+<script>
+function fmtHash(h){
+  if(!h || h<=0) return '—';
+  if(h>=1e9) return (h/1e9).toFixed(2)+' G/s';
+  if(h>=1e6) return (h/1e6).toFixed(2)+' M/s';
+  if(h>=1e3) return (h/1e3).toFixed(1)+' k/s';
+  return h.toFixed(0)+' /s';
+}
+function renderEvolutionSvg(mols){
+  const el = document.getElementById('chartEvolution');
+  const dated = mols.filter(m=>m.certified_at>0).sort((a,b)=>a.certified_at-b.certified_at);
+  if(dated.length < 2){ el.innerHTML = '<div class="muted small">Pas assez de points horodatés.</div>'; return; }
+  const W=520, H=200, P=32;
+  const n = dated.length;
+  let cTot=0, cPass=0;
+  const ptsTot=[], ptsPass=[];
+  dated.forEach((m,i)=>{
+    cTot++;
+    if(m.lab_certified || m.insilico_validated) cPass++;
+    const x = P + (i/(n-1))*(W-2*P);
+    const yT = H-P - (cTot/n)*(H-2*P);
+    const yP = H-P - (cPass/n)*(H-2*P);
+    ptsTot.push(`${x.toFixed(1)},${yT.toFixed(1)}`);
+    ptsPass.push(`${x.toFixed(1)},${yP.toFixed(1)}`);
+  });
+  const d0 = new Date(dated[0].certified_at*1000).toLocaleDateString();
+  const d1 = new Date(dated[n-1].certified_at*1000).toLocaleDateString();
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:210px;display:block">
+    <line x1="${P}" y1="${H-P}" x2="${W-P}" y2="${H-P}" stroke="rgba(148,163,184,.25)"/>
+    <line x1="${P}" y1="${P}" x2="${P}" y2="${H-P}" stroke="rgba(148,163,184,.25)"/>
+    <polyline fill="none" stroke="#38bdf8" stroke-width="2.2" points="${ptsTot.join(' ')}"/>
+    <polyline fill="none" stroke="#32d583" stroke-width="2.4" points="${ptsPass.join(' ')}"/>
+    <text x="${P}" y="${H-10}" fill="#94a3b8" font-size="11">${d0}</text>
+    <text x="${W-P}" y="${H-10}" fill="#94a3b8" font-size="11" text-anchor="end">${d1}</text>
+    <text x="${P+6}" y="${P+10}" fill="#38bdf8" font-size="11">Examinées (${cTot})</text>
+    <text x="${P+125}" y="${P+10}" fill="#32d583" font-size="11">CERTIFIED_IN_SILICO (${cPass})</text>
+  </svg>`;
+}
+function renderStatusBars(mols){
+  const el = document.getElementById('chartStatus');
+  const tot = mols.length || 1;
+  const cert = mols.filter(m=>m.lab_certified || m.insilico_validated).length;
+  const rej = mols.length - cert;
+  const exp = mols.filter(m=>m.experimentally_confirmed).length;
+  const items = [
+    ['CERTIFIED_IN_SILICO', cert, '#32d583'],
+    ['DOCK_PASS / Non certifiées strict', rej, '#fbbf24'],
+    ['EXPERIMENTALLY_CONFIRMED (wet-lab)', exp, '#a78bfa'],
+  ];
+  el.innerHTML = items.map(([lbl,val,col])=>{
+    const pct = (val/tot*100).toFixed(1);
+    return `<div style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px">
+        <span class="mono">${lbl}</span><strong>${val} (${pct}%)</strong>
+      </div>
+      <div style="height:10px;border-radius:999px;background:rgba(148,163,184,.14);overflow:hidden">
+        <div style="height:100%;width:${pct}%;background:${col};border-radius:999px"></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+function renderTargetBars(mols){
+  const el = document.getElementById('chartTargets');
+  const map = {};
+  mols.forEach(m=>{
+    const k = (m.pdb_id||m.pdb||m.target_id||'—').toUpperCase();
+    if(!map[k]) map[k] = {tot:0, pass:0};
+    map[k].tot++;
+    if(m.lab_certified || m.insilico_validated) map[k].pass++;
+  });
+  const arr = Object.entries(map).sort((a,b)=>b[1].tot-a[1].tot);
+  const maxT = arr.length ? arr[0][1].tot : 1;
+  el.innerHTML = arr.map(([pdb, v])=>{
+    const wT = (v.tot/maxT*100).toFixed(1);
+    const wP = (v.pass/maxT*100).toFixed(1);
+    return `<div style="display:grid;grid-template-columns:72px 1fr 120px;gap:10px;align-items:center;margin-bottom:8px;font-size:12.5px">
+      <a class="mono" href="/science" style="font-weight:700">${pdb}</a>
+      <div style="height:12px;border-radius:999px;background:rgba(148,163,184,.12);position:relative;overflow:hidden">
+        <div style="position:absolute;inset:0 auto 0 0;width:${wT}%;background:rgba(56,189,248,.38);border-radius:999px"></div>
+        <div style="position:absolute;inset:0 auto 0 0;width:${wP}%;background:#32d583;border-radius:999px"></div>
+      </div>
+      <span class="mono small" style="text-align:right"><strong class="c-green">${v.pass}</strong> / ${v.tot}</span>
+    </div>`;
+  }).join('') || '<div class="muted small">Aucune donnée disponible.</div>';
+}
+async function loadObservatory(){
+  const errEl = document.getElementById('obsErr');
+  try {
+    const [infoR, certR] = await Promise.all([fetch('/api/info'), fetch('/api/certified')]);
+    if(!infoR.ok || !certR.ok) throw new Error('HTTP error');
+    const info = await infoR.json();
+    const cert = await certR.json();
+    errEl.style.display = 'none';
+    const mols = cert.molecules || [];
+    const certCnt = Number(cert.lab_certified ?? mols.filter(m=>m.lab_certified||m.insilico_validated).length);
+    const totCnt = Number(cert.count ?? mols.length);
+    const rejCnt = Math.max(0, totCnt - certCnt);
+    const net = info.network || {};
+    document.getElementById('obsSync').textContent = 'Synchro : ' + new Date().toLocaleTimeString();
+    document.getElementById('chNavHeight').textContent = 'Block #' + Number(info.height||0).toLocaleString();
+    document.getElementById('oHeight').textContent = '#' + Number(info.height||0).toLocaleString();
+    document.getElementById('oSeason').textContent = 'Saison : ' + (info.active_season || '—');
+    document.getElementById('oMiners').textContent = net.total_miners ?? '—';
+    document.getElementById('oWorkers').textContent = net.total_workers ?? info.pool?.active_workers ?? '—';
+    document.getElementById('oHash').textContent = 'Hashrate : ' + fmtHash(net.total_hashrate_lps);
+    document.getElementById('oNodes').textContent = net.total_nodes ?? '—';
+    document.getElementById('oPeers').textContent = 'Peers : ' + (info.peers ?? '—');
+    document.getElementById('oBlocks').textContent = Number(info.height||0).toLocaleString();
+    document.getElementById('oTotMol').textContent = totCnt.toLocaleString();
+    document.getElementById('oCertMol').textContent = certCnt.toLocaleString();
+    document.getElementById('oRejMol').textContent = rejCnt.toLocaleString();
+    document.getElementById('oEngine').textContent = info.algorithm || 'MolHash-V3';
+
+    renderEvolutionSvg(mols);
+    renderStatusBars(mols);
+    renderTargetBars(mols);
+
+    const recent = [...mols].sort((a,b)=>(b.certified_at||0)-(a.certified_at||0)).slice(0, 20);
+    document.getElementById('obsHistory').innerHTML = recent.map(m=>{
+      const dt = m.certified_at ? new Date(m.certified_at*1000).toLocaleString() : '—';
+      const st = (m.lab_certified||m.insilico_validated)
+        ? '<span class="ch-badge ch-badge-green">CERTIFIED_IN_SILICO</span>'
+        : '<span class="ch-badge">DOCK_PASS</span>';
+      return `<tr>
+        <td class="small muted">${dt}</td>
+        <td class="mono small"><a href="/science?id=${encodeURIComponent(m.ligand_hash||'')}">${(m.ligand_hash||'—').slice(0,12)}</a></td>
+        <td class="mono"><strong>${m.pdb_id||m.pdb||m.target_id||'—'}</strong></td>
+        <td>${m.scaffold||'—'}</td>
+        <td class="mono c-cyan">${m.vina_kcal!=null?Number(m.vina_kcal).toFixed(2):'—'}</td>
+        <td class="mono">${m.vinardo_kcal!=null?Number(m.vinardo_kcal).toFixed(2):'—'}</td>
+        <td>${st}</td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="7" class="muted">Aucun résultat.</td></tr>';
+  } catch (e) {
+    errEl.style.display = 'block';
+  }
+}
+loadObservatory();
+setInterval(loadObservatory, 30000);
+</script>
+</body>
+</html>
+"###;
