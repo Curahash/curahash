@@ -26,6 +26,8 @@
 | **Public Read-Only API** | https://curahash.be/api/info &bull; https://curahash.be/api/certified |
 | **Official Discord Community** | https://discord.gg/QcXWVRxj5U |
 | **Source Code & Releases** | https://github.com/Curahash/curahash &bull; https://github.com/Curahash/curahash/releases |
+| **Zenodo Open-Science Dataset (DOI)** | https://zenodo.org/records/25796447 (`10.5281/zenodo.25796447`) |
+| **Hugging Face Open Dataset** | https://huggingface.co/datasets/Aquebot/curahash-molhash-v3-insilico |
 
 ---
 
@@ -102,13 +104,25 @@ cd curahash-miner-1.1.0
 
 ---
 
-## 5. Building from Source (Node Operators)
+## 5. Autonomous Full Node & Independent Pool Operators
+
+Every `cura-node` is a **100% autonomous equal peer** (P2P node + built-in SOLO/PPLNS pool + web explorer + local AutoDock Vina/RDKit certifier):
+
+- **Autonomous local certification:** on startup, `cura-node` automatically provisions a local Python environment (`<datadir>/venv_vina` with `rdkit`, `vina`, `meeko`), downloads any missing PDB receptors from RCSB, certifies local discoveries every 5 minutes, and **gossips newly certified discoveries (`.SDF` + metadata) to all P2P peers** (set `CURA_AUTO_VINA=0` to disable local certification while keeping P2P sync).
+- **Zero protocol / creator tax (`0%` dev fee):** `--pool-fee-address` is empty by default (`0%` fee, `--pool-mode solo`). Independent pool operators configure their **own** fee rate (`--pool-fee-bps`, e.g. `100` = `1%`, capped at `10%`) and their **own** payout address:
 
 ```bash
 git clone https://github.com/Curahash/curahash.git
 cd curahash
 cargo build --release --bin cura-node
 cargo test --workspace
+
+# Run an autonomous SOLO node (0% fee, built-in Vina + P2P certified sync)
+./target/release/cura-node --testnet --datadir ./data --rpc-listen 0.0.0.0 --rpc-port 8352
+
+# Or run an independent PPLNS pool with your own fee & address (0% to CuraHash creator)
+./target/release/cura-node --testnet --datadir ./data --rpc-listen 0.0.0.0 --rpc-port 8352 \
+  --pool-mode pplns --pool-fee-bps 100 --pool-fee-address cura1_YOUR_OWN_POOL_ADDRESS
 ```
 
 ---
