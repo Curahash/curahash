@@ -6817,7 +6817,11 @@ async function importKeystore(ev){
     await loadKeyPair(kp);
     document.getElementById('wMsg').innerHTML='<span style="color:#34d399;font-weight:700">✓ Keystore importé et ajouté à ta liste (anciens wallets conservés) !</span>';
   }catch(e){
-    document.getElementById('wMsg').innerHTML='<span style="color:#f87171">Erreur de déchiffrement (mot de passe ou fichier invalide).</span>';
+    if(!window.isSecureContext || !window.crypto || !window.crypto.subtle){
+      document.getElementById('wMsg').innerHTML='<span style="color:#fbbf24;font-weight:700">⚠ Le navigateur bloque WebCrypto (crypto.subtle) en HTTP non chiffré (http://IP). Ouvre le wallet en HTTPS (ex. https://curahash.be/wallet) ou en local (http://localhost:8352/wallet) — ton fichier JSON et ton mot de passe sont intacts.</span>';
+    }else{
+      document.getElementById('wMsg').innerHTML='<span style="color:#f87171">Erreur de déchiffrement (mot de passe ou fichier invalide).</span>';
+    }
   }
 }
 
