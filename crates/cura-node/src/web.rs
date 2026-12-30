@@ -77,6 +77,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/address/validate/:address", get(api_address_validate))
         .route("/api/lab/validate-pdb", post(api_lab_validate_pdb))
         .route("/api/contact", post(api_contact))
+        .route("/inbox", get(inbox_page))
+        .route("/api/inbox", get(api_inbox_list))
+        .route("/api/inbox/action", post(api_inbox_action))
+        .route("/api/pool/hashrate-history", get(api_pool_hashrate_history))
         .route("/rpc", post(handle_rpc))
         .route("/api/account/:address", get(api_account))
         .route("/api/testnet/rewards", get(api_testnet_rewards))
@@ -425,8 +429,42 @@ async fn api_treasury(State(st): State<Arc<AppState>>) -> Json<serde_json::Value
     }))
 }
 
+static HASHRATE_HIST: std::sync::OnceLock<std::sync::Mutex<std::collections::VecDeque<(u64, f64, f64)>>> = std::sync::OnceLock::new();
+
+fn record_hashrate_sample(pool_hr: f64, net_hr: f64) {
+    if pool_hr <= 0.0 && net_hr <= 0.0 { return; }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let hist = HASHRATE_HIST.get_or_init(|| std::sync::Mutex::new(std::collections::VecDeque::with_capacity(2880)));
+    if let Ok(mut q) = hist.lock() {
+        if let Some(last) = q.back() {
+            if now.saturating_sub(last.0) < 30 {
+                return;
+            }
+        }
+        q.push_back((now, pool_hr, net_hr));
+        while q.len() > 2880 {
+            q.pop_front();
+        }
+    }
+}
+
+async fn api_pool_hashrate_history() -> Json<serde_json::Value> {
+    let hist = HASHRATE_HIST.get_or_init(|| std::sync::Mutex::new(std::collections::VecDeque::with_capacity(2880)));
+    let pts: Vec<serde_json::Value> = if let Ok(q) = hist.lock() {
+        q.iter().map(|(t, p, n)| serde_json::json!({ "t": t, "pool": p, "net": n })).collect()
+    } else {
+        vec![]
+    };
+    Json(serde_json::json!({ "points": pts }))
+}
+
 async fn api_network_stats(State(st): State<Arc<AppState>>) -> Json<serde_json::Value> {
     let (total_nodes, total_workers, total_miners, total_hashrate_lps, nodes) = st.p2p.network_summary().await;
+    let pool_hr = nodes.first().map(|n| n.pool_hashrate_lps).unwrap_or(total_hashrate_lps);
+    record_hashrate_sample(pool_hr, total_hashrate_lps);
     Json(serde_json::json!({
         "total_nodes": total_nodes,
         "total_workers": total_workers,
@@ -989,7 +1027,7 @@ const MINER_HTML: &str = r###"<!doctype html>
         <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub &amp; Documentation</a></li>
         <li><a href="https://github.com/Curahash/curahash/releases" target="_blank" rel="noopener">Téléchargements Binaires</a></li>
         <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord Officiel</a></li>
-        <li><a href="https://github.com/Curahash/curahash/issues" target="_blank" rel="noopener">Contact &amp; Support</a></li>
+        <li><a href="#contact" onclick="openChContact(event)">Contact &amp; Support</a></li>
       </ul>
     </div>
   </div>
@@ -1004,10 +1042,11 @@ const MINER_HTML: &str = r###"<!doctype html>
       <h3 style="margin:0;font-size:19px;color:#f8fafc;">Contact CuraHash</h3>
       <button type="button" onclick="closeChContact()" style="background:none;border:none;color:#94a3b8;font-size:22px;cursor:pointer;line-height:1;">&times;</button>
     </div>
-    <p style="margin:0 0 14px;font-size:13px;color:#94a3b8;">Laboratoire, chercheur, mineur, opérateur de nœud ou partenaire ? Envoyez-nous un message direct (réponse par email).</p>
+    <p style="margin:0 0 14px;font-size:13px;color:#94a3b8;">Laboratoire, chercheur, mineur, opérateur de nœud ou partenaire ? Votre message arrive directement dans notre boîte privée CuraHash.</p>
     <form id="chContactForm" onsubmit="submitChContact(event)" style="display:flex;flex-direction:column;gap:10px;">
       <input type="text" id="chCName" required maxlength="100" placeholder="Votre nom / Name" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
       <input type="email" id="chCEmail" required maxlength="150" placeholder="Votre email / Your email" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
+      <input type="text" id="chCOrg" maxlength="120" placeholder="Laboratoire / Organisation (optionnel)" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
       <select id="chCSubject" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
         <option value="Lab / Academic Collaboration">Laboratoire / Recherche scientifique</option>
         <option value="Mining / Node Support">Minage / Opérateur de nœud</option>
@@ -1033,6 +1072,7 @@ async function submitChContact(e){
     var r=await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       name:document.getElementById('chCName').value.trim(),
       email:document.getElementById('chCEmail').value.trim(),
+      organization:(document.getElementById('chCOrg')?document.getElementById('chCOrg').value.trim():''),
       subject:document.getElementById('chCSubject').value,
       message:document.getElementById('chCMsg').value.trim(),
       website:document.getElementById('chCHp').value
@@ -1634,6 +1674,10 @@ async fn science_page() -> impl IntoResponse {
     html_with_csp(SCIENCE_HTML)
 }
 
+async fn observatory_page() -> impl IntoResponse {
+    html_with_csp(OBSERVATORY_HTML)
+}
+
 async fn api_lab_validate_pdb(body: axum::body::Bytes) -> Json<serde_json::Value> {
     const MAX_PDB_BYTES: usize = 2 * 1024 * 1024;
     if body.is_empty() || body.len() > MAX_PDB_BYTES {
@@ -2230,7 +2274,7 @@ const SITE_HTML: &str = r###"<!doctype html>
         <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub &amp; Documentation</a></li>
         <li><a href="https://github.com/Curahash/curahash/releases" target="_blank" rel="noopener">Téléchargements Binaires</a></li>
         <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord Officiel</a></li>
-        <li><a href="https://github.com/Curahash/curahash/issues" target="_blank" rel="noopener">Contact &amp; Support</a></li>
+        <li><a href="#contact" onclick="openChContact(event)">Contact &amp; Support</a></li>
       </ul>
     </div>
   </div>
@@ -2245,10 +2289,11 @@ const SITE_HTML: &str = r###"<!doctype html>
       <h3 style="margin:0;font-size:19px;color:#f8fafc;">Contact CuraHash</h3>
       <button type="button" onclick="closeChContact()" style="background:none;border:none;color:#94a3b8;font-size:22px;cursor:pointer;line-height:1;">&times;</button>
     </div>
-    <p style="margin:0 0 14px;font-size:13px;color:#94a3b8;">Laboratoire, chercheur, mineur, opérateur de nœud ou partenaire ? Envoyez-nous un message direct (réponse par email).</p>
+    <p style="margin:0 0 14px;font-size:13px;color:#94a3b8;">Laboratoire, chercheur, mineur, opérateur de nœud ou partenaire ? Votre message arrive directement dans notre boîte privée CuraHash.</p>
     <form id="chContactForm" onsubmit="submitChContact(event)" style="display:flex;flex-direction:column;gap:10px;">
       <input type="text" id="chCName" required maxlength="100" placeholder="Votre nom / Name" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
       <input type="email" id="chCEmail" required maxlength="150" placeholder="Votre email / Your email" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
+      <input type="text" id="chCOrg" maxlength="120" placeholder="Laboratoire / Organisation (optionnel)" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
       <select id="chCSubject" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
         <option value="Lab / Academic Collaboration">Laboratoire / Recherche scientifique</option>
         <option value="Mining / Node Support">Minage / Opérateur de nœud</option>
@@ -2274,6 +2319,7 @@ async function submitChContact(e){
     var r=await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       name:document.getElementById('chCName').value.trim(),
       email:document.getElementById('chCEmail').value.trim(),
+      organization:(document.getElementById('chCOrg')?document.getElementById('chCOrg').value.trim():''),
       subject:document.getElementById('chCSubject').value,
       message:document.getElementById('chCMsg').value.trim(),
       website:document.getElementById('chCHp').value
@@ -2954,7 +3000,7 @@ const POOL_HTML: &str = r###"<!doctype html>
         <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub &amp; Documentation</a></li>
         <li><a href="https://github.com/Curahash/curahash/releases" target="_blank" rel="noopener">Téléchargements Binaires</a></li>
         <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord Officiel</a></li>
-        <li><a href="https://github.com/Curahash/curahash/issues" target="_blank" rel="noopener">Contact &amp; Support</a></li>
+        <li><a href="#contact" onclick="openChContact(event)">Contact &amp; Support</a></li>
       </ul>
     </div>
   </div>
@@ -2969,10 +3015,11 @@ const POOL_HTML: &str = r###"<!doctype html>
       <h3 style="margin:0;font-size:19px;color:#f8fafc;">Contact CuraHash</h3>
       <button type="button" onclick="closeChContact()" style="background:none;border:none;color:#94a3b8;font-size:22px;cursor:pointer;line-height:1;">&times;</button>
     </div>
-    <p style="margin:0 0 14px;font-size:13px;color:#94a3b8;">Laboratoire, chercheur, mineur, opérateur de nœud ou partenaire ? Envoyez-nous un message direct (réponse par email).</p>
+    <p style="margin:0 0 14px;font-size:13px;color:#94a3b8;">Laboratoire, chercheur, mineur, opérateur de nœud ou partenaire ? Votre message arrive directement dans notre boîte privée CuraHash.</p>
     <form id="chContactForm" onsubmit="submitChContact(event)" style="display:flex;flex-direction:column;gap:10px;">
       <input type="text" id="chCName" required maxlength="100" placeholder="Votre nom / Name" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
       <input type="email" id="chCEmail" required maxlength="150" placeholder="Votre email / Your email" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
+      <input type="text" id="chCOrg" maxlength="120" placeholder="Laboratoire / Organisation (optionnel)" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
       <select id="chCSubject" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
         <option value="Lab / Academic Collaboration">Laboratoire / Recherche scientifique</option>
         <option value="Mining / Node Support">Minage / Opérateur de nœud</option>
@@ -2998,6 +3045,7 @@ async function submitChContact(e){
     var r=await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       name:document.getElementById('chCName').value.trim(),
       email:document.getElementById('chCEmail').value.trim(),
+      organization:(document.getElementById('chCOrg')?document.getElementById('chCOrg').value.trim():''),
       subject:document.getElementById('chCSubject').value,
       message:document.getElementById('chCMsg').value.trim(),
       website:document.getElementById('chCHp').value
@@ -3490,13 +3538,19 @@ function renderChart(){
     el.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%" class="muted small">Collecte des mesures réelles en cours…</div>';
     return;
   }
-  const W=600, H=210, padL=62, padR=14, padT=14, padB=24;
-  const maxV = Math.max(...data.map(d=>d.v), 1);
+  const W=600, H=210, padL=74, padR=14, padT=14, padB=24;
+  const vals = data.map(d=>d.v);
+  const rawMax = Math.max(...vals, 1);
+  const rawMin = Math.min(...vals);
+  const maxV = rawMax * 1.06;
+  const minV = rawMax > rawMin * 1.05 ? Math.max(0, rawMin * 0.88) : 0;
+  const spanV = Math.max(maxV - minV, 1);
   const minT = data[0].t, maxT = Math.max(data[data.length-1].t, minT+1);
   const X = t => padL + ((t-minT)/(maxT-minT))*(W-padL-padR);
-  const Y = v => H-padB - (v/maxV)*(H-padT-padB);
+  const Y = v => H-padB - ((v-minV)/spanV)*(H-padT-padB);
   const poly = data.map(d=>`${X(d.t).toFixed(1)},${Y(d.v).toFixed(1)}`).join(' ');
   const area = `${X(minT).toFixed(1)},${H-padB} ` + poly + ` ${X(maxT).toFixed(1)},${H-padB}`;
+  const midV = (maxV + minV) / 2;
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
     <defs><linearGradient id="chArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3185FF" stop-opacity="0.32"/><stop offset="100%" stop-color="#35D9E8" stop-opacity="0.0"/></linearGradient></defs>
     <line x1="${padL}" y1="${padT}" x2="${W-padR}" y2="${padT}" stroke="#22324B" stroke-dasharray="3 3"/>
@@ -3504,10 +3558,11 @@ function renderChart(){
     <line x1="${padL}" y1="${H-padB}" x2="${W-padR}" y2="${H-padB}" stroke="#22324B"/>
     <polygon points="${area}" fill="url(#chArea)"/>
     <polyline points="${poly}" fill="none" stroke="#35D9E8" stroke-width="2.2"/>
-    <text x="6" y="${padT+8}" fill="#8B9BB2" font-size="10" font-family="JetBrains Mono">${chFmtHash(maxV)}</text>
-    <text x="6" y="${H-padB}" fill="#8B9BB2" font-size="10" font-family="JetBrains Mono">0</text>
+    <text x="4" y="${padT+8}" fill="#8B9BB2" font-size="10" font-family="JetBrains Mono">${chFmtHash(rawMax)}</text>
+    <text x="4" y="${(H-padB+padT)/2+3}" fill="#8B9BB2" font-size="10" font-family="JetBrains Mono">${chFmtHash(midV)}</text>
+    <text x="4" y="${H-padB}" fill="#8B9BB2" font-size="10" font-family="JetBrains Mono">${chFmtHash(minV)}</text>
   </svg>`;
-  document.getElementById('chartSub').textContent = `${data.length} points réels · Pic ${chFmtHash(maxV)}`;
+  document.getElementById('chartSub').textContent = `${data.length} points réels · Pic ${chFmtHash(rawMax)}`;
 }
 
 function renderBlockChart(){
@@ -3582,11 +3637,25 @@ async function loadPool(){
       const dt = (curBlocks[0].timestamp - curBlocks[curBlocks.length-1].timestamp) / (curBlocks.length - 1);
       if(dt > 0) document.getElementById('pAvgTime').textContent = 'Moy. ' + Math.round(dt) + ' s / bloc';
     }
-    if(hrHistory.length === 0 && curBlocks.length >= 2){
-      curBlocks.slice().reverse().forEach(b=>hrHistory.push({t: Number(b.timestamp), v: poolH}));
-    }
-    hrHistory.push({t: Date.now()/1000, v: poolH});
-    if(hrHistory.length > 180) hrHistory.shift();
+    try {
+      const hh = await fetch('/api/pool/hashrate-history').then(r=>r.json()).catch(()=>({points:[]}));
+      const srvPts = (hh.points || []).map(p=>({t: Number(p.t), v: Number(p.net || p.pool || 0)})).filter(p=>p.v>0);
+      const curDiff = Number(info.difficulty || (curBlocks[0] && curBlocks[0].difficulty) || 1);
+      const basePts = [];
+      if(curBlocks.length >= 2 && curDiff > 0 && netH > 0){
+        const earliestSrv = srvPts.length ? srvPts[0].t : Infinity;
+        curBlocks.slice().reverse().forEach(b=>{
+          const bt = Number(b.timestamp||0);
+          const bd = Number(b.difficulty||0);
+          if(bt > 0 && bd > 0 && bt < earliestSrv - 15){
+            basePts.push({t: bt, v: netH * (bd / curDiff)});
+          }
+        });
+      }
+      hrHistory = [...basePts, ...srvPts];
+    } catch(_){}
+    hrHistory.push({t: Date.now()/1000, v: netH || poolH});
+    if(hrHistory.length > 360) hrHistory = hrHistory.slice(-360);
     renderChart();
 
     document.getElementById('rBody').innerHTML = curBlocks.slice(0,15).map(b=>{
@@ -3742,7 +3811,7 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
         <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub &amp; Documentation</a></li>
         <li><a href="https://github.com/Curahash/curahash/releases" target="_blank" rel="noopener">Téléchargements Binaires</a></li>
         <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord Officiel</a></li>
-        <li><a href="https://github.com/Curahash/curahash/issues" target="_blank" rel="noopener">Contact &amp; Support</a></li>
+        <li><a href="#contact" onclick="openChContact(event)">Contact &amp; Support</a></li>
       </ul>
     </div>
   </div>
@@ -3757,10 +3826,11 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
       <h3 style="margin:0;font-size:19px;color:#f8fafc;">Contact CuraHash</h3>
       <button type="button" onclick="closeChContact()" style="background:none;border:none;color:#94a3b8;font-size:22px;cursor:pointer;line-height:1;">&times;</button>
     </div>
-    <p style="margin:0 0 14px;font-size:13px;color:#94a3b8;">Laboratoire, chercheur, mineur, opérateur de nœud ou partenaire ? Envoyez-nous un message direct (réponse par email).</p>
+    <p style="margin:0 0 14px;font-size:13px;color:#94a3b8;">Laboratoire, chercheur, mineur, opérateur de nœud ou partenaire ? Votre message arrive directement dans notre boîte privée CuraHash.</p>
     <form id="chContactForm" onsubmit="submitChContact(event)" style="display:flex;flex-direction:column;gap:10px;">
       <input type="text" id="chCName" required maxlength="100" placeholder="Votre nom / Name" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
       <input type="email" id="chCEmail" required maxlength="150" placeholder="Votre email / Your email" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
+      <input type="text" id="chCOrg" maxlength="120" placeholder="Laboratoire / Organisation (optionnel)" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
       <select id="chCSubject" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
         <option value="Lab / Academic Collaboration">Laboratoire / Recherche scientifique</option>
         <option value="Mining / Node Support">Minage / Opérateur de nœud</option>
@@ -3786,6 +3856,7 @@ async function submitChContact(e){
     var r=await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       name:document.getElementById('chCName').value.trim(),
       email:document.getElementById('chCEmail').value.trim(),
+      organization:(document.getElementById('chCOrg')?document.getElementById('chCOrg').value.trim():''),
       subject:document.getElementById('chCSubject').value,
       message:document.getElementById('chCMsg').value.trim(),
       website:document.getElementById('chCHp').value
@@ -4393,7 +4464,7 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
         <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub &amp; Documentation</a></li>
         <li><a href="https://github.com/Curahash/curahash/releases" target="_blank" rel="noopener">Téléchargements Binaires</a></li>
         <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord Officiel</a></li>
-        <li><a href="https://github.com/Curahash/curahash/issues" target="_blank" rel="noopener">Contact &amp; Support</a></li>
+        <li><a href="#contact" onclick="openChContact(event)">Contact &amp; Support</a></li>
       </ul>
     </div>
   </div>
@@ -4408,10 +4479,11 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
       <h3 style="margin:0;font-size:19px;color:#f8fafc;">Contact CuraHash</h3>
       <button type="button" onclick="closeChContact()" style="background:none;border:none;color:#94a3b8;font-size:22px;cursor:pointer;line-height:1;">&times;</button>
     </div>
-    <p style="margin:0 0 14px;font-size:13px;color:#94a3b8;">Laboratoire, chercheur, mineur, opérateur de nœud ou partenaire ? Envoyez-nous un message direct (réponse par email).</p>
+    <p style="margin:0 0 14px;font-size:13px;color:#94a3b8;">Laboratoire, chercheur, mineur, opérateur de nœud ou partenaire ? Votre message arrive directement dans notre boîte privée CuraHash.</p>
     <form id="chContactForm" onsubmit="submitChContact(event)" style="display:flex;flex-direction:column;gap:10px;">
       <input type="text" id="chCName" required maxlength="100" placeholder="Votre nom / Name" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
       <input type="email" id="chCEmail" required maxlength="150" placeholder="Votre email / Your email" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
+      <input type="text" id="chCOrg" maxlength="120" placeholder="Laboratoire / Organisation (optionnel)" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
       <select id="chCSubject" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
         <option value="Lab / Academic Collaboration">Laboratoire / Recherche scientifique</option>
         <option value="Mining / Node Support">Minage / Opérateur de nœud</option>
@@ -4437,6 +4509,7 @@ async function submitChContact(e){
     var r=await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       name:document.getElementById('chCName').value.trim(),
       email:document.getElementById('chCEmail').value.trim(),
+      organization:(document.getElementById('chCOrg')?document.getElementById('chCOrg').value.trim():''),
       subject:document.getElementById('chCSubject').value,
       message:document.getElementById('chCMsg').value.trim(),
       website:document.getElementById('chCHp').value
@@ -5254,7 +5327,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
         <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub &amp; Documentation</a></li>
         <li><a href="https://github.com/Curahash/curahash/releases" target="_blank" rel="noopener">Téléchargements Binaires</a></li>
         <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord Officiel</a></li>
-        <li><a href="https://github.com/Curahash/curahash/issues" target="_blank" rel="noopener">Contact &amp; Support</a></li>
+        <li><a href="#contact" onclick="openChContact(event)">Contact &amp; Support</a></li>
       </ul>
     </div>
   </div>
@@ -5269,10 +5342,11 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
       <h3 style="margin:0;font-size:19px;color:#f8fafc;">Contact CuraHash</h3>
       <button type="button" onclick="closeChContact()" style="background:none;border:none;color:#94a3b8;font-size:22px;cursor:pointer;line-height:1;">&times;</button>
     </div>
-    <p style="margin:0 0 14px;font-size:13px;color:#94a3b8;">Laboratoire, chercheur, mineur, opérateur de nœud ou partenaire ? Envoyez-nous un message direct (réponse par email).</p>
+    <p style="margin:0 0 14px;font-size:13px;color:#94a3b8;">Laboratoire, chercheur, mineur, opérateur de nœud ou partenaire ? Votre message arrive directement dans notre boîte privée CuraHash.</p>
     <form id="chContactForm" onsubmit="submitChContact(event)" style="display:flex;flex-direction:column;gap:10px;">
       <input type="text" id="chCName" required maxlength="100" placeholder="Votre nom / Name" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
       <input type="email" id="chCEmail" required maxlength="150" placeholder="Votre email / Your email" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
+      <input type="text" id="chCOrg" maxlength="120" placeholder="Laboratoire / Organisation (optionnel)" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
       <select id="chCSubject" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
         <option value="Lab / Academic Collaboration">Laboratoire / Recherche scientifique</option>
         <option value="Mining / Node Support">Minage / Opérateur de nœud</option>
@@ -5298,6 +5372,7 @@ async function submitChContact(e){
     var r=await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       name:document.getElementById('chCName').value.trim(),
       email:document.getElementById('chCEmail').value.trim(),
+      organization:(document.getElementById('chCOrg')?document.getElementById('chCOrg').value.trim():''),
       subject:document.getElementById('chCSubject').value,
       message:document.getElementById('chCMsg').value.trim(),
       website:document.getElementById('chCHp').value
@@ -6786,7 +6861,61 @@ async function sendVote(){
   const weight_mol=Math.round(Number(document.getElementById('voteAmt').value)*1e8);
   await signAndBroadcast({VoteCampaign:{target_id,weight_mol}},0.0001,document.getElementById('voteMsg'));
 }
-</script><script src="/i18n.js"></script></body></html>"###;
+</script>
+<div id="chContactModal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.78);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)closeChContact()">
+  <div style="background:#0f172a;border:1px solid rgba(56,189,248,.35);border-radius:16px;max-width:480px;width:100%;padding:24px;color:#e2e8f0;box-shadow:0 24px 60px rgba(0,0,0,.6);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+      <h3 style="margin:0;font-size:19px;color:#f8fafc;">Contact CuraHash</h3>
+      <button type="button" onclick="closeChContact()" style="background:none;border:none;color:#94a3b8;font-size:22px;cursor:pointer;line-height:1;">&times;</button>
+    </div>
+    <p style="margin:0 0 14px;font-size:13px;color:#94a3b8;">Laboratoire, chercheur, mineur, opérateur de nœud ou partenaire ? Votre message arrive directement dans notre boîte privée CuraHash.</p>
+    <form id="chContactForm" onsubmit="submitChContact(event)" style="display:flex;flex-direction:column;gap:10px;">
+      <input type="text" id="chCName" required maxlength="100" placeholder="Votre nom / Name" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
+      <input type="email" id="chCEmail" required maxlength="150" placeholder="Votre email / Your email" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
+      <input type="text" id="chCOrg" maxlength="120" placeholder="Laboratoire / Organisation (optionnel)" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
+      <select id="chCSubject" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
+        <option value="Lab / Academic Collaboration">Laboratoire / Recherche scientifique</option>
+        <option value="Mining / Node Support">Minage / Opérateur de nœud</option>
+        <option value="Exchange / Partnership">Exchange / Partenariat</option>
+        <option value="Bug / Security">Bug / Sécurité</option>
+        <option value="Other">Autre / Other</option>
+      </select>
+      <input type="text" id="chCHp" autocomplete="off" tabindex="-1" style="display:none;" aria-hidden="true">
+      <textarea id="chCMsg" required rows="4" maxlength="3000" placeholder="Votre message..." style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;resize:vertical;"></textarea>
+      <div id="chCStatus" style="font-size:13px;min-height:18px;"></div>
+      <button type="submit" id="chCBtn" style="background:linear-gradient(90deg,#06b6d4,#10b981);color:#04111d;font-weight:700;border:none;border-radius:10px;padding:11px 16px;font-size:14px;cursor:pointer;">Envoyer / Send Message</button>
+    </form>
+  </div>
+</div>
+<script>
+function openChContact(e){if(e)e.preventDefault();var m=document.getElementById('chContactModal');if(m)m.style.display='flex';}
+function closeChContact(){var m=document.getElementById('chContactModal');if(m)m.style.display='none';}
+async function submitChContact(e){
+  e.preventDefault();
+  var btn=document.getElementById('chCBtn'), st=document.getElementById('chCStatus');
+  btn.disabled=true; st.style.color='#38bdf8'; st.textContent='Envoi en cours...';
+  try{
+    var r=await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      name:document.getElementById('chCName').value.trim(),
+      email:document.getElementById('chCEmail').value.trim(),
+      organization:(document.getElementById('chCOrg')?document.getElementById('chCOrg').value.trim():''),
+      subject:document.getElementById('chCSubject').value,
+      message:document.getElementById('chCMsg').value.trim(),
+      website:document.getElementById('chCHp').value
+    })});
+    var d=await r.json();
+    if(r.ok && d.ok){
+      st.style.color='#34d399'; st.textContent='Message envoyé avec succès ! Nous vous répondrons rapidement.';
+      document.getElementById('chContactForm').reset();
+      setTimeout(closeChContact, 1800);
+    }else{
+      st.style.color='#f87171'; st.textContent=d.error||'Erreur lors de l envoi.';
+    }
+  }catch(_){st.style.color='#f87171'; st.textContent='Erreur réseau, réessayez.';}
+  btn.disabled=false;
+}
+</script>
+<script src="/i18n.js"></script></body></html>"###;
 
 const I18N_JS: &str = r##"(function(){
   const EXACT = {
@@ -7280,10 +7409,88 @@ struct ContactPayload {
     name: String,
     email: String,
     #[serde(default)]
+    organization: String,
+    #[serde(default)]
     subject: String,
     message: String,
     #[serde(default)]
     website: String,
+}
+
+static CONTACT_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+fn truncate_chars(s: &str, max_chars: usize) -> String {
+    s.chars().take(max_chars).collect()
+}
+
+fn read_inbox_password() -> Option<String> {
+    let txt = std::fs::read_to_string("/var/lib/curahash/inbox_auth.env").ok()?;
+    for line in txt.lines() {
+        let line = line.trim();
+        if let Some(val) = line.strip_prefix("INBOX_PASSWORD=") {
+            let v = val.trim().trim_matches('"').trim_matches('\'');
+            if !v.is_empty() {
+                return Some(v.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn verify_inbox_auth(headers: &axum::http::HeaderMap) -> bool {
+    let expected = match read_inbox_password() {
+        Some(p) => p,
+        None => return false,
+    };
+    let provided = headers
+        .get("x-inbox-token")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    if provided.len() != expected.len() {
+        return false;
+    }
+    let mut diff: u8 = 0;
+    for (a, b) in provided.bytes().zip(expected.bytes()) {
+        diff |= a ^ b;
+    }
+    diff == 0
+}
+
+fn load_inbox_records() -> Vec<serde_json::Value> {
+    let txt = std::fs::read_to_string("/var/lib/curahash/contact_messages.jsonl").unwrap_or_default();
+    let mut out = Vec::new();
+    for (idx, line) in txt.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() { continue; }
+        if let Ok(mut v) = serde_json::from_str::<serde_json::Value>(line) {
+            if let Some(obj) = v.as_object_mut() {
+                if !obj.contains_key("id") {
+                    let ts = obj.get("ts").and_then(|x| x.as_u64()).unwrap_or(0);
+                    obj.insert("id".into(), serde_json::json!(format!("msg_{}_{}", ts, idx)));
+                }
+                if !obj.contains_key("status") {
+                    obj.insert("status".into(), serde_json::json!("unread"));
+                }
+                if !obj.contains_key("organization") {
+                    obj.insert("organization".into(), serde_json::json!(""));
+                }
+            }
+            out.push(v);
+        }
+    }
+    out
+}
+
+fn save_inbox_records(records: &[serde_json::Value]) -> std::io::Result<()> {
+    let mut buf = String::new();
+    for r in records {
+        buf.push_str(&r.to_string());
+        buf.push('\n');
+    }
+    let tmp = "/var/lib/curahash/contact_messages.jsonl.tmp";
+    std::fs::write(tmp, buf.as_bytes())?;
+    std::fs::rename(tmp, "/var/lib/curahash/contact_messages.jsonl")?;
+    Ok(())
 }
 
 async fn api_contact(Json(p): Json<ContactPayload>) -> impl IntoResponse {
@@ -7292,6 +7499,7 @@ async fn api_contact(Json(p): Json<ContactPayload>) -> impl IntoResponse {
     }
     let name = p.name.trim();
     let email = p.email.trim();
+    let org = p.organization.trim();
     let msg = p.message.trim();
     let subject = if p.subject.trim().is_empty() { "General" } else { p.subject.trim() };
     if name.is_empty() || email.is_empty() || !email.contains('@') || msg.len() < 5 {
@@ -7304,12 +7512,17 @@ async fn api_contact(Json(p): Json<ContactPayload>) -> impl IntoResponse {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
+    let seq = CONTACT_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let id = format!("msg_{}_{}", ts, seq);
     let record = serde_json::json!({
+        "id": id,
         "ts": ts,
-        "name": &name[..name.len().min(120)],
-        "email": &email[..email.len().min(160)],
-        "subject": &subject[..subject.len().min(120)],
-        "message": &msg[..msg.len().min(3000)],
+        "name": truncate_chars(name, 120),
+        "email": truncate_chars(email, 160),
+        "organization": truncate_chars(org, 120),
+        "subject": truncate_chars(subject, 120),
+        "message": truncate_chars(msg, 3000),
+        "status": "unread",
     });
     let line = format!("{}\n", record);
     let _ = std::fs::OpenOptions::new()
@@ -7338,8 +7551,300 @@ async fn api_contact(Json(p): Json<ContactPayload>) -> impl IntoResponse {
     (axum::http::StatusCode::OK, Json(serde_json::json!({ "ok": true })))
 }
 
+async fn api_inbox_list(headers: axum::http::HeaderMap) -> impl IntoResponse {
+    if !verify_inbox_auth(&headers) {
+        return (
+            axum::http::StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "ok": false, "error": "Mot de passe invalide." })),
+        );
+    }
+    let mut records = load_inbox_records();
+    records.sort_by(|a, b| {
+        let ta = a.get("ts").and_then(|x| x.as_u64()).unwrap_or(0);
+        let tb = b.get("ts").and_then(|x| x.as_u64()).unwrap_or(0);
+        tb.cmp(&ta)
+    });
+    let unread = records.iter().filter(|r| r.get("status").and_then(|x| x.as_str()) == Some("unread")).count();
+    (
+        axum::http::StatusCode::OK,
+        Json(serde_json::json!({ "ok": true, "unread": unread, "total": records.len(), "messages": records })),
+    )
+}
 
-async fn observatory_page() -> impl IntoResponse { html_with_csp(OBSERVATORY_HTML) }
+#[derive(serde::Deserialize)]
+struct InboxActionPayload {
+    id: String,
+    action: String,
+}
+
+async fn api_inbox_action(headers: axum::http::HeaderMap, Json(p): Json<InboxActionPayload>) -> impl IntoResponse {
+    if !verify_inbox_auth(&headers) {
+        return (
+            axum::http::StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "ok": false, "error": "Non autorisé." })),
+        );
+    }
+    let mut records = load_inbox_records();
+    match p.action.as_str() {
+        "delete" => {
+            records.retain(|r| r.get("id").and_then(|x| x.as_str()) != Some(p.id.as_str()));
+        }
+        "read" | "unread" | "archived" => {
+            for r in records.iter_mut() {
+                if r.get("id").and_then(|x| x.as_str()) == Some(p.id.as_str()) {
+                    if let Some(obj) = r.as_object_mut() {
+                        obj.insert("status".into(), serde_json::json!(p.action));
+                    }
+                }
+            }
+        }
+        _ => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({ "ok": false, "error": "Action inconnue." })),
+            );
+        }
+    }
+    if let Err(e) = save_inbox_records(&records) {
+        return (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "ok": false, "error": format!("Erreur écriture: {}", e) })),
+        );
+    }
+    (axum::http::StatusCode::OK, Json(serde_json::json!({ "ok": true })))
+}
+
+async fn inbox_page() -> impl IntoResponse {
+    html_with_csp(INBOX_HTML)
+}
+
+const INBOX_HTML: &str = r###"<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<title>Boîte Privée — CuraHash Inbox</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  .ib-wrap{max-width:1240px;margin:28px auto;padding:0 18px;}
+  .ib-login{max-width:420px;margin:90px auto;background:#0f172a;border:1px solid #22324B;border-radius:16px;padding:28px;box-shadow:0 24px 60px rgba(0,0,0,.5);}
+  .ib-grid{display:grid;grid-template-columns:380px 1fr;gap:16px;margin-top:16px;min-height:580px;}
+  @media(max-width:900px){.ib-grid{grid-template-columns:1fr;}}
+  .ib-list{background:#0b1220;border:1px solid #1e2d44;border-radius:14px;overflow-y:auto;max-height:72vh;}
+  .ib-item{padding:14px 16px;border-bottom:1px solid #172337;cursor:pointer;transition:background .15s;}
+  .ib-item:hover{background:#122036;}
+  .ib-item.active{background:#162844;border-left:3px solid #35D9E8;}
+  .ib-item.unread .ib-subj{font-weight:700;color:#f8fafc;}
+  .ib-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#35D9E8;margin-right:6px;}
+  .ib-pane{background:#0b1220;border:1px solid #1e2d44;border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:14px;}
+  .ib-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;background:#0f1a2e;border:1px solid #1e2d44;border-radius:10px;padding:12px 14px;font-size:13px;}
+  .ib-body{white-space:pre-wrap;line-height:1.65;color:#e2e8f0;background:#080e1a;border:1px solid #172337;border-radius:10px;padding:18px;font-size:14px;min-height:200px;}
+  .ib-actions{display:flex;flex-wrap:wrap;gap:8px;}
+</style>
+</head>
+<body>
+<header class="ch-nav">
+  <div class="ch-nav-in">
+    <a class="ch-brand" href="/"><img src="/logo.svg" alt="CuraHash"><span>CuraHash</span><span class="ch-tag">PRIVATE INBOX</span></a>
+    <div class="ch-links">
+      <a href="/">Accueil</a>
+      <a href="/science">Science</a>
+      <a href="/research-observatory">Observatory</a>
+      <a href="/pool">Minage</a>
+    </div>
+    <div class="ch-nav-cta">
+      <button class="ch-btn ch-btn-ghost" id="btnLogout" style="display:none" onclick="logoutInbox()">Déconnexion</button>
+    </div>
+  </div>
+</header>
+
+<div id="loginView" class="ib-login">
+  <h2 style="margin:0 0 8px;font-size:20px;">Boîte de Réception Privée</h2>
+  <p class="muted small" style="margin:0 0 18px;">Accès réservé au fondateur CuraHash — messages laboratoires, partenaires et support.</p>
+  <form onsubmit="doLogin(event)" style="display:flex;flex-direction:column;gap:12px;">
+    <input type="password" id="ibPass" required placeholder="Mot de passe privé..." style="background:#080e1a;border:1px solid #334155;border-radius:10px;padding:11px 14px;color:#f8fafc;font-size:14px;">
+    <div id="ibLoginErr" class="small" style="color:#f87171;min-height:18px;"></div>
+    <button type="submit" class="ch-btn ch-btn-primary">Ouvrir ma boîte privée</button>
+  </form>
+</div>
+
+<main id="appView" class="ib-wrap" style="display:none;">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+    <div>
+      <h1 style="margin:0;font-size:24px;">Boîte Privée CuraHash <span class="ch-badge ch-badge-cyan" id="ibUnreadBadge">0 non lu</span></h1>
+      <p class="muted small" style="margin:4px 0 0;">Tous les messages envoyés via le bouton Contact de curahash.be arrivent ici en temps réel.</p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <input type="search" id="ibSearch" oninput="renderList()" placeholder="Rechercher nom, labo, email..." style="background:#0b1220;border:1px solid #22324B;border-radius:9px;padding:8px 12px;color:#f8fafc;font-size:13px;min-width:220px;">
+      <button class="ch-btn ch-btn-ghost" onclick="loadInbox()">Actualiser ↻</button>
+    </div>
+  </div>
+
+  <div class="ch-tabs" style="margin-top:14px;" id="ibTabs">
+    <button class="ch-tab active" onclick="setFilter('all',this)">Tous</button>
+    <button class="ch-tab" onclick="setFilter('unread',this)">Non lus</button>
+    <button class="ch-tab" onclick="setFilter('read',this)">Lus</button>
+    <button class="ch-tab" onclick="setFilter('archived',this)">Archivés</button>
+  </div>
+
+  <div class="ib-grid">
+    <div class="ib-list" id="ibList"><div class="muted small" style="padding:20px;">Chargement…</div></div>
+    <div class="ib-pane" id="ibPane"><div class="muted" style="margin:auto;">Sélectionnez un message à gauche pour le lire.</div></div>
+  </div>
+</main>
+
+<script>
+let ibToken = sessionStorage.getItem('cura_inbox_token') || '';
+let ibMsgs = [];
+let ibFilter = 'all';
+let ibSelectedId = null;
+
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+async function doLogin(e){
+  e.preventDefault();
+  const pw = document.getElementById('ibPass').value.trim();
+  const err = document.getElementById('ibLoginErr');
+  err.textContent = '';
+  const r = await fetch('/api/inbox', {headers:{'X-Inbox-Token': pw}});
+  if(r.ok){
+    ibToken = pw;
+    sessionStorage.setItem('cura_inbox_token', pw);
+    showApp();
+    loadInbox();
+  } else {
+    err.textContent = 'Mot de passe incorrect.';
+  }
+}
+
+function logoutInbox(){
+  ibToken = '';
+  sessionStorage.removeItem('cura_inbox_token');
+  document.getElementById('appView').style.display = 'none';
+  document.getElementById('btnLogout').style.display = 'none';
+  document.getElementById('loginView').style.display = 'block';
+  document.getElementById('ibPass').value = '';
+}
+
+function showApp(){
+  document.getElementById('loginView').style.display = 'none';
+  document.getElementById('appView').style.display = 'block';
+  document.getElementById('btnLogout').style.display = 'inline-flex';
+}
+
+function setFilter(f, btn){
+  ibFilter = f;
+  document.querySelectorAll('#ibTabs .ch-tab').forEach(b=>b.classList.remove('active'));
+  if(btn) btn.classList.add('active');
+  renderList();
+}
+
+async function loadInbox(){
+  if(!ibToken) return;
+  const r = await fetch('/api/inbox', {headers:{'X-Inbox-Token': ibToken}});
+  if(r.status === 401){ logoutInbox(); return; }
+  const d = await r.json();
+  ibMsgs = d.messages || [];
+  const u = d.unread || 0;
+  document.getElementById('ibUnreadBadge').textContent = u + (u>1 ? ' non lus' : ' non lu');
+  renderList();
+  if(ibSelectedId){
+    const cur = ibMsgs.find(m=>m.id===ibSelectedId);
+    if(cur) renderPane(cur);
+  }
+}
+
+function renderList(){
+  const q = (document.getElementById('ibSearch').value||'').toLowerCase().trim();
+  const rows = ibMsgs.filter(m=>{
+    if(ibFilter !== 'all' && m.status !== ibFilter) return false;
+    if(ibFilter === 'all' && m.status === 'archived') return false;
+    if(!q) return true;
+    return [m.name,m.email,m.organization,m.subject,m.message].join(' ').toLowerCase().includes(q);
+  });
+  const el = document.getElementById('ibList');
+  if(!rows.length){
+    el.innerHTML = '<div class="muted small" style="padding:24px;text-align:center;">Aucun message dans cette vue.</div>';
+    return;
+  }
+  el.innerHTML = rows.map(m=>{
+    const dt = m.ts ? new Date(m.ts*1000).toLocaleString('fr-BE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
+    const isUnread = m.status === 'unread';
+    const isAct = m.id === ibSelectedId;
+    return `<div class="ib-item ${isUnread?'unread':''} ${isAct?'active':''}" onclick="selectMsg('${esc(m.id)}')">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+        <span class="ib-subj" style="font-size:14px;">${isUnread?'<span class="ib-dot"></span>':''}${esc(m.name)}</span>
+        <span class="muted" style="font-size:11px;">${dt}</span>
+      </div>
+      <div class="small" style="color:#38bdf8;margin-top:2px;">${esc(m.subject)}${m.organization ? ' · '+esc(m.organization) : ''}</div>
+      <div class="muted small" style="margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(m.message)}</div>
+    </div>`;
+  }).join('');
+}
+
+async function selectMsg(id){
+  ibSelectedId = id;
+  const m = ibMsgs.find(x=>x.id===id);
+  if(!m) return;
+  renderPane(m);
+  if(m.status === 'unread'){
+    await doAction(id, 'read', true);
+  } else {
+    renderList();
+  }
+}
+
+function renderPane(m){
+  const dt = m.ts ? new Date(m.ts*1000).toLocaleString('fr-BE') : '—';
+  const mailto = 'mailto:' + encodeURIComponent(m.email) + '?subject=' + encodeURIComponent('Re: ' + (m.subject||'CuraHash'));
+  document.getElementById('ibPane').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+      <div>
+        <h2 style="margin:0;font-size:20px;">${esc(m.subject)}</h2>
+        <div class="small muted" style="margin-top:4px;">Reçu le ${dt}</div>
+      </div>
+      <span class="ch-badge ${m.status==='unread'?'ch-badge-cyan':m.status==='archived'?'':'ch-badge-green'}">${esc(m.status.toUpperCase())}</span>
+    </div>
+    <div class="ib-meta">
+      <div><span class="muted">Expéditeur :</span><br><strong>${esc(m.name)}</strong></div>
+      <div><span class="muted">Email :</span><br><strong class="mono">${esc(m.email)}</strong></div>
+      <div><span class="muted">Labo / Organisation :</span><br><strong>${esc(m.organization||'—')}</strong></div>
+    </div>
+    <div class="ib-body">${esc(m.message)}</div>
+    <div class="ib-actions">
+      <a class="ch-btn ch-btn-primary" href="${mailto}">Répondre par email ↗</a>
+      <button class="ch-btn ch-btn-ghost" onclick="navigator.clipboard.writeText('${esc(m.email)}');this.textContent='Email copié ✓';setTimeout(()=>this.textContent='Copier email',1500)">Copier email</button>
+      ${m.status!=='unread' ? `<button class="ch-btn ch-btn-ghost" onclick="doAction('${esc(m.id)}','unread')">Marquer non lu</button>` : `<button class="ch-btn ch-btn-ghost" onclick="doAction('${esc(m.id)}','read')">Marquer lu</button>`}
+      ${m.status!=='archived' ? `<button class="ch-btn ch-btn-ghost" onclick="doAction('${esc(m.id)}','archived')">Archiver</button>` : `<button class="ch-btn ch-btn-ghost" onclick="doAction('${esc(m.id)}','read')">Désarchiver</button>`}
+      <button class="ch-btn ch-btn-ghost" style="color:#f87171;border-color:rgba(248,113,113,.35);" onclick="if(confirm('Supprimer définitivement ce message ?'))doAction('${esc(m.id)}','delete')">Supprimer</button>
+    </div>`;
+}
+
+async function doAction(id, action, silent){
+  const r = await fetch('/api/inbox/action', {
+    method:'POST',
+    headers:{'Content-Type':'application/json','X-Inbox-Token': ibToken},
+    body: JSON.stringify({id, action})
+  });
+  if(r.ok){
+    if(action === 'delete' && ibSelectedId === id){
+      ibSelectedId = null;
+      document.getElementById('ibPane').innerHTML = '<div class="muted" style="margin:auto;">Message supprimé.</div>';
+    }
+    await loadInbox();
+  } else if(!silent) {
+    alert('Erreur action.');
+  }
+}
+
+if(ibToken){ showApp(); loadInbox(); }
+setInterval(()=>{ if(ibToken) loadInbox(); }, 30000);
+</script>
+</body>
+</html>
+"###;
+
 
 const OBSERVATORY_HTML: &str = r###"<!doctype html>
 <html lang="fr">
@@ -7588,6 +8093,61 @@ async function loadObservatory(){
 loadObservatory();
 setInterval(loadObservatory, 30000);
 </script>
+
+<div id="chContactModal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.78);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)closeChContact()">
+  <div style="background:#0f172a;border:1px solid rgba(56,189,248,.35);border-radius:16px;max-width:480px;width:100%;padding:24px;color:#e2e8f0;box-shadow:0 24px 60px rgba(0,0,0,.6);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+      <h3 style="margin:0;font-size:19px;color:#f8fafc;">Contact CuraHash</h3>
+      <button type="button" onclick="closeChContact()" style="background:none;border:none;color:#94a3b8;font-size:22px;cursor:pointer;line-height:1;">&times;</button>
+    </div>
+    <p style="margin:0 0 14px;font-size:13px;color:#94a3b8;">Laboratoire, chercheur, mineur, opérateur de nœud ou partenaire ? Votre message arrive directement dans notre boîte privée CuraHash.</p>
+    <form id="chContactForm" onsubmit="submitChContact(event)" style="display:flex;flex-direction:column;gap:10px;">
+      <input type="text" id="chCName" required maxlength="100" placeholder="Votre nom / Name" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
+      <input type="email" id="chCEmail" required maxlength="150" placeholder="Votre email / Your email" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
+      <input type="text" id="chCOrg" maxlength="120" placeholder="Laboratoire / Organisation (optionnel)" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
+      <select id="chCSubject" style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;">
+        <option value="Lab / Academic Collaboration">Laboratoire / Recherche scientifique</option>
+        <option value="Mining / Node Support">Minage / Opérateur de nœud</option>
+        <option value="Exchange / Partnership">Exchange / Partenariat</option>
+        <option value="Bug / Security">Bug / Sécurité</option>
+        <option value="Other">Autre / Other</option>
+      </select>
+      <input type="text" id="chCHp" autocomplete="off" tabindex="-1" style="display:none;" aria-hidden="true">
+      <textarea id="chCMsg" required rows="4" maxlength="3000" placeholder="Votre message..." style="background:#0b1120;border:1px solid #334155;border-radius:8px;padding:10px 12px;color:#f8fafc;font-size:14px;resize:vertical;"></textarea>
+      <div id="chCStatus" style="font-size:13px;min-height:18px;"></div>
+      <button type="submit" id="chCBtn" style="background:linear-gradient(90deg,#06b6d4,#10b981);color:#04111d;font-weight:700;border:none;border-radius:10px;padding:11px 16px;font-size:14px;cursor:pointer;">Envoyer / Send Message</button>
+    </form>
+  </div>
+</div>
+<script>
+function openChContact(e){if(e)e.preventDefault();var m=document.getElementById('chContactModal');if(m)m.style.display='flex';}
+function closeChContact(){var m=document.getElementById('chContactModal');if(m)m.style.display='none';}
+async function submitChContact(e){
+  e.preventDefault();
+  var btn=document.getElementById('chCBtn'), st=document.getElementById('chCStatus');
+  btn.disabled=true; st.style.color='#38bdf8'; st.textContent='Envoi en cours...';
+  try{
+    var r=await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      name:document.getElementById('chCName').value.trim(),
+      email:document.getElementById('chCEmail').value.trim(),
+      organization:(document.getElementById('chCOrg')?document.getElementById('chCOrg').value.trim():''),
+      subject:document.getElementById('chCSubject').value,
+      message:document.getElementById('chCMsg').value.trim(),
+      website:document.getElementById('chCHp').value
+    })});
+    var d=await r.json();
+    if(r.ok && d.ok){
+      st.style.color='#34d399'; st.textContent='Message envoyé avec succès ! Nous vous répondrons rapidement.';
+      document.getElementById('chContactForm').reset();
+      setTimeout(closeChContact, 1800);
+    }else{
+      st.style.color='#f87171'; st.textContent=d.error||'Erreur lors de l envoi.';
+    }
+  }catch(_){st.style.color='#f87171'; st.textContent='Erreur réseau, réessayez.';}
+  btn.disabled=false;
+}
+</script>
+
 </body>
 </html>
 "###;
