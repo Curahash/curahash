@@ -61,6 +61,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/miner", get(miner_page))
         .route("/blocks", get(blocks_page))
         .route("/i18n.js", get(i18n_js))
+        .route("/robots.txt", get(serve_robots_txt))
+        .route("/sitemap.xml", get(serve_sitemap_xml))
+        .route("/llms.txt", get(serve_llms_txt))
+        .route("/e4b9c2a7d1f8403b9c5e2a1d7f6b8a0c.txt", get(serve_indexnow_key))
         .route("/theme.css", get(theme_css))
         .route("/explorer", get(explorer_page))
         .route("/science", get(science_page))
@@ -987,6 +991,87 @@ async fn i18n_js() -> impl IntoResponse {
     )
 }
 
+async fn serve_robots_txt() -> impl IntoResponse {
+    (
+        [
+            (axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (axum::http::header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        "User-agent: *\nAllow: /\nDisallow: /inbox\nDisallow: /api/inbox\n\nSitemap: https://curahash.be/sitemap.xml\n",
+    )
+}
+
+async fn serve_sitemap_xml() -> impl IntoResponse {
+    let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://curahash.be/</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://curahash.be/science</loc><changefreq>hourly</changefreq><priority>0.95</priority></url>
+  <url><loc>https://curahash.be/research-observatory</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://curahash.be/pool</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://curahash.be/blocks</loc><changefreq>hourly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://curahash.be/explorer</loc><changefreq>hourly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://curahash.be/wallet</loc><changefreq>weekly</changefreq><priority>0.75</priority></url>
+  <url><loc>https://curahash.be/miner</loc><changefreq>daily</changefreq><priority>0.7</priority></url>
+</urlset>
+"#;
+    (
+        [
+            (axum::http::header::CONTENT_TYPE, "application/xml; charset=utf-8"),
+            (axum::http::header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        xml,
+    )
+}
+
+async fn serve_llms_txt() -> impl IntoResponse {
+    let txt = r#"# CuraHash — Decentralized Scientific Computing for Molecular Discovery
+
+> CuraHash is an open-source Proof-of-Useful-Work (PoUW) blockchain written in Rust where GPU and CPU miners perform deterministic de novo molecular screening (MolHash-V3, 68.7B chemical space) against real RCSB PDB protein targets instead of burning empty hashes.
+
+## Key Facts
+- Engine: MolHash-V3 (68.7B chemical space, bit-exact deterministic PoUW)
+- Scientific Verification: Independent off-chain AutoDock Vina 1.2.7 (3 seeds) + Vinardo + matched decoys + RDKit medicinal filters (PAINS=0, Brenk=0, Lipinski, Veber, SA Score)
+- Structural Validation: 10/10 HOLO positive controls passed (antimicrobial/antiviral panel) + 10/10 oncology & neurodegeneration targets homologated
+- Scientific Status: All candidates are strictly computational (CERTIFIED_IN_SILICO) and require independent wet-lab synthesis and experimental validation before any biological or clinical claim
+- Economics: 0% premine, fair launch, 21M max supply, ~60s block time, built-in SOLO & PPLNS pool on every full node (0% default creator fee on independent nodes)
+
+## Primary Pages
+- Homepage: https://curahash.be/
+- Scientific Research Explorer (3D .SDF / FAIR JSON / CSV): https://curahash.be/science
+- Live Research Observatory: https://curahash.be/research-observatory
+- Mining Pool Dashboard (PPLNS & SOLO): https://curahash.be/pool
+- Blockchain Explorer: https://curahash.be/explorer
+- Mined Blocks: https://curahash.be/blocks
+- Non-Custodial Web Wallet: https://curahash.be/wallet
+
+## Open Scientific Datasets & Repositories
+- Zenodo DOI (10.5281/zenodo.25796447): https://zenodo.org/records/25796447
+- Hugging Face Dataset: https://huggingface.co/datasets/Aquebot/curahash-molhash-v3-insilico
+- GitHub Source Code (Rust): https://github.com/Curahash/curahash
+- Discord Community: https://discord.gg/QcXWVRxj5U
+
+## Public Read-Only APIs
+- Network Info: https://curahash.be/api/info
+- Certified Molecules (JSON): https://curahash.be/api/certified
+- Multi-SDF 3D Export: https://curahash.be/api/certified.sdf
+- FAIR JSON Bundle: https://curahash.be/api/certified/bundle.json
+"#;
+    (
+        [
+            (axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8"),
+            (axum::http::header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        txt,
+    )
+}
+
+async fn serve_indexnow_key() -> impl IntoResponse {
+    (
+        [(axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+        "e4b9c2a7d1f8403b9c5e2a1d7f6b8a0c",
+    )
+}
+
 async fn blocks_page() -> impl IntoResponse { axum::response::Html(BLOCKS_HTML) }
 async fn miner_page() -> impl IntoResponse {
     axum::response::Html(MINER_HTML)
@@ -998,6 +1083,17 @@ const MINER_HTML: &str = r###"<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>Dashboard Mineur Personnel — CuraHash</title>
+<meta name="description" content="Personal CuraHash miner dashboard: track your cura1 address live hashrate, PPLNS share, SOLO blocks found, workers, and on-chain payouts.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://curahash.be/miner">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CuraHash">
+<meta property="og:title" content="Dashboard Mineur Personnel — CuraHash">
+<meta property="og:description" content="Personal CuraHash miner dashboard: track your cura1 address live hashrate, PPLNS share, SOLO blocks found, workers, and on-chain payouts.">
+<meta property="og:url" content="https://curahash.be/miner">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Dashboard Mineur Personnel — CuraHash">
+<meta name="twitter:description" content="Personal CuraHash miner dashboard: track your cura1 address live hashrate, PPLNS share, SOLO blocks found, workers, and on-chain payouts.">
 <link rel="stylesheet" href="/theme.css">
 </head>
 <body>
@@ -2524,6 +2620,17 @@ const POOL_HTML: &str = r###"<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>Mining Operations Dashboard (PPLNS &amp; SOLO) — CuraHash</title>
+<meta name="description" content="CuraHash GPU & CPU Mining Pool (PPLNS & SOLO) — Live network hashrate, workers, block production, and open-source MolHash-V3 PoUW miner downloads.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://curahash.be/pool">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CuraHash">
+<meta property="og:title" content="Mining Operations Dashboard (PPLNS &amp; SOLO) — CuraHash">
+<meta property="og:description" content="CuraHash GPU & CPU Mining Pool (PPLNS & SOLO) — Live network hashrate, workers, block production, and open-source MolHash-V3 PoUW miner downloads.">
+<meta property="og:url" content="https://curahash.be/pool">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Mining Operations Dashboard (PPLNS &amp; SOLO) — CuraHash">
+<meta name="twitter:description" content="CuraHash GPU & CPU Mining Pool (PPLNS & SOLO) — Live network hashrate, workers, block production, and open-source MolHash-V3 PoUW miner downloads.">
 <link rel="stylesheet" href="/theme.css">
 </head>
 <body>
@@ -3202,6 +3309,17 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>Blocs Minés &amp; Preuves Scientifiques — CuraHash</title>
+<meta name="description" content="Live history of mined CuraHash PoUW blocks (PPLNS & SOLO) with block rewards, difficulty, PDB target, and deterministic MolHash-V3 molecular proof.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://curahash.be/blocks">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CuraHash">
+<meta property="og:title" content="Blocs Minés &amp; Preuves Scientifiques — CuraHash">
+<meta property="og:description" content="Live history of mined CuraHash PoUW blocks (PPLNS & SOLO) with block rewards, difficulty, PDB target, and deterministic MolHash-V3 molecular proof.">
+<meta property="og:url" content="https://curahash.be/blocks">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Blocs Minés &amp; Preuves Scientifiques — CuraHash">
+<meta name="twitter:description" content="Live history of mined CuraHash PoUW blocks (PPLNS & SOLO) with block rewards, difficulty, PDB target, and deterministic MolHash-V3 molecular proof.">
 <link rel="stylesheet" href="/theme.css">
 </head>
 <body>
@@ -3662,6 +3780,17 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>Explorateur Blockchain — CuraHash</title>
+<meta name="description" content="CuraHash Blockchain Explorer: look up cura1 addresses, transactions, block hashes, and Proof-of-Useful-Work molecular candidates in real time.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://curahash.be/explorer">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CuraHash">
+<meta property="og:title" content="Explorateur Blockchain — CuraHash">
+<meta property="og:description" content="CuraHash Blockchain Explorer: look up cura1 addresses, transactions, block hashes, and Proof-of-Useful-Work molecular candidates in real time.">
+<meta property="og:url" content="https://curahash.be/explorer">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Explorateur Blockchain — CuraHash">
+<meta name="twitter:description" content="CuraHash Blockchain Explorer: look up cura1 addresses, transactions, block hashes, and Proof-of-Useful-Work molecular candidates in real time.">
 <link rel="stylesheet" href="/theme.css">
 </head>
 <body>
@@ -4130,6 +4259,17 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>Scientific Research Explorer (3D AutoDock Vina 1.2.7 &amp; RDKit) — CuraHash</title>
+<meta name="description" content="Interactive 3D Scientific Explorer for CuraHash MolHash-V3: CERTIFIED_IN_SILICO molecular candidates verified by AutoDock Vina 1.2.7, Vinardo & RDKit with free .SDF & FAIR JSON exports.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://curahash.be/science">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CuraHash">
+<meta property="og:title" content="Scientific Research Explorer (3D AutoDock Vina 1.2.7 &amp; RDKit) — CuraHash">
+<meta property="og:description" content="Interactive 3D Scientific Explorer for CuraHash MolHash-V3: CERTIFIED_IN_SILICO molecular candidates verified by AutoDock Vina 1.2.7, Vinardo & RDKit with free .SDF & FAIR JSON exports.">
+<meta property="og:url" content="https://curahash.be/science">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Scientific Research Explorer (3D AutoDock Vina 1.2.7 &amp; RDKit) — CuraHash">
+<meta name="twitter:description" content="Interactive 3D Scientific Explorer for CuraHash MolHash-V3: CERTIFIED_IN_SILICO molecular candidates verified by AutoDock Vina 1.2.7, Vinardo & RDKit with free .SDF & FAIR JSON exports.">
 <link rel="stylesheet" href="/theme.css">
 <script src="/3dmol-min.js" defer></script>
 </head>
@@ -5037,6 +5177,17 @@ loadScience();
 const WALLET_HTML: &str = r###"<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>Web Wallet Non-Custodial — CuraHash (CURA)</title>
+<meta name="description" content="100% browser-side non-custodial Ed25519 Web Wallet for CuraHash (CURA): generate keys locally, export AES-256-GCM keystores, send transactions, and inspect payouts.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://curahash.be/wallet">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CuraHash">
+<meta property="og:title" content="Web Wallet Non-Custodial — CuraHash (CURA)">
+<meta property="og:description" content="100% browser-side non-custodial Ed25519 Web Wallet for CuraHash (CURA): generate keys locally, export AES-256-GCM keystores, send transactions, and inspect payouts.">
+<meta property="og:url" content="https://curahash.be/wallet">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Web Wallet Non-Custodial — CuraHash (CURA)">
+<meta name="twitter:description" content="100% browser-side non-custodial Ed25519 Web Wallet for CuraHash (CURA): generate keys locally, export AES-256-GCM keystores, send transactions, and inspect payouts.">
 <link rel="stylesheet" href="/theme.css">
 <style>
 /* Wallet Pro Theme aligned 100% with /theme.css (#080D18 / #0D1524 / #111C2D / #243249 / #22D3EE) */
@@ -6658,6 +6809,7 @@ const INBOX_HTML: &str = r###"<!doctype html>
 <meta name="robots" content="noindex,nofollow">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>Boîte Privée — CuraHash Inbox</title>
+<meta name="robots" content="noindex, nofollow">
 <link rel="stylesheet" href="/theme.css">
 <style>
   .ib-wrap{max-width:1240px;margin:28px auto;padding:0 18px;}
@@ -6885,6 +7037,17 @@ const OBSERVATORY_HTML: &str = r###"<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <title>Research Observatory — CuraHash MolHash-V3</title>
+<meta name="description" content="Live CuraHash MolHash-V3 Research Observatory: real-time blockchain height, active GPU miners, examined vs CERTIFIED_IN_SILICO molecular candidates across 20 RCSB PDB targets.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://curahash.be/research-observatory">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CuraHash">
+<meta property="og:title" content="Research Observatory — CuraHash MolHash-V3">
+<meta property="og:description" content="Live CuraHash MolHash-V3 Research Observatory: real-time blockchain height, active GPU miners, examined vs CERTIFIED_IN_SILICO molecular candidates across 20 RCSB PDB targets.">
+<meta property="og:url" content="https://curahash.be/research-observatory">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Research Observatory — CuraHash MolHash-V3">
+<meta name="twitter:description" content="Live CuraHash MolHash-V3 Research Observatory: real-time blockchain height, active GPU miners, examined vs CERTIFIED_IN_SILICO molecular candidates across 20 RCSB PDB targets.">
 <link rel="stylesheet" href="/theme.css">
 </head>
 <body>
