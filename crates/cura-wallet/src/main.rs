@@ -2,9 +2,9 @@ use std::path::PathBuf;
 
 use anyhow::{anyhow, Result};
 use clap::{Parser, Subcommand};
-use cura_core::{format_cura, MIN_TX_FEE_MOL, MOL_PER_CURA, TxPayload};
+use cura_core::{format_cura, MAINNET_CHAIN_ID, MIN_TX_FEE_MOL, MOL_PER_CURA, TESTNET_CHAIN_ID, TxPayload};
 use cura_wallet::{
-    build_signed_tx, generate_new_wallet, load_keystore, restore_wallet, save_keystore,
+    build_signed_tx_for_chain, generate_new_wallet, load_keystore, restore_wallet, save_keystore,
     unlock_keystore,
 };
 
@@ -114,6 +114,15 @@ async fn rpc_call(node: &str, method: &str, params: serde_json::Value) -> Result
     Ok(resp["result"].clone())
 }
 
+async fn detect_chain_id(node: &str) -> u32 {
+    if let Ok(info) = rpc_call(node, "getinfo", serde_json::json!({})).await {
+        if info["testnet"].as_bool().unwrap_or(false) {
+            return TESTNET_CHAIN_ID;
+        }
+    }
+    MAINNET_CHAIN_ID
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -154,7 +163,8 @@ async fn main() -> Result<()> {
             let acct = rpc_call(&cli.node, "getaccount", serde_json::json!({ "address": ks.address })).await?;
             let nonce = acct["nonce"].as_u64().unwrap_or(0);
             let amount_mol = (amount * (MOL_PER_CURA as f64)).round() as u64;
-            let tx = build_signed_tx(&sk, nonce, fee_mol, TxPayload::Transfer { to, amount_mol });
+            let chain_id = detect_chain_id(&cli.node).await;
+            let tx = build_signed_tx_for_chain(chain_id, &sk, nonce, fee_mol, TxPayload::Transfer { to, amount_mol });
             let res = rpc_call(&cli.node, "sendrawtransaction", serde_json::json!({ "tx": tx })).await?;
             println!("Broadcast OK: {}", serde_json::to_string_pretty(&res)?);
         }
@@ -165,7 +175,9 @@ async fn main() -> Result<()> {
             let nonce = acct["nonce"].as_u64().unwrap_or(0);
             let deposit_mol = (deposit * (MOL_PER_CURA as f64)).round() as u64;
             let pocket_seed = *blake3::hash(format!("CURA_CAMPAIGN:{target_id}:{pdb}:{name}").as_bytes()).as_bytes();
-            let tx = build_signed_tx(
+            let chain_id = detect_chain_id(&cli.node).await;
+            let tx = build_signed_tx_for_chain(
+                chain_id,
                 &sk,
                 nonce,
                 MIN_TX_FEE_MOL,
@@ -188,7 +200,8 @@ async fn main() -> Result<()> {
             let acct = rpc_call(&cli.node, "getaccount", serde_json::json!({ "address": ks.address })).await?;
             let nonce = acct["nonce"].as_u64().unwrap_or(0);
             let weight_mol = (weight * (MOL_PER_CURA as f64)).round() as u64;
-            let tx = build_signed_tx(&sk, nonce, MIN_TX_FEE_MOL, TxPayload::VoteCampaign { target_id, weight_mol });
+            let chain_id = detect_chain_id(&cli.node).await;
+            let tx = build_signed_tx_for_chain(chain_id, &sk, nonce, MIN_TX_FEE_MOL, TxPayload::VoteCampaign { target_id, weight_mol });
             let res = rpc_call(&cli.node, "sendrawtransaction", serde_json::json!({ "tx": tx })).await?;
             println!("Vote submitted: {}", serde_json::to_string_pretty(&res)?);
         }
@@ -196,7 +209,7 @@ async fn main() -> Result<()> {
             let ks = load_keystore(&cli.keystore)?;
             let sk = unlock_keystore(&ks, &password)?;
             let amount_mol = (amount * (MOL_PER_CURA as f64)).round() as u64;
-            let tx = build_signed_tx(&sk, nonce, MIN_TX_FEE_MOL, TxPayload::Transfer { to, amount_mol });
+            let tx = build_signed_tx_for_chain(MAINNET_CHAIN_ID, &sk, nonce, MIN_TX_FEE_MOL, TxPayload::Transfer { to, amount_mol });
             println!("{}", serde_json::to_string_pretty(&tx)?);
         }
     }

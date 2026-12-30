@@ -425,7 +425,7 @@ async fn api_treasury(State(st): State<Arc<AppState>>) -> Json<serde_json::Value
     let goal_cura = 50_000.0_f64;
     let pct = (bal_cura * 100.0 / goal_cura).min(100.0);
     Json(serde_json::json!({
-        "model": "Option A — 100% Fair-Launch (0% Premine) · 2% Official Pool Fee -> Public Exchange Listing Treasury",
+        "model": if fee_bps == 0 { "100% Fair-Launch (0% Premine) · 0% Official Pool Fee on Testnet V3 (all prior Testnet fees refunded on-chain)" } else { "Option A — 100% Fair-Launch (0% Premine) · Official Pool Fee -> Public Exchange Listing Treasury" },
         "address": fee_addr,
         "fee_pct": (fee_bps as f64) / 100.0,
         "balance_mol": bal_mol,
@@ -2670,7 +2670,7 @@ const POOL_HTML: &str = r###"<!doctype html>
   <div class="ch-page-head">
     <div>
       <h1>Mining Operations Dashboard</h1>
-      <p>Nœud complet &amp; pool intégrée · PPLNS (frais 2 % Pot de Listing) &amp; SOLO simultané · Sans serveur central</p>
+      <p>Nœud complet &amp; pool intégrée · PPLNS (0 % frais sur Testnet) &amp; SOLO simultané · Architecture P2P décentralisée</p>
     </div>
     <div class="ch-search-row" style="min-width:320px;max-width:440px;width:100%">
       <input class="ch-input mono" id="addrGo" placeholder="Suivre mon adresse cura1… (page dédiée)" onkeydown="if(event.key==='Enter')openMiner()">
@@ -2687,7 +2687,18 @@ const POOL_HTML: &str = r###"<!doctype html>
     <div class="ch-kpi"><div class="ch-kpi-lbl">Blocs PPLNS</div><div class="ch-kpi-val c-cyan" id="pBlkPplns">—</div><div class="ch-kpi-sub" id="pBlkPplnsSub">—</div></div>
     <div class="ch-kpi"><div class="ch-kpi-lbl">Blocs SOLO</div><div class="ch-kpi-val c-amber" id="pBlkSolo">—</div><div class="ch-kpi-sub" id="pBlkSoloSub">—</div></div>
     <div class="ch-kpi"><div class="ch-kpi-lbl">Récompense / Temps</div><div class="ch-kpi-val c-green" id="pRew">10,00 CURA</div><div class="ch-kpi-sub" id="pAvgTime">Cible ~60 s</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Pot de Listing (2 %)</div><div class="ch-kpi-val c-purple" id="pTreas">—</div><div class="ch-kpi-sub mono">cura1k4v5…kmg3</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Frais Pool Testnet</div><div class="ch-kpi-val c-green" id="pTreas">0 %</div><div class="ch-kpi-sub">100 % remboursés</div></div>
+  </div>
+
+  <!-- 0% Testnet Fee & On-Chain Refund Transparency Banner -->
+  <div class="ch-card" style="margin-top:14px;padding:14px 18px;border-color:rgba(16,185,129,.42);background:linear-gradient(90deg,rgba(16,185,129,.10),rgba(6,182,212,.06))">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div>
+        <strong class="c-green">0 % de frais sur le Testnet V3 · Remboursement intégral on-chain</strong>
+        <div class="muted small" style="margin-top:4px;line-height:1.55">La pool officielle curahash.be (PPLNS &amp; SOLO) tourne à 0 % de frais pendant tout le Testnet. Les 188,47 tCURA de frais PPLNS prélevés sur les 962 premiers blocs ont été intégralement remboursés on-chain aux 16 mineurs concernés (adresse trésorerie vidée à 0 tCURA).</div>
+      </div>
+      <span class="ch-badge ch-badge-green">PPLNS &amp; SOLO · 0 %</span>
+    </div>
   </div>
 
   <!-- Compact Testnet Progress Banner -->
@@ -2737,7 +2748,7 @@ const POOL_HTML: &str = r###"<!doctype html>
     <div class="ch-card">
       <div class="ch-card-head">
         <h3 class="ch-card-title">Minage PPLNS (Recommandé)</h3>
-        <span class="ch-badge ch-badge-cyan">Fenêtre 500 shares · Frais 2 %</span>
+        <span class="ch-badge ch-badge-cyan">Fenêtre 500 shares · Frais 0 % (Testnet)</span>
       </div>
       <p class="small muted" style="margin:0 0 8px">Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.</p>
       <div class="ch-code-box" id="cmdPplns">./cura-miner --node https://curahash.be --address VOTRE_ADRESSE_CURA1 --worker rig01<button class="ch-btn ch-btn-sm ch-copy-btn" onclick="chCopy(this.parentNode.childNodes[0].textContent,this)">Copier</button></div>
@@ -3260,7 +3271,7 @@ async function loadPool(){
     document.getElementById('pBlkPplnsSub').textContent = blks.last_pplns ? 'Dernier #' + blks.last_pplns.height : '—';
     document.getElementById('pBlkSolo').textContent = Number(blks.total_solo||0).toLocaleString();
     document.getElementById('pBlkSoloSub').textContent = blks.last_solo ? 'Dernier #' + blks.last_solo.height : '—';
-    document.getElementById('pTreas').textContent = Number(tr.balance_cura||0).toFixed(2) + ' tCURA';
+    document.getElementById('pTreas').textContent = (Number(ps.fee_bps ?? 0) / 100).toFixed(0) + ' %';
 
     const h = Number(info.height||0);
     const pct = Math.min(100, (h/20000)*100);
@@ -3847,7 +3858,7 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
     <div class="ch-kpi"><div class="ch-kpi-lbl">Hauteur de Chaîne</div><div class="ch-kpi-val c-cyan" id="exHeight">—</div><div class="ch-kpi-sub">Blocs confirmés</div></div>
     <div class="ch-kpi"><div class="ch-kpi-lbl">Difficulté Réseau</div><div class="ch-kpi-val" id="exDiff">—</div><div class="ch-kpi-sub">LWMA</div></div>
     <div class="ch-kpi"><div class="ch-kpi-lbl">Mempool</div><div class="ch-kpi-val c-blue" id="exMempool">0</div><div class="ch-kpi-sub">En attente</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Pot de Listing (2 %)</div><div class="ch-kpi-val c-purple" id="exTreas">—</div><div class="ch-kpi-sub mono small">cura1k4v5…kmg3</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl">Frais Pool Testnet</div><div class="ch-kpi-val c-green" id="exTreas">0 %</div><div class="ch-kpi-sub">PPLNS &amp; SOLO · 0 %</div></div>
   </div>
 
   <div class="ch-grid-2" style="margin-top:16px">
@@ -4238,7 +4249,7 @@ async function loadExplorer(){
   document.getElementById('exHeight').textContent = '#'+Number(info.height||0).toLocaleString();
   document.getElementById('exDiff').textContent = Number(info.difficulty||0).toLocaleString();
   document.getElementById('exMempool').textContent = Number(txs.mempool_count ?? info.mempool_size ?? 0);
-  document.getElementById('exTreas').textContent = Number(treas.balance_cura||0).toFixed(2)+' tCURA';
+  document.getElementById('exTreas').textContent = Number(treas.fee_pct ?? 0).toFixed(0) + ' %';
 
   document.getElementById('exBlocks').innerHTML = (blks.blocks||[]).slice(0,12).map(b=>{
     const isP = Number(b.coinbase_payouts||1) > 1;
@@ -6006,16 +6017,16 @@ const I18N_JS: &str = r##"(function(){
     "Mineur / Pool":"Miner / Pool","Cible":"Target","Affinité":"Affinity","Âge":"Age","Cible PDB":"PDB Target",
     "Famille":"Family","Score Vina":"Vina Score","Statut":"Status","Certifiée":"Certified","Analysée":"Analyzed",
     // Pool (/pool)
-    "Nœud complet & pool intégrée · PPLNS (frais 2 % Pot de Listing) & SOLO simultané · Sans serveur central":"Full node & built-in pool · Simultaneous PPLNS (2% Listing Treasury fee) & SOLO · Zero central server",
+    "Nœud complet & pool intégrée · PPLNS (0 % frais sur Testnet) & SOLO simultané · Architecture P2P décentralisée":"Full node & built-in pool · Simultaneous PPLNS (0% Testnet fee) & SOLO · Decentralized P2P architecture",
     "Mes Stats":"My Stats","Hashrate Réseau":"Network Hashrate","Hashrate Pool":"Pool Hashrate",
     "Mineurs / Workers":"Miners / Workers","Connectés en direct":"Connected live","Difficulté Réseau":"Network Difficulty",
     "Blocs PPLNS":"PPLNS Blocks","Blocs SOLO":"SOLO Blocks","Récompense / Temps":"Reward / Block Time",
-    "Cible ~60 s":"Target ~60 s","Pot de Listing (2 %)":"Listing Treasury (2%)",
+    "Cible ~60 s":"Target ~60 s","Frais Pool Testnet":"Testnet Pool Fee","100 % remboursés":"100% refunded","0 % de frais sur le Testnet V3 · Remboursement intégral on-chain":"0% Fee on Testnet V3 · 100% On-Chain Fee Refund","La pool officielle curahash.be (PPLNS & SOLO) tourne à 0 % de frais pendant tout le Testnet. Les 188,47 tCURA de frais PPLNS prélevés sur les 962 premiers blocs ont été intégralement remboursés on-chain aux 16 mineurs concernés (adresse trésorerie vidée à 0 tCURA).":"The official curahash.be pool (PPLNS & SOLO) runs at 0% fee throughout Testnet V3. All 188.47 tCURA collected in PPLNS fees across the first 962 blocks have been fully refunded on-chain to the 16 miners (treasury address emptied to 0 tCURA).",
     "Fin du Testnet & Mainnet :":"Testnet End & Mainnet:",
     "20 000 blocs ou 27 janvier 2027 · 1 % Mainnet (210 000 CURA) distribués au prorata · Snapshot annoncé 72 h avant":"20,000 blocks or January 27, 2027 · 1% Mainnet (210,000 CURA) distributed pro-rata · Snapshot announced 72h in advance",
     "Évolution du Hashrate":"Hashrate Evolution","Données réelles":"Real live data","Difficulté":"Difficulty","7J":"7D",
     "Production de Blocs (PPLNS vs SOLO)":"Block Production (PPLNS vs SOLO)","25 derniers blocs · Intervalles & mode":"Last 25 blocks · Intervals & mode",
-    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Fenêtre 500 shares · Frais 2 %":"500-share window · 2% fee",
+    "Minage PPLNS (Recommandé)":"PPLNS Mining (Recommended)","Fenêtre 500 shares · Frais 0 % (Testnet)":"500-share window · 0% fee (Testnet)",
     "Paiements proportionnels directs dans la coinbase de chaque bloc PPLNS trouvé.":"Direct proportional payouts in the coinbase of every PPLNS block found.",
     "Minage SOLO Direct":"Direct SOLO Mining","100 % du bloc · 0 % frais":"100% of block · 0% fee",
     "Info Réseau :":"Network Notice:",
