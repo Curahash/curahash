@@ -2910,7 +2910,7 @@ const POOL_HTML: &str = r###"<!doctype html>
         <span class="ch-badge ch-badge-amber">100 % du bloc · 0 % frais</span>
       </div>
       <div style="margin:0 0 10px;padding:8px 10px;border-radius:8px;border:1px solid rgba(245,158,11,.35);background:rgba(245,158,11,.08);font-size:12px;color:#FDE68A;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-        <span><strong>Info Réseau :</strong> le minage <strong>SOLO</strong> va prochainement passer <strong>en local sur votre propre PC</strong> (via votre propre <span class="mono">cura-node</span> connecté en P2P) afin de renforcer et décentraliser le réseau CuraHash.</span>
+        <span><strong>Info Réseau :</strong> le minage <strong>SOLO</strong> est actif directement <strong>en local sur votre propre PC</strong> (via votre propre <span class="mono">cura-node</span> connecté en P2P) afin de renforcer et décentraliser le réseau CuraHash.</span>
         <a class="ch-btn ch-btn-teal ch-btn-sm" href="https://github.com/Curahash/curahash/releases" target="_blank" rel="noopener">Télécharger cura-node (GitHub) ↗</a>
       </div>
       <p class="small muted" style="margin:0 0 8px">Minez en SOLO directement sur votre nœud local (<span class="mono">./cura-node --peers 94.104.195.130:8350</span>) :</p>
