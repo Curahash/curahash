@@ -626,7 +626,16 @@ async fn api_pool_miner(
     State(st): State<Arc<AppState>>,
     AxumPath(address): AxumPath<String>,
 ) -> impl IntoResponse {
-    let bal = st.chain.read().await.state.balance_of(&address);
+    let (bal, solo_blocks) = {
+        let c = st.chain.read().await;
+        let bal = c.state.balance_of(&address);
+        let sb: u64 = c
+            .blocks
+            .iter()
+            .filter(|b| b.header.height > 0 && b.coinbase_payouts.len() == 1 && b.coinbase_payouts[0].address == address)
+            .count() as u64;
+        (bal, sb)
+    };
     let workers: Vec<_> = st
         .pool
         .read()
@@ -640,6 +649,7 @@ async fn api_pool_miner(
         "address": address,
         "confirmed_balance_mol": bal,
         "confirmed_balance": format_cura(bal),
+        "solo_blocks": solo_blocks,
         "workers": workers,
     }))
 }
@@ -1024,8 +1034,8 @@ const MINER_HTML: &str = r###"<!doctype html>
   <div class="ch-kpi-grid">
     <div class="ch-kpi"><div class="ch-kpi-lbl">Solde Confirmé</div><div class="ch-kpi-val c-green" id="mBal">—</div><div class="ch-kpi-sub" id="mTnShare">Part Testnet —</div></div>
     <div class="ch-kpi"><div class="ch-kpi-lbl">Hashrate Personnel</div><div class="ch-kpi-val c-cyan" id="mHash">—</div><div class="ch-kpi-sub" id="mWCount">—</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Part PPLNS (500)</div><div class="ch-kpi-val c-blue" id="mPplns">—</div><div class="ch-kpi-sub" id="mEstBlk">Est. / bloc PPLNS</div></div>
-    <div class="ch-kpi"><div class="ch-kpi-lbl">Shares Acceptés</div><div class="ch-kpi-val" id="mShares">—</div><div class="ch-kpi-sub" id="mRej">Rejets : 0</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl" id="mPplnsLbl">Part PPLNS (500)</div><div class="ch-kpi-val c-blue" id="mPplns">—</div><div class="ch-kpi-sub" id="mEstBlk">Est. / bloc PPLNS</div></div>
+    <div class="ch-kpi"><div class="ch-kpi-lbl" id="mSharesLbl">Shares Acceptés</div><div class="ch-kpi-val" id="mShares">—</div><div class="ch-kpi-sub" id="mRej">Rejets : 0</div></div>
   </div>
 
   <section class="ch-card" style="margin-top:16px">
@@ -1035,7 +1045,7 @@ const MINER_HTML: &str = r###"<!doctype html>
     </div>
     <div class="ch-table-wrap">
       <table class="ch-table">
-        <thead><tr><th>Worker</th><th>Mode</th><th>Hashrate</th><th>Diff Share</th><th>Shares OK / Rej</th><th>Dernier vu</th></tr></thead>
+        <thead><tr><th>Worker</th><th>Mode</th><th>Hashrate</th><th>Diff</th><th id="mSharesCol">Shares OK / Rej</th><th>Dernier vu</th></tr></thead>
         <tbody id="mWBody"><tr><td colspan="6" class="muted">En attente d'une adresse…</td></tr></tbody>
       </table>
     </div>
@@ -1567,8 +1577,23 @@ async function loadMiner(){
     document.getElementById('mWCount').textContent = `${onlineWs.length} en ligne / ${ws.length} worker(s)`;
     document.getElementById('mPplns').textContent = pct.toFixed(2) + ' %';
     document.getElementById('mEstBlk').textContent = `≈ ${(pct/100*9.8).toFixed(3)} CURA / bloc PPLNS`;
-    document.getElementById('mShares').textContent = totalAcc.toLocaleString();
-    document.getElementById('mRej').textContent = 'Rejets : ' + totalRej.toLocaleString();
+    const allSolo = ws.length > 0 && ws.every(w => String(w.mode||'').toLowerCase() === 'solo');
+    const soloBlocks = Number(m.solo_blocks || 0);
+    if (allSolo) {
+      document.getElementById('mPplnsLbl').textContent = 'Mode Minage';
+      document.getElementById('mPplns').textContent = 'SOLO';
+      document.getElementById('mEstBlk').textContent = '100 % récompense / bloc';
+      document.getElementById('mSharesLbl').textContent = 'Blocs SOLO Trouvés';
+      document.getElementById('mShares').textContent = soloBlocks.toLocaleString();
+      document.getElementById('mRej').textContent = 'Blocs validés on-chain';
+      document.getElementById('mSharesCol').textContent = 'Blocs SOLO';
+    } else {
+      document.getElementById('mPplnsLbl').textContent = 'Part PPLNS (500)';
+      document.getElementById('mSharesLbl').textContent = 'Shares Acceptés';
+      document.getElementById('mShares').textContent = totalAcc.toLocaleString();
+      document.getElementById('mRej').textContent = 'Rejets : ' + totalRej.toLocaleString();
+      document.getElementById('mSharesCol').textContent = ws.some(w => String(w.mode||'').toLowerCase() === 'solo') ? 'Blocs SOLO / Shares' : 'Shares OK / Rej';
+    }
 
     let anyNeedsUpd = false;
     document.getElementById('mWBody').innerHTML = ws.map(w=>{
@@ -1577,15 +1602,18 @@ async function loadMiner(){
       const hr = online ? Number(w.reported_hashrate_lps || w.est_hashrate_lps || 0) : 0;
       const acc = Number(w.shares_accepted||0), rej = Number(w.shares_rejected||0);
       const rejPct = (acc + rej) > 0 ? (rej / (acc + rej)) * 100 : 0;
-      const needsUpd = rej >= 5 && rejPct >= 2.0;
+      const needsUpd = !isSolo && rej >= 5 && rejPct >= 2.0;
       if(needsUpd) anyNeedsUpd = true;
       const updBadge = '';
+      const scoreCell = isSolo
+        ? `<span class="ch-badge ch-badge-amber">${soloBlocks.toLocaleString()} bloc${soloBlocks>1?'s':''} SOLO</span>`
+        : `<span class="c-green">${acc.toLocaleString()}</span> / ${rej}`;
       return `<tr>
         <td class="mono"><strong>${w.worker||'rig'}</strong> ${online?'<span class="ch-badge ch-badge-green">En ligne</span>':'<span class="ch-badge">Hors ligne</span>'}${updBadge}</td>
         <td>${isSolo?'<span class="ch-badge ch-badge-amber">SOLO</span>':'<span class="ch-badge ch-badge-cyan">PPLNS</span>'}</td>
         <td class="mono c-cyan">${chFmtHash(hr)}</td>
         <td class="mono">${isSolo?'<span class="ch-badge ch-badge-amber">Réseau (SOLO)</span>':Number(w.current_share_diff||w.share_difficulty||64).toLocaleString()}</td>
-        <td class="mono"><span class="c-green">${Number(w.shares_accepted||0).toLocaleString()}</span> / ${Number(w.shares_rejected||0)}</td>
+        <td class="mono">${scoreCell}</td>
         <td class="muted">${chAgo(w.last_seen)}</td>
       </tr>`;
     }).join('') || '<tr><td colspan="6" class="muted">Aucun worker enregistré pour cette adresse.</td></tr>';
@@ -2817,7 +2845,7 @@ async function loadHome(){
     document.getElementById('kSupply').textContent = Number(info.supply_cura ?? (Number(info.height||0)*10)).toLocaleString() + ' CURA';
 
     document.getElementById('homeBlocks').innerHTML = (blks.blocks||[]).slice(0,8).map(b=>{
-      const isP = Number(b.payouts||1) > 1;
+      const isP = Number(b.coinbase_payouts||1) > 1;
       return `<tr class="clickable" onclick="location.href='/blocks?h=${b.height}'">
         <td class="mono"><strong>#${b.height}</strong></td>
         <td>${isP?'<span class="ch-badge ch-badge-cyan">PPLNS</span>':'<span class="ch-badge ch-badge-amber">SOLO</span>'}</td>
@@ -3622,7 +3650,7 @@ function renderBlockChart(){
   const maxI = Math.max(...intervals, 60);
   const bw = (W - padL - padR) / blks.length;
   const bars = blks.map((b,i)=>{
-    const isP = Number(b.payouts||1) > 1;
+    const isP = Number(b.coinbase_payouts||1) > 1;
     const h = Math.max(6, (intervals[i]/maxI)*(H-padT-padB));
     const x = padL + i*bw + 2;
     const y = H - padB - h;
@@ -3704,7 +3732,7 @@ async function loadPool(){
     renderChart();
 
     document.getElementById('rBody').innerHTML = curBlocks.slice(0,15).map(b=>{
-      const isP = Number(b.payouts||1) > 1;
+      const isP = Number(b.coinbase_payouts||1) > 1;
       return `<tr class="clickable" onclick="location.href='/blocks?h=${b.height}'">
         <td class="mono"><strong>#${b.height}</strong></td>
         <td>${isP?'<span class="ch-badge ch-badge-cyan">PPLNS</span>':'<span class="ch-badge ch-badge-amber">SOLO</span>'}</td>
@@ -4305,7 +4333,7 @@ async function openBlockDetail(id){
     if(!b || b.error){ alert('Bloc introuvable'); return; }
     const hdr = b.header || b;
     const h = hdr.height ?? b.height ?? id;
-    const isPplns = (b.coinbase_payouts && b.coinbase_payouts.length > 1) || Number(b.payouts||1) > 1;
+    const isPplns = (b.coinbase_payouts && b.coinbase_payouts.length > 1) || Number(b.coinbase_payouts||1) > 1;
     document.getElementById('mTitle').innerHTML = `Bloc #${h} ${isPplns?'<span class="ch-badge ch-badge-cyan">PPLNS</span>':'<span class="ch-badge ch-badge-amber">SOLO</span>'}`;
     document.getElementById('mBlockKv').innerHTML = `
       <div class="k">Hash complet</div><div class="v mono">${b.hash || hdr.hash || '—'}</div>
@@ -4337,7 +4365,7 @@ function searchExactBlock(){
 
 function renderBlocks(){
   const rows = rawBlocks.filter(b=>{
-    const isPplns = Number(b.payouts||1) > 1;
+    const isPplns = Number(b.coinbase_payouts||1) > 1;
     if(bFilter==='pplns' && !isPplns) return false;
     if(bFilter==='solo' && isPplns) return false;
     return true;
@@ -4349,7 +4377,7 @@ function renderBlocks(){
   document.getElementById('bPrev').disabled = page <= 0;
   document.getElementById('bNext').disabled = page >= maxP;
   document.getElementById('bBody').innerHTML = slice.map(b=>{
-    const isPplns = Number(b.payouts||1) > 1;
+    const isPplns = Number(b.coinbase_payouts||1) > 1;
     const mB = isPplns ? '<span class="ch-badge ch-badge-cyan">PPLNS</span>' : '<span class="ch-badge ch-badge-amber">SOLO</span>';
     const dt = b.timestamp ? new Date(b.timestamp*1000).toLocaleTimeString() + ' ('+chAgo(b.timestamp)+')' : '—';
     return `<tr class="clickable" onclick="openBlockDetail(${b.height})">
@@ -5026,7 +5054,7 @@ async function loadExplorer(){
   document.getElementById('exTreas').textContent = Number(treas.balance_cura||0).toFixed(2)+' tCURA';
 
   document.getElementById('exBlocks').innerHTML = (blks.blocks||[]).slice(0,12).map(b=>{
-    const isP = Number(b.payouts||1) > 1;
+    const isP = Number(b.coinbase_payouts||1) > 1;
     return `<tr class="clickable" onclick="inspectBlock(${b.height})">
       <td class="mono"><strong>#${b.height}</strong></td>
       <td class="mono muted">${chShort(b.hash,8,5)}</td>
