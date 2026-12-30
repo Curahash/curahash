@@ -70,6 +70,8 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/explorer", get(explorer_page))
         .route("/science", get(science_page))
         .route("/research-observatory", get(observatory_page))
+        .route("/whitepaper", get(whitepaper_page))
+        .route("/whitepaper.pdf", get(serve_whitepaper_pdf))
         .route("/wallet", get(wallet_page))
         .route("/logo.svg", get(serve_logo_svg))
         .route("/downloads/curahash-linux-x86_64.tar.gz", get(serve_miner_linux))
@@ -1008,6 +1010,8 @@ async fn serve_sitemap_xml() -> impl IntoResponse {
   <url><loc>https://curahash.be/</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>
   <url><loc>https://curahash.be/science</loc><changefreq>hourly</changefreq><priority>0.95</priority></url>
   <url><loc>https://curahash.be/research-observatory</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://curahash.be/whitepaper</loc><changefreq>weekly</changefreq><priority>0.95</priority></url>
+  <url><loc>https://curahash.be/whitepaper.pdf</loc><changefreq>weekly</changefreq><priority>0.85</priority></url>
   <url><loc>https://curahash.be/pool</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
   <url><loc>https://curahash.be/blocks</loc><changefreq>hourly</changefreq><priority>0.8</priority></url>
   <url><loc>https://curahash.be/explorer</loc><changefreq>hourly</changefreq><priority>0.8</priority></url>
@@ -1040,6 +1044,7 @@ async fn serve_llms_txt() -> impl IntoResponse {
 - Homepage: https://curahash.be/
 - Scientific Research Explorer (3D .SDF / FAIR JSON / CSV): https://curahash.be/science
 - Live Research Observatory: https://curahash.be/research-observatory
+- Technical Whitepaper v3.0 (EN/FR + PDF): https://curahash.be/whitepaper (PDF: https://curahash.be/whitepaper.pdf)
 - Mining Pool Dashboard (PPLNS & SOLO): https://curahash.be/pool
 - Blockchain Explorer: https://curahash.be/explorer
 - Mined Blocks: https://curahash.be/blocks
@@ -1112,7 +1117,7 @@ const MINER_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="active">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="active">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -2095,7 +2100,7 @@ const SITE_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="active">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="active">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -2649,7 +2654,7 @@ const POOL_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="active">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="active">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -3338,7 +3343,7 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="active">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="active">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -3809,7 +3814,7 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="active">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="active">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -4289,7 +4294,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="active">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="active">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -5293,7 +5298,7 @@ footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--border
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/wallet" class="active">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="/wallet" class="active">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -7066,7 +7071,7 @@ const OBSERVATORY_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="active">Observatory</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="active">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -7360,3 +7365,370 @@ async function submitChContact(e){
 </body>
 </html>
 "###;
+
+
+async fn whitepaper_page() -> impl IntoResponse {
+    html_with_csp(WHITEPAPER_HTML)
+}
+
+async fn serve_whitepaper_pdf() -> impl IntoResponse {
+    const PDF_BYTES: &[u8] = include_bytes!("../../../docs/curahash_whitepaper_v3.pdf");
+    (
+        [
+            (axum::http::header::CONTENT_TYPE, "application/pdf"),
+            (axum::http::header::CONTENT_DISPOSITION, "inline; filename=\"CuraHash_Whitepaper_v3.pdf\""),
+            (axum::http::header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        PDF_BYTES,
+    )
+}
+
+const WHITEPAPER_HTML: &str = r###"<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Whitepaper v3.0 — CuraHash Decentralized Scientific Computing</title>
+<meta name="description" content="Official CuraHash Technical Whitepaper v3.0: Proof-of-Useful-Work (MolHash-V3, 68.7B chemical space), AutoDock Vina 1.2.7 + RDKit verification, LWMA-45 consensus, 0% premine tokenomics, and Mainnet roadmap.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://curahash.be/whitepaper">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="CuraHash">
+<meta property="og:title" content="CuraHash Technical Whitepaper v3.0 (EN / FR + PDF)">
+<meta property="og:description" content="Decentralized Scientific Computing for Reproducible Molecular Discovery — MolHash-V3 PoUW, Autonomous Vina 1.2.7 & RDKit Nodes, 0% Premine Tokenomics.">
+<meta property="og:url" content="https://curahash.be/whitepaper">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="CuraHash Technical Whitepaper v3.0">
+<meta name="twitter:description" content="Open-source Rust PoUW blockchain for deterministic de novo molecular screening (68.7B space) with AutoDock Vina 1.2.7 & RDKit verification.">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"TechArticle","headline":"CuraHash Technical Whitepaper v3.0","description":"Decentralized Scientific Computing for Reproducible Molecular Discovery using MolHash-V3 PoUW and AutoDock Vina 1.2.7 + RDKit certification.","url":"https://curahash.be/whitepaper","datePublished":"2026-12-30","publisher":{"@type":"Organization","name":"CuraHash","url":"https://curahash.be"},"sameAs":["https://github.com/Curahash/curahash","https://zenodo.org/records/25796447","https://huggingface.co/datasets/Aquebot/curahash-molhash-v3-insilico"]}
+</script>
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<link rel="stylesheet" href="/theme.css">
+<style>
+  .wp-grid{display:grid;grid-template-columns:250px minmax(0,1fr);gap:24px;align-items:start}
+  @media(max-width:960px){.wp-grid{grid-template-columns:1fr}.wp-toc{position:static!important}}
+  .wp-toc{position:sticky;top:84px;background:rgba(15,23,42,.75);border:1px solid rgba(56,189,248,.18);border-radius:14px;padding:16px}
+  .wp-toc h3{margin:0 0 10px;font-size:12px;letter-spacing:1.1px;text-transform:uppercase;color:#38bdf8}
+  .wp-toc a{display:block;padding:6px 8px;border-radius:8px;color:#cbd5e1;text-decoration:none;font-size:13px;transition:background .15s,color .15s}
+  .wp-toc a:hover{background:rgba(56,189,248,.12);color:#f8fafc}
+  .wp-body{background:rgba(15,23,42,.72);border:1px solid rgba(148,163,184,.16);border-radius:16px;padding:30px 34px}
+  @media(max-width:640px){.wp-body{padding:20px 18px}}
+  .wp-body h2{margin:28px 0 10px;padding-bottom:8px;border-bottom:1px solid rgba(56,189,248,.22);color:#f8fafc;font-size:21px;scroll-margin-top:90px}
+  .wp-body h2:first-child{margin-top:0}
+  .wp-body h3{margin:16px 0 6px;color:#7dd3fc;font-size:15.5px}
+  .wp-body p,.wp-body li{color:#cbd5e1;line-height:1.7;font-size:14.5px}
+  .wp-body code{background:rgba(15,23,42,.95);border:1px solid rgba(56,189,248,.22);padding:1px 6px;border-radius:5px;color:#7dd3fc;font-size:13px}
+  .wp-formula{background:#070d19;border:1px solid rgba(56,189,248,.25);border-radius:10px;padding:12px 16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:#e0f2fe;overflow-x:auto;margin:12px 0 16px}
+  .wp-notice{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.38);border-radius:12px;padding:14px 16px;margin:16px 0 22px;color:#fde68a;font-size:13.5px;line-height:1.6}
+  .wp-hero-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+  .wp-badges{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+</style>
+</head>
+<body>
+<header class="ch-header">
+  <nav class="ch-nav">
+    <a class="ch-brand" href="/">
+      <img src="/logo.svg" alt="CuraHash">
+      <span>CuraHash</span>
+      <span class="ch-brand-tag">Testnet</span>
+    </a>
+    <div class="ch-links" id="chNavLinks"><a href="/">Accueil</a><a href="/pool">Minage</a><a href="/blocks">Blocs</a><a href="/explorer">Explorateur</a><a href="/science">Science</a><a href="/research-observatory">Observatory</a><a href="/whitepaper" class="active">Whitepaper</a><a href="/wallet">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-nav-right">
+      <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
+      <div class="ch-lang">
+        <button class="ch-lang-btn active" data-lang="fr" onclick="window.__chSetLang&&window.__chSetLang('fr')">FR</button>
+        <button class="ch-lang-btn" data-lang="en" onclick="window.__chSetLang&&window.__chSetLang('en')">EN</button>
+      </div>
+      <a class="ch-btn ch-btn-primary ch-nav-cta" href="/pool">Start Mining</a>
+      <button class="ch-nav-burger" aria-label="Menu" onclick="document.getElementById('chNavLinks').classList.toggle('open')">&#9776;</button>
+    </div>
+  </nav>
+</header>
+
+<main class="wrap">
+  <div class="ch-page-head" style="margin-bottom:20px">
+    <div>
+      <div class="wp-badges">
+        <span class="ch-badge ch-badge-cyan">WHITEPAPER v3.0 · DEC 2026</span>
+        <span class="ch-badge ch-badge-green">MOLHASH-V3 · 68.7B</span>
+        <span class="ch-badge ch-badge-amber">0 % PREMINE · 0 % DEV TAX</span>
+      </div>
+      <h1 id="wpTitle">Livre Blanc Technique CuraHash (v3.0)</h1>
+      <p class="muted" id="wpSub" style="max-width:780px;margin:6px 0 0">Calcul Scientifique Décentralisé pour la Découverte Moléculaire Reproductible — Consensus Proof-of-Useful-Work (PoUW), Nœuds Autonomes AutoDock Vina 1.2.7 + RDKit et Science Ouverte FAIR.</p>
+      <div class="wp-hero-actions">
+        <a class="ch-btn ch-btn-primary" href="/whitepaper.pdf" target="_blank" rel="noopener">&#11015; Télécharger le PDF officiel (v3.0)</a>
+        <a class="ch-btn" href="https://github.com/Curahash/curahash/blob/main/WHITEPAPER.md" target="_blank" rel="noopener">Lire WHITEPAPER.md sur GitHub ↗</a>
+        <a class="ch-btn" href="https://zenodo.org/records/25796447" target="_blank" rel="noopener">Zenodo DOI 10.5281/zenodo.25796447 ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- FRENCH EDITION -->
+  <div class="wp-grid" id="wpFR">
+    <aside class="wp-toc">
+      <h3>Sommaire</h3>
+      <a href="#fr-abstract">Résumé exécutif</a>
+      <a href="#fr-1">1. Motivation &amp; Problème</a>
+      <a href="#fr-2">2. Architecture Nœud-Pool</a>
+      <a href="#fr-3">3. PoUW : MolHash-V3</a>
+      <a href="#fr-4">4. Certification Vina &amp; RDKit</a>
+      <a href="#fr-5">5. Consensus &amp; Cryptographie</a>
+      <a href="#fr-6">6. Tokenomics &amp; Émission</a>
+      <a href="#fr-7">7. Passage Testnet → Mainnet</a>
+      <a href="#fr-8">8. Sécurité &amp; Wallet</a>
+      <a href="#fr-9">9. Données FAIR &amp; Feuille de route</a>
+    </aside>
+    <article class="wp-body">
+      <div class="wp-notice">
+        <strong>Clause d'Intégrité Scientifique :</strong> Tous les candidats moléculaires générés et certifiés par CuraHash portent le statut <code>CERTIFIED_IN_SILICO</code>. Les scores de docking moléculaire et les filtres chémoinformatiques constituent des indicateurs de priorisation informatique et ne prouvent en aucun cas une activité biologique ou une efficacité clinique. Une synthèse chimique et une validation expérimentale en laboratoire indépendant (<em>wet-lab</em>) sont strictement requises avant toute affirmation médicale.
+      </div>
+
+      <h2 id="fr-abstract">Résumé exécutif</h2>
+      <p>Les blockchains Proof-of-Work (PoW) traditionnelles consomment une énergie considérable pour calculer des empreintes cryptographiques sans utilité externe. <strong>CuraHash</strong> est une blockchain open-source écrite en <strong>Rust</strong> reposant sur un consensus <strong>Proof-of-Useful-Work (PoUW)</strong> dans lequel les mineurs GPU et CPU explorent de manière déterministe bit-à-bit un espace chimique de <strong>68,7 milliards de molécules (<code>MolHash-V3</code>)</strong> face à des poches protéiques 3D cristallographiques officielles issues de la <em>RCSB Protein Data Bank (PDB)</em>.</p>
+      <p>Chaque bloc ancre cryptographiquement son candidat moléculaire dans le consensus via <strong>BLAKE3</strong>, tandis que chaque nœud complet autonome recertifie indépendamment les candidats hors chaîne par <strong>AutoDock Vina 1.2.7</strong> (3 seeds), rescoring <strong>Vinardo</strong>, leurres physico-chimiques appariés et filtres médicinaux <strong>RDKit</strong>, puis ne propage en P2P que les découvertes vérifiées. CuraHash repose sur un lancement équitable strict : <strong>0 % premine</strong>, <strong>0 % taxe protocole créateur</strong> et architecture décentralisée <strong>nœud = pool</strong>.</p>
+
+      <h2 id="fr-1">1. Motivation &amp; Problème scientifique</h2>
+      <p>La découverte précoce de nouveaux candidats thérapeutiques — notamment contre l'antibiorésistance (pathogènes prioritaires de l'OMS), l'oncologie et les maladies neurodégénératives — est freinée par le coût du criblage virtuel d'espaces chimiques massifs. Les approches antérieures reliant blockchain et science ont souffert de trois écueils : distribution centralisée des tâches, non-déterminisme flottant des GPU empêchant la validation de consensus, ou surpromesses marketing non vérifiées.</p>
+      <p>CuraHash résout ces trois verrous en séparant strictement le <strong>criblage déterministe de consensus (<code>MolHash-V3</code>)</strong> de la <strong>recertification physique 3D hors chaîne (AutoDock Vina 1.2.7 + Vinardo + RDKit)</strong>, tout en publiant 100 % des structures <code>.SDF</code> et scores sous licence ouverte FAIR.</p>
+
+      <h2 id="fr-2">2. Architecture Nœud-Pool &amp; Décentralisation</h2>
+      <p>Chaque binaire <code>cura-node</code> est un pair strictement égal combinant nœud complet, pool de minage intégrée (SOLO et PPLNS simultanés), explorateur blockchain, observatoire scientifique et certifieur Vina/RDKit autonome :</p>
+      <div class="ch-table-wrap"><table class="ch-table">
+        <thead><tr><th>Couche</th><th>Responsabilité</th><th>Implémentation</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Consensus</strong></td><td>Validation des blocs, difficulté LWMA-45, Merkle BLAKE3, comptes Ed25519</td><td><code>crates/cura-core</code> (Rust)</td></tr>
+          <tr><td><strong>Moteur PoUW</strong></td><td>Criblage moléculaire déterministe (<code>MolHash-V3</code>, 68,7 Md)</td><td><code>crates/cura-pouw</code> (CUDA / OpenCL / CPU)</td></tr>
+          <tr><td><strong>Pool intégrée</strong></td><td>Minage simultané SOLO (100 % bloc) &amp; PPLNS (fenêtre 500 shares)</td><td><code>crates/cura-node/src/pool.rs</code></td></tr>
+          <tr><td><strong>Réseau P2P</strong></td><td>Découverte de pairs (<code>peers.json</code>), synchro blocs &amp; <code>NewCertified</code></td><td>TCP <code>8350</code> (<code>p2p.rs</code>, <code>certified.rs</code>)</td></tr>
+          <tr><td><strong>Certifieur autonome</strong></td><td>Auto-installation <code>venv_vina</code> locale (Vina, RDKit, Meeko), cycle 5 min</td><td><code>scripts/vina_certifier.py</code></td></tr>
+          <tr><td><strong>Web / API / Wallet</strong></td><td>Explorateur, Science 3D, Observatoire, Wallet non-custodial Ed25519</td><td>HTTP <code>8352</code> (<code>web.rs</code>)</td></tr>
+        </tbody>
+      </table></div>
+      <p><strong>Indépendance des pools &amp; 0 % dev tax :</strong> dans <code>cura-node</code>, <code>--pool-fee-address</code> est vide par défaut (<code>""</code>) et <code>--pool-mode</code> vaut <code>solo</code>. Tout opérateur externe choisit librement son propre taux de frais (<code>--pool-fee-bps</code>, plafonné à <code>1000</code> = 10 % max) et sa propre adresse de réception. Aucun frais n'est jamais reversé automatiquement au créateur.</p>
+
+      <h2 id="fr-3">3. Proof-of-Useful-Work : MolHash-V3 (68,7 Md)</h2>
+      <p>À chaque hauteur de bloc, le protocole sélectionne de façon déterministe une cible protéique cristallographique active (rotation saisonnière tous les <code>360</code> blocs). Les mineurs GPU/CPU itèrent les nonces selon :</p>
+      <div class="wp-formula">seed = BLAKE3(prev_hash || merkle_root || timestamp || target_id || nonce)<br>candidat = MolHashV3_Assemble(seed) &nbsp;&nbsp;// Espace chimique médicinal de 68,7 milliards de combinaisons<br>bloc_valide &lt;=&gt; BLAKE3(header || candidat_digest) &lt;= difficulty_to_target(LWMA45_diff)</div>
+      <p>La vérification par tout nœud du réseau s'exécute en quelques microsecondes et est reproductible bit-à-bit sur x86_64, NVIDIA CUDA et OpenCL.</p>
+
+      <h2 id="fr-4">4. Pipeline de Certification Scientifique Indépendante</h2>
+      <p>Chaque nœud exécute localement la certification hors chaîne et ne diffuse sur le réseau P2P que les découvertes validées :</p>
+      <ul>
+        <li><strong>Contrôles positifs structuraux HOLO (RMSD &lt; 2,0 Å) :</strong> <code>10/10</code> cibles antimicrobiennes &amp; antivirales prioritaires OMS validées (<code>0,373–1,742 Å</code> : <code>3QGT</code>, <code>7RM2</code>, <code>7UT5</code>, <code>3G7E</code>, <code>4K4O</code>, <code>5MMN</code>, <code>4CUZ</code>, <code>4TZK</code>, <code>3UHM</code>, <code>2UV0</code>), plus <code>4/4</code> cibles Oncologie (<code>BRAF V600E 3OG7</code>, <code>BCR-ABL1 2HYY</code>, <code>ERα 3ERT</code>, <code>PARP1 5DS3</code>), <code>3/3</code> cibles Alzheimer (<code>AChE 4EY7/4EY6</code>, <code>BACE1</code>) et <code>3/3</code> cibles Parkinson.</li>
+        <li><strong>Filtrage strict multi-étapes :</strong> <code>CHEM_VALID</code> (SMILES canonique RDKit), <code>FILTER_VALID</code> (<code>PAINS=0</code>, <code>Brenk=0</code>, Lipinski, Veber, SA Score), <code>DOCK_PASS</code> (AutoDock Vina 1.2.7, 3 seeds), <code>VINARDO_PASS</code> (rescoring indépendant Vinardo), <code>DECOY_PASS</code> (surpasse les leurres physico-chimiques appariés) et <code>GEOMETRY_PASS</code> (0 clash stérique &lt; 2,2 Å).</li>
+        <li><strong>Synchro P2P validée :</strong> les messages <code>GetCertified</code> / <code>CertifiedBatch</code> / <code>NewCertified</code> vérifient strictement le hash 64 hex, la taille du fichier <code>.SDF</code> et la plausibilité physique des énergies Vina avant stockage local.</li>
+      </ul>
+
+      <h2 id="fr-5">5. Règles de Consensus &amp; Cryptographie</h2>
+      <div class="ch-table-wrap"><table class="ch-table">
+        <thead><tr><th>Paramètre</th><th>Valeur vérifiée</th><th>Constante <code>cura-core</code></th></tr></thead>
+        <tbody>
+          <tr><td>Format d'adresse</td><td>Bech32m (<code>cura1...</code>)</td><td><code>ADDRESS_HRP = "cura"</code></td></tr>
+          <tr><td>Signatures &amp; Arbre Merkle</td><td>Ed25519 (<code>CURAHASH_TX_V2</code>) · BLAKE3</td><td><code>compute_merkle_root()</code></td></tr>
+          <tr><td>Temps de bloc cible</td><td><code>60 secondes</code></td><td><code>TARGET_BLOCK_TIME_SECS = 60</code></td></tr>
+          <tr><td>Ajustement de difficulté</td><td>LWMA-45 (dt borné <code>[1s, 360s]</code>, pas <code>[0,5×, 2,0×]</code>)</td><td><code>LWMA_WINDOW = 45</code></td></tr>
+          <tr><td>TX max / bloc &amp; Frais min</td><td><code>2 000</code> TX · <code>0,0001 CURA</code> (<code>10 000 mol</code>)</td><td><code>MAX_TXS_PER_BLOCK</code>, <code>MIN_TX_FEE_MOL</code></td></tr>
+          <tr><td>Chain IDs &amp; Ports</td><td>Mainnet <code>1</code> · Testnet <code>2</code> · P2P <code>8350</code> · HTTP <code>8352</code></td><td><code>chainparams.rs</code></td></tr>
+        </tbody>
+      </table></div>
+
+      <h2 id="fr-6">6. Tokenomics &amp; Politique Monétaire</h2>
+      <p>CuraHash applique un lancement 100 % équitable : <strong>0 % premine</strong> (<code>PREMINE_MOL = 0</code>), 8 décimales (<code>1 CURA = 100 000 000 mol</code>), récompense initiale de <strong><code>10 CURA / bloc</code></strong> divisée par deux tous les <strong><code>1 051 200</code> blocs (~2 ans)</strong> vers un plafond initial de <strong><code>21 000 000 CURA</code></strong>, suivi d'une <strong>émission résiduelle (tail emission) de <code>0,5 CURA / bloc</code></strong> garantissant la sécurité perpétuelle du réseau et la continuité du criblage moléculaire.</p>
+      <div class="ch-table-wrap"><table class="ch-table">
+        <thead><tr><th>Ère</th><th>Blocs</th><th>Durée approx.</th><th>Récompense / bloc</th><th>Émission de l'ère</th></tr></thead>
+        <tbody>
+          <tr><td>Ère 1</td><td>1 – 1 051 200</td><td>Ans 0 – 2</td><td><code>10,000 CURA</code></td><td>10 512 000 CURA</td></tr>
+          <tr><td>Ère 2</td><td>1 051 201 – 2 102 400</td><td>Ans 2 – 4</td><td><code>5,000 CURA</code></td><td>5 256 000 CURA</td></tr>
+          <tr><td>Ère 3</td><td>2 102 401 – 3 153 600</td><td>Ans 4 – 6</td><td><code>2,500 CURA</code></td><td>2 628 000 CURA</td></tr>
+          <tr><td>Ère 4</td><td>3 153 601 – 4 204 800</td><td>Ans 6 – 8</td><td><code>1,250 CURA</code></td><td>1 314 000 CURA</td></tr>
+          <tr><td>Ère 5</td><td>4 204 801 – 5 256 000</td><td>Ans 8 – 10</td><td><code>0,625 CURA</code></td><td>657 000 CURA</td></tr>
+          <tr><td>Tail</td><td>5 256 001+</td><td>An 10+</td><td><code>0,500 CURA</code></td><td>262 800 CURA / an</td></tr>
+        </tbody>
+      </table></div>
+      <p><strong>Campagnes scientifiques on-chain (mécanisme déflationniste) :</strong> tout laboratoire peut soumettre une cible PDB personnalisée avec un dépôt minimum de <code>100 CURA</code> (<code>MIN_CAMPAIGN_DEPOSIT_MOL</code>) : <strong>50 % sont brûlés définitivement</strong> et <strong>50 % sont reversés en bonus</strong> aux mineurs trouvant les meilleurs candidats.</p>
+
+      <h2 id="fr-7">7. Transition Testnet V3 → Mainnet</h2>
+      <ul>
+        <li><strong>Nouveau Genesis Mainnet propre (<code>#0</code>, Chain ID <code>1</code>) :</strong> la blockchain Mainnet démarre au bloc <code>#0</code> sans aucun historique de test.</li>
+        <li><strong>Snapshot transparent annoncé 72 h à l'avance :</strong> à <code>20 000</code> blocs Testnet V3 ou au 27 janvier 2027, les soldes des mineurs Testnet sont inscrits au Genesis Mainnet à <strong>1:1 jusqu'à un plafond de <code>210 000 CURA</code> (1 % de la supply initiale)</strong>. Chaque mineur conserve automatiquement sa même adresse <code>cura1...</code> et son même fichier keystore <code>.json</code>.</li>
+        <li><strong>Continuité scientifique :</strong> 100 % des découvertes <code>CERTIFIED_IN_SILICO</code> restent archivées en libre accès (Zenodo DOI, Hugging Face, <code>/science</code>).</li>
+      </ul>
+
+      <h2 id="fr-8">8. Sécurité &amp; Wallet Non-Custodial</h2>
+      <p>Le Web Wallet officiel (<code>/wallet</code>) génère les clés Ed25519, chiffre le keystore en <strong>AES-256-GCM</strong> (WebCrypto <code>crypto.subtle</code> en contexte HTTPS/localhost) et signe chaque transaction localement (<code>CURAHASH_TX_V2</code>). Aucune clé privée ne quitte jamais le navigateur de l'utilisateur.</p>
+
+      <h2 id="fr-9">9. Science Ouverte (FAIR) &amp; Feuille de route</h2>
+      <ul>
+        <li><strong>Archives ouvertes :</strong> Explorateur 3D (<code>curahash.be/science</code>), Multi-SDF (<code>/api/certified.sdf</code>), FAIR JSON (<code>/api/certified/bundle.json</code>), CERN Zenodo DOI <code>10.5281/zenodo.25796447</code>, Hugging Face <code>Aquebot/curahash-molhash-v3-insilico</code>.</li>
+        <li><strong>Feuille de route :</strong> Phase 1 (Cœur Rust + Mineur CUDA/OpenCL + Wallet — <em>Terminé</em>) → Phase 2 (Testnet Public V3 + Nœuds autonomes Vina/P2P + 20 cibles homologuées — <em>En direct</em>) → Phase 3 (Revue de sécurité + Snapshot Testnet + Release Mainnet v1.0) → Phase 4 (Lancement Mainnet + Collaborations académiques <em>wet-lab</em>).</li>
+      </ul>
+    </article>
+  </div>
+
+  <!-- ENGLISH EDITION -->
+  <div class="wp-grid" id="wpEN" style="display:none">
+    <aside class="wp-toc">
+      <h3>Contents</h3>
+      <a href="#en-abstract">Abstract</a>
+      <a href="#en-1">1. Motivation &amp; Problem</a>
+      <a href="#en-2">2. Node-as-Pool Architecture</a>
+      <a href="#en-3">3. PoUW: MolHash-V3</a>
+      <a href="#en-4">4. Vina &amp; RDKit Pipeline</a>
+      <a href="#en-5">5. Consensus &amp; Crypto</a>
+      <a href="#en-6">6. Tokenomics &amp; Emission</a>
+      <a href="#en-7">7. Testnet to Mainnet</a>
+      <a href="#en-8">8. Security &amp; Wallet</a>
+      <a href="#en-9">9. FAIR Data &amp; Roadmap</a>
+    </aside>
+    <article class="wp-body">
+      <div class="wp-notice">
+        <strong>Scientific Integrity Notice:</strong> All molecular candidates produced and certified by CuraHash carry the status <code>CERTIFIED_IN_SILICO</code>. Computational docking scores and cheminformatics filters are prioritization metrics and do <strong>not</strong> constitute proof of biological activity or clinical efficacy. Independent chemical synthesis and wet-lab experimental validation are strictly required before any biomedical claim.
+      </div>
+
+      <h2 id="en-abstract">Abstract</h2>
+      <p>Conventional Proof-of-Work (PoW) blockchains expend vast amounts of electrical energy evaluating cryptographic hashes with no external utility. <strong>CuraHash</strong> is an open-source, Rust-based <strong>Proof-of-Useful-Work (PoUW)</strong> blockchain where distributed GPU and CPU miners execute <strong>bit-exact deterministic de novo molecular screening (<code>MolHash-V3</code>, 68.7 billion chemical combinations)</strong> against real crystallographic 3D protein pockets from the RCSB Protein Data Bank (PDB).</p>
+      <p>Every block commits a deterministic molecular candidate directly into consensus via <strong>BLAKE3</strong>, while every autonomous full node independently runs off-chain 3D recertification (<strong>AutoDock Vina 1.2.7</strong> across 3 seeds, <strong>Vinardo</strong> rescoring, matched physicochemical decoys, and <strong>RDKit</strong> medicinal filters) and gossips only validated discoveries over P2P. CuraHash launches with <strong>0% premine</strong>, <strong>0% creator dev tax</strong>, and a decentralized <strong>node-as-pool</strong> architecture.</p>
+
+      <h2 id="en-1">1. Motivation &amp; Problem Statement</h2>
+      <p>Early-stage drug discovery for WHO-priority antimicrobial resistance, oncology, and neurodegeneration is bottlenecked by the computational cost of screening ultra-large chemical spaces. Previous blockchain-science initiatives suffered from centralized job coordinators, non-deterministic GPU floating-point physics, or overstated medical claims.</p>
+      <p>CuraHash solves all three by separating <strong>deterministic consensus screening (<code>MolHash-V3</code>)</strong> from <strong>independent off-chain physical recertification (AutoDock Vina 1.2.7 + Vinardo + RDKit)</strong>, while publishing 100% of 3D <code>.SDF</code> structures and scores openly under FAIR data principles.</p>
+
+      <h2 id="en-2">2. Node-as-Pool Architecture &amp; Decentralization</h2>
+      <p>Every <code>cura-node</code> binary is an equal, self-contained peer combining full-node consensus, built-in SOLO/PPLNS pool, block explorer, live observatory, and autonomous Vina/RDKit certifier:</p>
+      <div class="ch-table-wrap"><table class="ch-table">
+        <thead><tr><th>Layer</th><th>Responsibility</th><th>Implementation</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Consensus</strong></td><td>Block validation, LWMA-45 difficulty, BLAKE3 Merkle tree, Ed25519 state</td><td><code>crates/cura-core</code> (Rust)</td></tr>
+          <tr><td><strong>PoUW Engine</strong></td><td>Deterministic molecular screening (<code>MolHash-V3</code>, 68.7B space)</td><td><code>crates/cura-pouw</code> (CUDA / OpenCL / CPU)</td></tr>
+          <tr><td><strong>Built-In Pool</strong></td><td>Simultaneous SOLO (100% reward) &amp; PPLNS (500-share window)</td><td><code>crates/cura-node/src/pool.rs</code></td></tr>
+          <tr><td><strong>P2P Network</strong></td><td>Peer discovery (<code>peers.json</code>), chain sync &amp; <code>NewCertified</code> gossip</td><td>TCP <code>8350</code> (<code>p2p.rs</code>, <code>certified.rs</code>)</td></tr>
+          <tr><td><strong>Autonomous Certifier</strong></td><td>Self-bootstrapping local <code>venv_vina</code> (Vina, RDKit, Meeko), 5-min cycle</td><td><code>scripts/vina_certifier.py</code></td></tr>
+          <tr><td><strong>Web / API / Wallet</strong></td><td>Explorer, 3D Science Viewer, Observatory, Non-Custodial Wallet</td><td>HTTP <code>8352</code> (<code>web.rs</code>)</td></tr>
+        </tbody>
+      </table></div>
+      <p><strong>Independent Pool Fees (0% Dev Tax):</strong> In <code>cura-node</code>, <code>--pool-fee-address</code> defaults to empty (<code>""</code>) and <code>--pool-mode</code> defaults to <code>solo</code>. Independent operators set their own <code>--pool-fee-bps</code> (capped at <code>1000</code> = 10% max) and their own payout address. Zero fees are ever diverted to the protocol creator.</p>
+
+      <h2 id="en-3">3. Proof-of-Useful-Work: MolHash-V3 (68.7B Space)</h2>
+      <p>Each block height deterministically selects an active crystallographic PDB target from the current therapeutic season (rotating every <code>360</code> blocks). GPU/CPU miners iterate nonces as follows:</p>
+      <div class="wp-formula">seed = BLAKE3(prev_hash || merkle_root || timestamp || target_id || nonce)<br>candidate = MolHashV3_Assemble(seed) &nbsp;&nbsp;// 68.7B deterministic drug-like chemical space<br>valid_block &lt;=&gt; BLAKE3(header || candidate_digest) &lt;= difficulty_to_target(LWMA45_diff)</div>
+      <p>Any node verifies a block in microseconds with bit-for-bit reproducibility across x86_64, NVIDIA CUDA, and OpenCL.</p>
+
+      <h2 id="en-4">4. Independent Scientific Verification Pipeline</h2>
+      <ul>
+        <li><strong>Structural Positive Controls (HOLO Redocking, RMSD &lt; 2.0 Å):</strong> <code>10/10</code> WHO-priority antimicrobial/antiviral targets passed (<code>0.373–1.742 Å</code>: <code>3QGT</code>, <code>7RM2</code>, <code>7UT5</code>, <code>3G7E</code>, <code>4K4O</code>, <code>5MMN</code>, <code>4CUZ</code>, <code>4TZK</code>, <code>3UHM</code>, <code>2UV0</code>), plus <code>4/4</code> Oncology targets (<code>BRAF V600E 3OG7</code>, <code>BCR-ABL1 2HYY</code>, <code>ERα 3ERT</code>, <code>PARP1 5DS3</code>), <code>3/3</code> Alzheimer's targets (<code>AChE 4EY7/4EY6</code>, <code>BACE1</code>), and <code>3/3</code> Parkinson's targets.</li>
+        <li><strong>Strict Multi-Filter Gate:</strong> Candidates must pass <code>CHEM_VALID</code> (canonical SMILES/RDKit valence), <code>FILTER_VALID</code> (<code>PAINS=0</code>, <code>Brenk=0</code>, Lipinski, Veber, SA Score), <code>DOCK_PASS</code> (3-seed AutoDock Vina 1.2.7), <code>VINARDO_PASS</code> (independent Vinardo rescore), <code>DECOY_PASS</code> (outperforms matched physicochemical decoys), and <code>GEOMETRY_PASS</code> (0 steric clashes &lt; 2.2 Å).</li>
+        <li><strong>Validated P2P Gossip:</strong> Nodes exchange only verified results (<code>GetCertified</code> / <code>CertifiedBatch</code> / <code>NewCertified</code>) with strict ligand-hash, payload-size, and physical energy sanity checks on receipt.</li>
+      </ul>
+
+      <h2 id="en-5">5. Consensus Rules &amp; Cryptography</h2>
+      <div class="ch-table-wrap"><table class="ch-table">
+        <thead><tr><th>Parameter</th><th>Verified Value</th><th><code>cura-core</code> Constant</th></tr></thead>
+        <tbody>
+          <tr><td>Address Format</td><td>Bech32m (<code>cura1...</code>)</td><td><code>ADDRESS_HRP = "cura"</code></td></tr>
+          <tr><td>Signatures &amp; Merkle Tree</td><td>Ed25519 (<code>CURAHASH_TX_V2</code>) · BLAKE3</td><td><code>compute_merkle_root()</code></td></tr>
+          <tr><td>Target Block Time</td><td><code>60 seconds</code></td><td><code>TARGET_BLOCK_TIME_SECS = 60</code></td></tr>
+          <tr><td>Difficulty Retargeting</td><td>LWMA-45 (dt clamped <code>[1s, 360s]</code>, step <code>[0.5×, 2.0×]</code>)</td><td><code>LWMA_WINDOW = 45</code></td></tr>
+          <tr><td>Max TXs / Block &amp; Min Fee</td><td><code>2,000</code> TXs · <code>0.0001 CURA</code> (<code>10,000 mol</code>)</td><td><code>MAX_TXS_PER_BLOCK</code>, <code>MIN_TX_FEE_MOL</code></td></tr>
+          <tr><td>Chain IDs &amp; Ports</td><td>Mainnet <code>1</code> · Testnet <code>2</code> · P2P <code>8350</code> · HTTP <code>8352</code></td><td><code>chainparams.rs</code></td></tr>
+        </tbody>
+      </table></div>
+
+      <h2 id="en-6">6. Tokenomics &amp; Monetary Policy</h2>
+      <p>CuraHash follows a strict fair-launch schedule: <strong>0% premine</strong> (<code>PREMINE_MOL = 0</code>), 8 decimal places (<code>1 CURA = 100,000,000 mol</code>), initial subsidy of <strong><code>10 CURA / block</code></strong> halving every <strong><code>1,051,200</code> blocks (~2 years)</strong> toward an initial supply target of <strong><code>21,000,000 CURA</code></strong>, followed by a permanent <strong><code>0.5 CURA / block</code> tail emission</strong> to sustain long-term network security and continuous molecular screening.</p>
+      <div class="ch-table-wrap"><table class="ch-table">
+        <thead><tr><th>Era</th><th>Block Range</th><th>Approx. Years</th><th>Block Reward</th><th>Era Emission</th></tr></thead>
+        <tbody>
+          <tr><td>Era 1</td><td>1 – 1,051,200</td><td>Years 0 – 2</td><td><code>10.000 CURA</code></td><td>10,512,000 CURA</td></tr>
+          <tr><td>Era 2</td><td>1,051,201 – 2,102,400</td><td>Years 2 – 4</td><td><code>5.000 CURA</code></td><td>5,256,000 CURA</td></tr>
+          <tr><td>Era 3</td><td>2,102,401 – 3,153,600</td><td>Years 4 – 6</td><td><code>2.500 CURA</code></td><td>2,628,000 CURA</td></tr>
+          <tr><td>Era 4</td><td>3,153,601 – 4,204,800</td><td>Years 6 – 8</td><td><code>1.250 CURA</code></td><td>1,314,000 CURA</td></tr>
+          <tr><td>Era 5</td><td>4,204,801 – 5,256,000</td><td>Years 8 – 10</td><td><code>0.625 CURA</code></td><td>657,000 CURA</td></tr>
+          <tr><td>Tail</td><td>5,256,001+</td><td>Year 10+</td><td><code>0.500 CURA</code></td><td>262,800 CURA / yr</td></tr>
+        </tbody>
+      </table></div>
+      <p><strong>On-Chain Lab Campaigns (Deflationary Burn):</strong> Research institutions may submit custom PDB targets on-chain with a minimum deposit of <code>100 CURA</code> (<code>MIN_CAMPAIGN_DEPOSIT_MOL</code>): <strong>50% is permanently burned</strong> and <strong>50% is awarded as a bonus</strong> to miners screening top candidates.</p>
+
+      <h2 id="en-7">7. Testnet V3 to Mainnet Transition</h2>
+      <ul>
+        <li><strong>Clean Mainnet Genesis (<code>#0</code>, Chain ID <code>1</code>):</strong> Mainnet launches cleanly from block <code>#0</code> with zero test history.</li>
+        <li><strong>Transparent Snapshot (72h Notice):</strong> At <code>20,000</code> Testnet V3 blocks or January 27, 2027, Testnet miner balances are written <strong>1:1 into Mainnet Genesis up to <code>210,000 CURA</code> (1% of initial supply)</strong>. Testers automatically keep the exact same <code>cura1...</code> address and keystore <code>.json</code>.</li>
+        <li><strong>Open Scientific Continuity:</strong> 100% of <code>CERTIFIED_IN_SILICO</code> molecules remain archived openly on Zenodo DOI, Hugging Face, and <code>/science</code>.</li>
+      </ul>
+
+      <h2 id="en-8">8. Security &amp; Non-Custodial Wallet</h2>
+      <p>The official Web Wallet (<code>/wallet</code>) generates Ed25519 keys, encrypts keystores with <strong>AES-256-GCM</strong> (WebCrypto <code>crypto.subtle</code> in HTTPS/localhost contexts), and signs every transaction locally (<code>CURAHASH_TX_V2</code>). Private keys never leave the user's browser.</p>
+
+      <h2 id="en-9">9. FAIR Open Science &amp; Roadmap</h2>
+      <ul>
+        <li><strong>Open Archives:</strong> 3D Explorer (<code>curahash.be/science</code>), Multi-SDF (<code>/api/certified.sdf</code>), FAIR JSON (<code>/api/certified/bundle.json</code>), CERN Zenodo DOI <code>10.5281/zenodo.25796447</code>, Hugging Face <code>Aquebot/curahash-molhash-v3-insilico</code>.</li>
+        <li><strong>Roadmap:</strong> Phase 1 (Core Rust PoUW + CUDA/OpenCL Miner + Wallet — <em>Completed</em>) → Phase 2 (Public Testnet V3 + Autonomous Vina/P2P Nodes + 20 Homologated Targets — <em>Live</em>) → Phase 3 (Security Review + Testnet Snapshot + Mainnet v1.0) → Phase 4 (Mainnet Launch + Independent Wet-Lab Academic Collaborations).</li>
+      </ul>
+    </article>
+  </div>
+</main>
+
+<footer class="ch-footer">
+  <div class="ch-footer-inner">
+    <div>
+      <div class="ch-brand" style="margin-bottom:10px"><img src="/logo.svg" alt="CuraHash"><span>CuraHash</span></div>
+      <p class="small muted" style="margin:0;max-width:340px">CuraHash — Decentralized Computing for Scientific Discovery. Proof-of-Useful-Work blockchain transforming distributed GPU power into deterministic, verifiable molecular docking research.</p>
+    </div>
+    <div>
+      <h4>Infrastructure</h4>
+      <ul>
+        <li><a href="/pool">Mining Pool (PPLNS &amp; SOLO)</a></li>
+        <li><a href="/blocks">Blocs Minés</a></li>
+        <li><a href="/explorer">Explorateur Blockchain</a></li>
+        <li><a href="/wallet">Web Wallet Non-Custodial</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Science &amp; Données</h4>
+      <ul>
+        <li><a href="/science">Scientific Research Explorer</a></li>
+        <li><a href="/research-observatory">Research Observatory</a></li>
+        <li><a href="/whitepaper">Whitepaper v3.0 (PDF)</a></li>
+        <li><a href="/api/certified/bundle.json">Bundle FAIR JSON</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4>Communauté &amp; Contact</h4>
+      <ul>
+        <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub &amp; Documentation</a></li>
+        <li><a href="https://zenodo.org/records/25796447" target="_blank" rel="noopener">Zenodo DOI Archive</a></li>
+        <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord Officiel</a></li>
+        <li><a href="#contact" onclick="openChContact(event)">Contact &amp; Support</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="ch-footer-bot">
+    <span>CuraHash Open-Source Protocol · MolHash-V3 + AutoDock Vina 1.2.7 + RDKit</span>
+    <span class="mono">In-silico computational research · Not clinically validated medicines</span>
+  </div>
+</footer>
+<script src="/i18n.js"></script>
+<script>
+(function(){
+  function syncWpLang(){
+    const lang = localStorage.getItem('cura_lang') || ((navigator.language||'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en');
+    const fr = document.getElementById('wpFR'), en = document.getElementById('wpEN');
+    if(fr && en){ fr.style.display = lang === 'fr' ? 'grid' : 'none'; en.style.display = lang === 'en' ? 'grid' : 'none'; }
+    const t = document.getElementById('wpTitle'), s = document.getElementById('wpSub');
+    if(t) t.textContent = lang === 'fr' ? 'Livre Blanc Technique CuraHash (v3.0)' : 'CuraHash Technical Whitepaper (v3.0)';
+    if(s) s.textContent = lang === 'fr'
+      ? 'Calcul Scientifique Décentralisé pour la Découverte Moléculaire Reproductible — Consensus Proof-of-Useful-Work (PoUW), Nœuds Autonomes AutoDock Vina 1.2.7 + RDKit et Science Ouverte FAIR.'
+      : 'Decentralized Scientific Computing for Reproducible Molecular Discovery — Proof-of-Useful-Work (PoUW) Consensus, Autonomous AutoDock Vina 1.2.7 + RDKit Nodes, and FAIR Open Science.';
+  }
+  const origSet = window.__chSetLang;
+  window.__chSetLang = function(l){ if(origSet) origSet(l); syncWpLang(); };
+  syncWpLang();
+  setTimeout(syncWpLang, 300);
+  fetch('/api/info').then(r=>r.json()).then(d=>{
+    const el = document.getElementById('chNavHeight');
+    if(el && d && d.height != null) el.textContent = 'Block #' + Number(d.height).toLocaleString();
+  }).catch(()=>{});
+})();
+</script>
+</body>
+</html>"###;
