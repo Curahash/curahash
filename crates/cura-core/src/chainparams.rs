@@ -33,6 +33,8 @@ pub const PREMINE_MOL: u64 = 0;
 pub const DEFAULT_P2P_PORT: u16 = 8350;
 /// Default HTTP/RPC/Explorer/Pool port.
 pub const DEFAULT_RPC_PORT: u16 = 8352;
+/// Standard PoW maturity: received funds require 6 confirmations (~6 min) before spending.
+pub const MIN_SPEND_CONFIRMATIONS: u64 = 6;
 
 /// Block subsidy at `height` (in `mol`), with halving every `HALVING_INTERVAL` and `0.5 CURA` tail emission.
 pub fn block_reward_mol(height: u64) -> u64 {

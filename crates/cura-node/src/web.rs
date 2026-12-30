@@ -215,11 +215,18 @@ async fn dispatch_rpc(
                 .ok_or_else(|| anyhow::anyhow!("missing address"))?;
             let c = st.chain.read().await;
             let bal = c.state.balance_of(addr);
+            let spendable = c.spendable_balance_of(addr);
+            let immature = c.immature_balance_of(addr);
             let nonce = c.state.nonce_of(addr);
             Ok(serde_json::json!({
                 "address": addr,
                 "balance_mol": bal,
                 "balance_cura": format_cura(bal),
+                "spendable_mol": spendable,
+                "spendable_cura": format_cura(spendable),
+                "immature_mol": immature,
+                "immature_cura": format_cura(immature),
+                "min_confirmations": cura_core::MIN_SPEND_CONFIRMATIONS,
                 "nonce": nonce,
             }))
         }
@@ -784,10 +791,17 @@ async fn api_account(
         .find(|(a, _, _, _)| a == &address)
         .map(|(_, _, p, e)| (*p, *e))
         .unwrap_or((0.0, 0.0));
+    let spendable_mol = c.spendable_balance_of(&address);
+    let immature_mol = c.immature_balance_of(&address);
     Json(serde_json::json!({
         "address": address,
         "balance_mol": acct.balance_mol,
         "balance_cura": (acct.balance_mol as f64) / (MOL_PER_CURA as f64),
+        "spendable_mol": spendable_mol,
+        "spendable_cura": (spendable_mol as f64) / (MOL_PER_CURA as f64),
+        "immature_mol": immature_mol,
+        "immature_cura": (immature_mol as f64) / (MOL_PER_CURA as f64),
+        "min_confirmations": cura_core::MIN_SPEND_CONFIRMATIONS,
         "nonce": acct.nonce,
         "chain_id": c.state.chain_id,
         "testnet": c.testnet,
@@ -4267,7 +4281,7 @@ async function loadExplorer(){
       <td><span class="ch-badge ${t.type==='coinbase'?'ch-badge-teal':'ch-badge-cyan'}">${t.type||'tx'}</span></td>
       <td class="mono"><a href="javascript:void(0)" onclick="event.stopPropagation();inspectAddress('${t.to||''}')">${chShort(t.to,10,5)}</a></td>
       <td class="mono c-green">${Number(t.amount_cura||0).toFixed(3)} CURA</td>
-      <td class="mono">#${t.block_height??'—'}</td>
+      <td class="mono">#${t.block_height??'—'} ${t.confirmations!=null?(Number(t.confirmations)>=6?`<span class="ch-badge ch-badge-green" style="margin-left:4px">${t.confirmations} conf.</span>`:`<span class="ch-badge ch-badge-amber" style="margin-left:4px">${t.confirmations}/6</span>`):''}</td>
     </tr>`;
   }).join('') || '<tr><td colspan="4" class="muted">No data</td></tr>';
 }
@@ -5349,7 +5363,7 @@ footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--border
         <button class="sec" onclick="exportKeystore()">Exporter Keystore chiffré (AES-256-GCM)</button>
       </div>
       <div class="grid2" style="margin-top:14px">
-        <div class="box">Solde: <strong id="wBal" style="color:#6ee7b7">0.00000000 CURA</strong><br>Nonce: <span id="wNonce">0</span> · Chain ID: <span id="wChain">2</span></div>
+        <div class="box">Solde disponible (≥ 6 conf.) : <strong id="wBal" style="color:#6ee7b7">0.00000000 CURA</strong><div id="wImmRow" style="display:none;font-size:12px;color:#fcd34d;margin-top:2px">En attente (&lt; 6 conf.) : <strong id="wImm">0.00000000 CURA</strong></div>Nonce: <span id="wNonce">0</span> · Chain ID: <span id="wChain">2</span> · Maturité: 6 blocs</div>
         <div class="box">Part actuelle du Testnet :<br><strong id="wPct" style="color:#fcd34d">0.00 %</strong><br><span style="font-size:11px;color:#94a3b8">1 % du Mainnet redistribué au prorata · Fin du Testnet : 20 000 blocs ou 27 janv. 2027</span></div>
       </div>
     </div>
@@ -5754,7 +5768,11 @@ async function refreshBal(){
   if(!W)return;
   const d=await fetch('/api/account/'+encodeURIComponent(W.address)).then(r=>r.json());
   W.nonce=d.nonce||0; W.chainId=d.chain_id||2;
-  document.getElementById('wBal').textContent=Number(d.balance_cura||0).toFixed(8)+' CURA';
+  const spend = d.spendable_cura != null ? Number(d.spendable_cura) : Number(d.balance_cura||0);
+  const imm = Number(d.immature_cura||0);
+  document.getElementById('wBal').textContent=spend.toFixed(8)+' CURA';
+  const immRow = document.getElementById('wImmRow');
+  if(immRow){ immRow.style.display = imm > 0 ? 'block' : 'none'; document.getElementById('wImm').textContent = imm.toFixed(8)+' CURA'; }
   document.getElementById('wNonce').textContent=W.nonce;
   document.getElementById('wChain').textContent=W.chainId;
   document.getElementById('wPct').textContent=Number(d.testnet_share_pct||0).toFixed(2)+' %';

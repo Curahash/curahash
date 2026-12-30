@@ -112,6 +112,35 @@ impl Chain {
         Self::expected_difficulty_for(&self.blocks, self.min_difficulty())
     }
 
+    /// Funds received in the last `MIN_SPEND_CONFIRMATIONS - 1` blocks (< 6 confirmations)
+    /// that cannot be spent yet (standard 6-confirmation PoW maturity).
+    pub fn immature_balance_of(&self, address: &str) -> u64 {
+        let lock_blocks = cura_core::MIN_SPEND_CONFIRMATIONS.saturating_sub(1) as usize;
+        let mut immature: u64 = 0;
+        for b in self.blocks.iter().rev().take(lock_blocks) {
+            for p in &b.coinbase_payouts {
+                if p.address == address {
+                    immature = immature.saturating_add(p.amount_mol);
+                }
+            }
+            for tx in &b.transactions {
+                if let cura_core::TxPayload::Transfer { to, amount_mol } = &tx.payload {
+                    if to == address {
+                        immature = immature.saturating_add(*amount_mol);
+                    }
+                }
+            }
+        }
+        immature.min(self.state.balance_of(address))
+    }
+
+    /// Confirmed spendable balance with at least `MIN_SPEND_CONFIRMATIONS` (6) confirmations.
+    pub fn spendable_balance_of(&self, address: &str) -> u64 {
+        self.state
+            .balance_of(address)
+            .saturating_sub(self.immature_balance_of(address))
+    }
+
     pub fn add_tx(&mut self, tx: Transaction) -> Result<(String, bool)> {
         tx.verify_signature()?;
         if tx.fee_mol < MIN_TX_FEE_MOL {
@@ -126,6 +155,24 @@ impl Chain {
         }
         if self.mempool.iter().any(|t| t.from == tx.from && t.nonce == tx.nonce) {
             return Err(anyhow!("conflicting transaction with same sender and nonce already in mempool"));
+        }
+        // Standard PoW 6-confirmation maturity check before accepting into mempool.
+        let required_spend_mol = match &tx.payload {
+            cura_core::TxPayload::Transfer { amount_mol, .. } => amount_mol.saturating_add(tx.fee_mol),
+            cura_core::TxPayload::SubmitCampaign { deposit_mol, .. } => deposit_mol.saturating_add(tx.fee_mol),
+            cura_core::TxPayload::VoteCampaign { .. } => tx.fee_mol,
+        };
+        let spendable_mol = self.spendable_balance_of(&tx.from);
+        if required_spend_mol > spendable_mol {
+            let imm = self.immature_balance_of(&tx.from);
+            return Err(anyhow!(
+                "insufficient confirmed balance: need {} (spendable with >= {} confirmations: {}, pending < {} conf: {})",
+                cura_core::format_cura(required_spend_mol),
+                cura_core::MIN_SPEND_CONFIRMATIONS,
+                cura_core::format_cura(spendable_mol),
+                cura_core::MIN_SPEND_CONFIRMATIONS,
+                cura_core::format_cura(imm)
+            ));
         }
         // Dry-run against current state so we never gossip invalid transactions.
         let mut probe = self.state.clone();
