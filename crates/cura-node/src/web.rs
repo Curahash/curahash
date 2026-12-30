@@ -81,6 +81,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/inbox", get(api_inbox_list))
         .route("/api/inbox/action", post(api_inbox_action))
         .route("/api/pool/hashrate-history", get(api_pool_hashrate_history))
+        .route("/api/visits", get(api_visits))
         .route("/rpc", post(handle_rpc))
         .route("/api/account/:address", get(api_account))
         .route("/api/testnet/rewards", get(api_testnet_rewards))
@@ -643,13 +644,78 @@ async fn api_pool_miner(
     }))
 }
 
+static UNIQUE_VISITORS: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::OnceLock::new();
+
+fn hash_visitor_ip(ip: &str) -> String {
+    let mut h1: u64 = 0xcbf29ce484222325;
+    let mut h2: u64 = 0x84222325cbf29ce4;
+    for &b in b"curahash-ip-v1:".iter().chain(ip.as_bytes().iter()) {
+        h1 ^= b as u64;
+        h1 = h1.wrapping_mul(0x100000001b3);
+        h2 ^= (b as u64).wrapping_add(0x9e);
+        h2 = h2.wrapping_mul(0x100000001b3);
+    }
+    format!("{:016x}{:016x}", h1, h2)
+}
+
+fn extract_client_ip(headers: &axum::http::HeaderMap) -> String {
+    for key in ["cf-connecting-ip", "x-real-ip", "x-forwarded-for"] {
+        if let Some(val) = headers.get(key).and_then(|v| v.to_str().ok()) {
+            if let Some(first) = val.split(',').next() {
+                let ip = first.trim();
+                if !ip.is_empty() {
+                    return ip.to_lowercase();
+                }
+            }
+        }
+    }
+    "direct".to_string()
+}
+
+async fn api_visits(headers: axum::http::HeaderMap) -> impl IntoResponse {
+    const VISITORS_PATH: &str = "/var/lib/curahash/unique_visitors.txt";
+    let set_lock = UNIQUE_VISITORS.get_or_init(|| {
+        let mut set = std::collections::HashSet::new();
+        if let Ok(txt) = std::fs::read_to_string(VISITORS_PATH) {
+            for line in txt.lines() {
+                let l = line.trim();
+                if !l.is_empty() {
+                    set.insert(l.to_string());
+                }
+            }
+        }
+        std::sync::Mutex::new(set)
+    });
+    let ip = extract_client_ip(&headers);
+    let ip_hash = hash_visitor_ip(&ip);
+    let count = {
+        let mut guard = set_lock.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.insert(ip_hash.clone()) {
+            let _ = std::fs::create_dir_all("/var/lib/curahash");
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(VISITORS_PATH) {
+                use std::io::Write;
+                let _ = writeln!(f, "{}", ip_hash);
+            }
+        }
+        guard.len()
+    };
+    Json(serde_json::json!({ "unique_visitors": count }))
+}
+
+const VISITOR_WIDGET_SNIPPET: &str = r#"<div id="ch-visits" style="position:fixed;right:14px;bottom:12px;z-index:900;display:none;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(8,14,26,0.88);border:1px solid rgba(53,217,232,0.28);color:#94a3b8;font:500 11px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;backdrop-filter:blur(6px);box-shadow:0 4px 14px rgba(0,0,0,0.35);pointer-events:none"><span style="width:6px;height:6px;border-radius:50%;background:#35d9e8;display:inline-block"></span><span id="ch-visits-n">-</span><span>visiteurs</span></div><script>(function(){fetch("/api/visits").then(function(r){return r.json()}).then(function(d){if(d&&typeof d.unique_visitors==="number"){var b=document.getElementById("ch-visits"),n=document.getElementById("ch-visits-n");if(b&&n){n.textContent=d.unique_visitors.toLocaleString("fr-FR");b.style.display="inline-flex"}}}).catch(function(){})})()</script></body>"#;
+
 fn html_with_csp(body: &'static str) -> impl IntoResponse {
+    let html = if !body.contains("noindex") && body.contains("</body>") {
+        body.replacen("</body>", VISITOR_WIDGET_SNIPPET, 1)
+    } else {
+        body.to_string()
+    };
     (
         [
             (header::CONTENT_TYPE, "text/html; charset=utf-8"),
             (header::CONTENT_SECURITY_POLICY, "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'"),
         ],
-        body,
+        html,
     )
 }
 
