@@ -54,6 +54,15 @@ pub enum P2pMsg {
         height: u64,
         ts: u64,
     },
+    GetCertified {
+        known_hashes: Vec<String>,
+    },
+    CertifiedBatch {
+        items: Vec<crate::certified::CertifiedItem>,
+    },
+    NewCertified {
+        item: crate::certified::CertifiedItem,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -314,6 +323,8 @@ async fn handle_peer(
                         if height > my_height {
                             let _ = send_msg(&mut write_half, &P2pMsg::GetChain { from_height: my_height + 1 }).await;
                         }
+                        let known_hashes = crate::certified::list_known_hashes();
+                        let _ = send_msg(&mut write_half, &P2pMsg::GetCertified { known_hashes }).await;
                     }
                     P2pMsg::GetPeers => {
                         let addrs: Vec<String> = hub.known_peers.read().await.iter().cloned().collect();
@@ -449,6 +460,34 @@ async fn handle_peer(
                                 height,
                                 ts,
                             });
+                        }
+                    }
+                    P2pMsg::GetCertified { known_hashes } => {
+                        let items = crate::certified::load_missing_items(&known_hashes, crate::certified::MAX_CERT_BATCH_ITEMS);
+                        if !items.is_empty() {
+                            let _ = send_msg(&mut write_half, &P2pMsg::CertifiedBatch { items }).await;
+                        }
+                    }
+                    P2pMsg::CertifiedBatch { items } => {
+                        let batch_len = items.len();
+                        let mut accepted = 0usize;
+                        for item in items {
+                            if crate::certified::merge_certified_item(&item) {
+                                accepted += 1;
+                            }
+                        }
+                        if accepted > 0 {
+                            tracing::info!("Synced {accepted} certified discoveries from {peer_id}");
+                        }
+                        if batch_len >= crate::certified::MAX_CERT_BATCH_ITEMS {
+                            let known_hashes = crate::certified::list_known_hashes();
+                            let _ = send_msg(&mut write_half, &P2pMsg::GetCertified { known_hashes }).await;
+                        }
+                    }
+                    P2pMsg::NewCertified { item } => {
+                        if crate::certified::merge_certified_item(&item) {
+                            tracing::info!("Accepted P2P certified discovery {} from {peer_id}", item.ligand_hash);
+                            hub.broadcast(P2pMsg::NewCertified { item });
                         }
                     }
                 }

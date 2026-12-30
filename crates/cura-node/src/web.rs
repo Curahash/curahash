@@ -823,10 +823,10 @@ async fn api_testnet_rewards_csv(State(state): State<Arc<AppState>>) -> impl Int
 
 
 
-const CERTIFIED_DIR: &str = "/var/lib/curahash/certified";
+fn certified_dir() -> String { crate::certified::certified_dir() }
 
 async fn api_certified() -> Json<serde_json::Value> {
-    let path = format!("{CERTIFIED_DIR}/index.json");
+    let path = format!("{}/index.json", certified_dir());
     match std::fs::read_to_string(&path) {
         Ok(txt) => match serde_json::from_str::<serde_json::Value>(&txt) {
             Ok(v) => Json(v),
@@ -838,7 +838,7 @@ async fn api_certified() -> Json<serde_json::Value> {
 
 async fn api_certified_multi_sdf() -> impl IntoResponse {
     let mut combined = String::new();
-    if let Ok(entries) = std::fs::read_dir(CERTIFIED_DIR) {
+    if let Ok(entries) = std::fs::read_dir(certified_dir()) {
         let mut files: Vec<String> = entries
             .filter_map(|e| e.ok())
             .filter_map(|e| e.file_name().into_string().ok())
@@ -846,7 +846,7 @@ async fn api_certified_multi_sdf() -> impl IntoResponse {
             .collect();
         files.sort();
         for f in files {
-            if let Ok(txt) = std::fs::read_to_string(format!("{CERTIFIED_DIR}/{f}")) {
+            if let Ok(txt) = std::fs::read_to_string(format!("{}/{f}", certified_dir())) {
                 combined.push_str(&txt);
                 if !combined.ends_with('\n') {
                     combined.push('\n');
@@ -865,7 +865,7 @@ async fn api_certified_multi_sdf() -> impl IntoResponse {
 }
 
 async fn api_certified_fair_bundle() -> Json<serde_json::Value> {
-    let certified: serde_json::Value = std::fs::read_to_string(format!("{CERTIFIED_DIR}/index.json"))
+    let certified: serde_json::Value = std::fs::read_to_string(format!("{}/index.json", certified_dir()))
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_else(|| serde_json::json!({ "count": 0, "molecules": [] }));
@@ -903,7 +903,7 @@ async fn api_certified_sdf(
             "invalid sdf filename".to_string(),
         );
     }
-    let path = format!("{CERTIFIED_DIR}/{file}");
+    let path = format!("{}/{file}", certified_dir());
     match std::fs::read_to_string(&path) {
         Ok(body) => (
             axum::http::StatusCode::OK,
