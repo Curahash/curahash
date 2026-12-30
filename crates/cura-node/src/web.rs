@@ -65,6 +65,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/sitemap.xml", get(serve_sitemap_xml))
         .route("/llms.txt", get(serve_llms_txt))
         .route("/e4b9c2a7d1f8403b9c5e2a1d7f6b8a0c.txt", get(serve_indexnow_key))
+        .route("/google13c6fe31847e7b2a.html", get(serve_google_verification))
         .route("/theme.css", get(theme_css))
         .route("/explorer", get(explorer_page))
         .route("/science", get(science_page))
@@ -1069,6 +1070,13 @@ async fn serve_indexnow_key() -> impl IntoResponse {
     (
         [(axum::http::header::CONTENT_TYPE, "text/plain; charset=utf-8")],
         "e4b9c2a7d1f8403b9c5e2a1d7f6b8a0c",
+    )
+}
+
+async fn serve_google_verification() -> impl IntoResponse {
+    (
+        [(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")],
+        "google-site-verification: google13c6fe31847e7b2a.html",
     )
 }
 
