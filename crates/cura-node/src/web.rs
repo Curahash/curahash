@@ -1578,7 +1578,7 @@ async function loadMiner(){
     document.getElementById('mPplns').textContent = pct.toFixed(2) + ' %';
     document.getElementById('mEstBlk').textContent = `≈ ${(pct/100*9.8).toFixed(3)} CURA / bloc PPLNS`;
     const allSolo = ws.length > 0 && ws.every(w => String(w.mode||'').toLowerCase() === 'solo');
-    const soloBlocks = Number(m.solo_blocks || 0);
+    const soloBlocks = Number(d.solo_blocks || 0);
     if (allSolo) {
       document.getElementById('mPplnsLbl').textContent = 'Mode Minage';
       document.getElementById('mPplns').textContent = 'SOLO';
