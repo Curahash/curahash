@@ -17,6 +17,7 @@ const MAX_WORKERS: usize = 4096;
 pub enum PoolMode {
     Solo,
     Pplns,
+    Disabled,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

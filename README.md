@@ -130,3 +130,37 @@ cargo test --workspace
 ## License
 
 Open-source under the repository license. Scientific outputs (`.SDF`, FAIR JSON, CSV) are released openly for academic and laboratory verification.
+
+---
+
+## External Pool / Exchange Daemon Mode (`--no-pool`)
+
+Large third-party mining pools (2Miners, HeroMiners, MiningCore, WoolyPooly) and exchanges can run `cura-node` as a **pure blockchain daemon** without activating the built-in pool:
+
+```bash
+./cura-node --testnet --no-pool --datadir /var/lib/curahash --rpc-listen 127.0.0.1 --rpc-port 8352
+```
+
+Standard JSON-RPC endpoints exposed on `/rpc`:
+
+| Method | Purpose |
+|---|---|
+| `getblocktemplate` | Returns full block template (`header`, `transactions`, `coinbase_payouts` 100% to pool `address`, `target`, `difficulty`) |
+| `submitblock` | Validates and propagates a mined block to the P2P network |
+| `validateaddress` | Validates a Bech32m `cura1...` address |
+| `getaccount` / `getbalance` | Returns `balance_mol`, `spendable_mol` (≥ 6 confirmations), `immature_mol` (< 6 conf.), and `nonce` |
+| `sendrawtransaction` | Broadcasts a signed transaction (for automated pool/exchange payouts) |
+| `getinfo` / `getblock` / `getblockhash` | Chain tip, difficulty, block data, and confirmations |
+
+---
+
+## Standalone Wallet (No Full Node Required)
+
+Users who do not want to run a full node can manage funds independently:
+
+- **Web Wallet (non-custodial, client-side AES-256-GCM + Ed25519):** [https://curahash.be/wallet](https://curahash.be/wallet)
+- **Standalone CLI Wallet (`cura-wallet`):** connects to any public node via `--node`:
+  ```bash
+  ./cura-wallet --node https://curahash.be --keystore my.keystore balance
+  ./cura-wallet --node https://curahash.be --keystore my.keystore send --to cura1... --amount 10.0 --password "..."
+  ```

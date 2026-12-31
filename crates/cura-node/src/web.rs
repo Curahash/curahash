@@ -255,6 +255,43 @@ async fn dispatch_rpc(
             let stats = st.pool.read().await.stats();
             Ok(serde_json::to_value(stats)?)
         }
+        "validateaddress" => {
+            let addr = params["address"].as_str().unwrap_or("");
+            let valid = validate_address(addr).is_ok();
+            Ok(serde_json::json!({
+                "isvalid": valid,
+                "address": addr,
+                "hrp": cura_core::ADDRESS_HRP,
+            }))
+        }
+        "getblocktemplate" => {
+            let pool_address = params["address"]
+                .as_str()
+                .ok_or_else(|| anyhow::anyhow!("missing pool payout address (cura1...)"))?;
+            validate_address(pool_address)?;
+            let (header, txs, final_payouts, target, chain_id, testnet) = {
+                let c = st.chain.read().await;
+                let (header, txs, final_payouts, target_id) =
+                    c.build_template(pool_address, vec![], now_secs());
+                let target = c
+                    .state
+                    .target_for_height(&target_id, header.height)
+                    .ok_or_else(|| anyhow::anyhow!("unknown target"))?;
+                (header, txs, final_payouts, target, c.state.chain_id, c.testnet)
+            };
+            Ok(serde_json::json!({
+                "height": header.height,
+                "prev_hash": hex::encode(header.prev_hash),
+                "difficulty": header.difficulty,
+                "reward_mol": block_reward_mol(header.height),
+                "chain_id": chain_id,
+                "testnet": testnet,
+                "header": header,
+                "transactions": txs,
+                "coinbase_payouts": final_payouts,
+                "target": target,
+            }))
+        }
         "getwork" => {
             let miner_address = params["address"]
                 .as_str()
@@ -265,7 +302,7 @@ async fn dispatch_rpc(
             let req_mode = params["mode"].as_str().unwrap_or("");
             let (payouts, pool_mode) = {
                 let p = st.pool.read().await;
-                if req_mode.eq_ignore_ascii_case("solo") || p.mode == crate::PoolMode::Solo {
+                if req_mode.eq_ignore_ascii_case("solo") || p.mode == crate::PoolMode::Solo || p.mode == crate::PoolMode::Disabled {
                     (vec![], crate::PoolMode::Solo)
                 } else {
                     (p.pplns_weights(), p.mode)
@@ -299,6 +336,9 @@ async fn dispatch_rpc(
             }))
         }
         "submitshare" => {
+            if st.pool.read().await.mode == crate::PoolMode::Disabled {
+                return Err(anyhow::anyhow!("built-in pool is disabled (--no-pool); external pools should use getblocktemplate + submitblock"));
+            }
             let address = params["address"]
                 .as_str()
                 .ok_or_else(|| anyhow::anyhow!("missing address"))?;

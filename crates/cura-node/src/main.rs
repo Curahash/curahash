@@ -21,6 +21,7 @@ use crate::web::{build_router, AppState};
 enum PoolModeArg {
     Solo,
     Pplns,
+    Disabled,
 }
 
 #[derive(Parser)]
@@ -45,9 +46,12 @@ struct Cli {
     rpc_listen: String,
     #[arg(long, default_value_t = 8352)]
     rpc_port: u16,
-    /// Built-in pool mode: solo or pplns
+    /// Built-in pool mode: solo, pplns, or disabled
     #[arg(long, value_enum, default_value_t = PoolModeArg::Solo)]
     pool_mode: PoolModeArg,
+    /// Disable built-in pool (pure daemon / external-pool mode for 2Miners, MiningCore, exchanges)
+    #[arg(long, default_value_t = false)]
+    no_pool: bool,
     /// Pool operator fee in basis points (100 = 1.0%)
     #[arg(long, default_value_t = 200)]
     pool_fee_bps: u16,
@@ -96,9 +100,14 @@ async fn main() -> Result<()> {
     let chain = Arc::new(RwLock::new(chain_obj));
     let hub = P2pHub::new(advertise, initial_peers);
 
-    let mode = match cli.pool_mode {
-        PoolModeArg::Solo => PoolMode::Solo,
-        PoolModeArg::Pplns => PoolMode::Pplns,
+    let mode = if cli.no_pool {
+        PoolMode::Disabled
+    } else {
+        match cli.pool_mode {
+            PoolModeArg::Solo => PoolMode::Solo,
+            PoolModeArg::Pplns => PoolMode::Pplns,
+            PoolModeArg::Disabled => PoolMode::Disabled,
+        }
     };
     let mut pool_inner = BuiltinPool::new(
         mode,
