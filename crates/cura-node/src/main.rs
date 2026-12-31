@@ -52,6 +52,9 @@ struct Cli {
     /// Disable built-in pool (pure daemon / external-pool mode for 2Miners, MiningCore, exchanges)
     #[arg(long, default_value_t = false)]
     no_pool: bool,
+    /// Opt-in: run local plain-text scripts/vina_certifier.py using an already-installed Python/Vina/RDKit venv (never downloads or installs packages)
+    #[arg(long, default_value_t = false)]
+    enable_local_vina: bool,
     /// Pool operator fee in basis points (100 = 1.0%)
     #[arg(long, default_value_t = 200)]
     pool_fee_bps: u16,
@@ -179,10 +182,12 @@ async fn main() -> Result<()> {
     // Initialize local certified discovery directory (<datadir>/certified or /var/lib/curahash/certified).
     let cert_dir = certified::init_certified_dir(&cli.datadir);
 
-    // Autonomous built-in AutoDock Vina + RDKit certifier for every full node (enabled by default;
-    // set CURA_AUTO_VINA=0 to disable). Auto-provisions local venv on first launch if needed and
-    // broadcasts newly certified discoveries to all P2P peers.
-    if std::env::var("CURA_AUTO_VINA").ok().as_deref() != Some("0") {
+    // Optional local AutoDock Vina + RDKit certifier (STRICTLY OPT-IN via --enable-local-vina).
+    // Security guarantee: cura-node NEVER embeds/extracts hidden scripts and NEVER runs pip/curl
+    // or downloads external packages at runtime. Operators who want local scientific certification
+    // inspect scripts/vina_certifier.py directly, install rdkit/vina/meeko themselves (see
+    // scripts/install_vina_rdkit.sh), and pass --enable-local-vina.
+    if cli.enable_local_vina {
         let vina_port = cli.rpc_port;
         let data_dir_vina = cli.datadir.clone();
         let cert_dir_vina = cert_dir.clone();
@@ -190,15 +195,13 @@ async fn main() -> Result<()> {
         tokio::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(25)).await;
 
-            // Ensure vina_certifier.py is available even for standalone binary installs
-            let script_path = if std::path::Path::new("scripts/vina_certifier.py").exists() {
-                std::path::PathBuf::from("scripts/vina_certifier.py")
-            } else {
-                let embedded = include_str!("../../../scripts/vina_certifier.py");
-                let dst = data_dir_vina.join("vina_certifier.py");
-                let _ = std::fs::write(&dst, embedded);
-                dst
-            };
+            let script_path = std::path::PathBuf::from("scripts/vina_certifier.py");
+            if !script_path.exists() {
+                tracing::warn!(
+                    "--enable-local-vina requested, but plain-text scripts/vina_certifier.py not found in working directory; skipping local Vina (P2P certified sync remains active)"
+                );
+                return;
+            }
 
             let pdb_dir = if std::path::Path::new("data_pdb").exists() {
                 std::path::PathBuf::from("data_pdb")
@@ -208,7 +211,6 @@ async fn main() -> Result<()> {
                 d
             };
 
-            // Locate or auto-provision Python environment with rdkit + vina + meeko
             let local_venv_py = data_dir_vina.join("venv_vina/bin/python");
             let candidates: Vec<String> = vec![
                 ".venv_vina/bin/python".to_string(),
@@ -232,38 +234,16 @@ async fn main() -> Result<()> {
                 }
             }
 
-            if chosen_py.is_none() {
-                let venv_dir = data_dir_vina.join("venv_vina");
-                tracing::info!(
-                    "AutoDock Vina/RDKit not found locally — auto-installing in {} (non-blocking, mining & P2P active)...",
-                    venv_dir.display()
+            let Some(py) = chosen_py else {
+                tracing::warn!(
+                    "--enable-local-vina requested, but Python rdkit/vina/meeko is not installed. Run scripts/install_vina_rdkit.sh manually if you wish to certify locally (P2P sync remains active)."
                 );
-                let mk = tokio::process::Command::new("python3")
-                    .args(["-m", "venv", &venv_dir.to_string_lossy()])
-                    .output()
-                    .await;
-                if matches!(mk, Ok(o) if o.status.success()) {
-                    let pip = venv_dir.join("bin/pip");
-                    let inst = tokio::process::Command::new(&pip)
-                        .args(["install", "--quiet", "--no-input", "rdkit", "vina", "meeko", "scipy", "numpy"])
-                        .output()
-                        .await;
-                    if matches!(inst, Ok(o) if o.status.success()) {
-                        chosen_py = Some(local_venv_py.to_string_lossy().to_string());
-                        tracing::info!("AutoDock Vina/RDKit local environment ready!");
-                    } else {
-                        tracing::warn!("AutoDock Vina auto-install failed (P2P certified sync remains active)");
-                        return;
-                    }
-                } else {
-                    tracing::warn!("python3 -m venv unavailable (P2P certified sync remains active)");
-                    return;
-                }
-            }
+                return;
+            };
 
-            let py = chosen_py.unwrap();
             tracing::info!(
-                "Autonomous AutoDock Vina certifier active ({py}, cert_dir={cert_dir_vina}); certifying every 5 min & gossiping to P2P"
+                "Opt-in local AutoDock Vina certifier active ({py}, script={}, cert_dir={cert_dir_vina})",
+                script_path.display()
             );
             let node_url = format!("http://127.0.0.1:{vina_port}");
             loop {
@@ -286,7 +266,6 @@ async fn main() -> Result<()> {
                         .await;
                 }
 
-                // Broadcast only newly certified discoveries to all P2P peers
                 let after = certified::list_known_hashes();
                 let new_hashes: Vec<String> = after
                     .into_iter()

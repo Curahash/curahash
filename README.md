@@ -174,3 +174,10 @@ Users who do not want to run a full node can manage funds independently:
 > - Standalone Multi-Node Wallet Guide & tarball: **[docs/STANDALONE_WALLET.md](docs/STANDALONE_WALLET.md)** (`curahash-wallet-linux-x86_64.tar.gz`) · Web Wallet: **[https://wallet.curahash.be](https://wallet.curahash.be)**
 
 
+
+## Security & Transparency Guarantee
+
+- **100% Open-Source & Auditable:** Every line of `cura-node`, `cura-wallet`, `cura-miner`, and every scientific script (`scripts/vina_certifier.py`, `scripts/install_vina_rdkit.sh`) is plain-text open-source code you can inspect and compile yourself (`cargo build --release`).
+- **Zero Hidden Downloads / Zero Auto-Installers:** `cura-node` **never** runs `pip`, `curl`, or background package downloads and **never** extracts embedded scripts to disk.
+- **Strictly Opt-In Local Vina Certification:** Full nodes sync certified discoveries over P2P with pure Rust only. Operators who also want to run local AutoDock Vina + RDKit docking inspect `scripts/vina_certifier.py`, install the dependencies themselves (or via `scripts/install_vina_rdkit.sh`), and explicitly pass `--enable-local-vina`.
+- **Verifiable Releases:** All pre-built tarballs ship with `SHA256SUMS.txt`.

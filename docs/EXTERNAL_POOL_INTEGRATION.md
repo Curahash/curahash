@@ -196,3 +196,10 @@ WantedBy=multi-user.target
 2. **Confirmations:** Wait for at least **`6` confirmations** (enforced natively by the node for spending) — exchanges may require `12` confirmations for large deposits.
 3. **Key Management:** Keep your pool payout keystore encrypted with a strong password and backed up offline.
 4. **Support:** Reach out on [Discord](https://discord.gg/curahash) or open a GitHub issue on [Curahash/curahash](https://github.com/Curahash/curahash/issues).
+
+## Security & Transparency Guarantee
+
+- **100% Open-Source & Auditable:** Every line of `cura-node`, `cura-wallet`, `cura-miner`, and every scientific script (`scripts/vina_certifier.py`, `scripts/install_vina_rdkit.sh`) is plain-text open-source code you can inspect and compile yourself (`cargo build --release`).
+- **Zero Hidden Downloads / Zero Auto-Installers:** `cura-node` **never** runs `pip`, `curl`, or background package downloads and **never** extracts embedded scripts to disk.
+- **Strictly Opt-In Local Vina Certification:** Full nodes sync certified discoveries over P2P with pure Rust only. Operators who also want to run local AutoDock Vina + RDKit docking inspect `scripts/vina_certifier.py`, install the dependencies themselves (or via `scripts/install_vina_rdkit.sh`), and explicitly pass `--enable-local-vina`.
+- **Verifiable Releases:** All pre-built tarballs ship with `SHA256SUMS.txt`.
