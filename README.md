@@ -35,7 +35,6 @@
 
 - **Blockchain & Equal Full Nodes (`cura-core`, `cura-node`):** Modular Rust architecture (`chainparams.rs`, `genesis.rs`, `consensus.rs`, `p2p.rs`) with `0%` premine, `21,000,000 CURA` initial halving supply cap, `1 min` target block time (LWMA difficulty), P2P port `8350`, RPC/HTTP port `8352`. Every full node validates the chain, relays blocks/txs, and acts as a built-in **SOLO or PPLNS** pool with VarDiff — zero central pool dependency.
 - **Proof-of-Useful-Work Engine (`cura-pouw` · `MolHash-V3`):** Deterministic fixed-point 3D molecular screening kernel exploring **68.7 billion** medicinal chemistry combinations (`MolHash-V3`, `68.7B`) bit-for-bit identically across CPUs and GPUs (NVIDIA / AMD / Intel via OpenCL).
-- **V2 / V3 Separation:** `MolHash-V2` (1.07B) is preserved as historical archive only; **Public Testnet V3** runs `MolHash-V3` in complete isolation without overwriting historical V2 results.
 - **Off-Chain Strict Scientific Certifier (`V3.1-holo-strict`):** Independently re-evaluates on-chain molecular candidates using **AutoDock Vina 1.2.7** (3 independent seeds), **Vinardo**, matched physicochemical **decoys**, steric clash checks (`< 2.2 Å`), and **RDKit** medicinal chemistry filters (`Lipinski`, `Veber`, `PAINS=0`, `Brenk=0`, `SA Score`).
 
 ---

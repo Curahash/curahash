@@ -926,19 +926,25 @@ async fn api_certified() -> Json<serde_json::Value> {
 
 async fn api_certified_multi_sdf() -> impl IntoResponse {
     let mut combined = String::new();
-    if let Ok(entries) = std::fs::read_dir(certified_dir()) {
-        let mut files: Vec<String> = entries
-            .filter_map(|e| e.ok())
-            .filter_map(|e| e.file_name().into_string().ok())
-            .filter(|f| f.ends_with(".sdf") && f.len() == 68 && f[..64].bytes().all(|b| b.is_ascii_hexdigit()))
-            .collect();
-        files.sort();
-        for f in files {
-            if let Ok(txt) = std::fs::read_to_string(format!("{}/{f}", certified_dir())) {
-                combined.push_str(&txt);
-                if !combined.ends_with('\n') {
-                    combined.push('\n');
-                }
+    // Export strictly 1-to-1 with lab_certified == true molecules in index.json
+    let certified_hashes: Vec<String> = std::fs::read_to_string(format!("{}/index.json", certified_dir()))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| {
+            v["molecules"].as_array().map(|arr| {
+                arr.iter()
+                    .filter(|m| m["lab_certified"].as_bool().unwrap_or(false))
+                    .filter_map(|m| m["ligand_hash"].as_str().map(|s| s.to_string()))
+                    .filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+                    .collect()
+            })
+        })
+        .unwrap_or_default();
+    for h in certified_hashes {
+        if let Ok(txt) = std::fs::read_to_string(format!("{}/{h}.sdf", certified_dir())) {
+            combined.push_str(&txt);
+            if !combined.ends_with('\n') {
+                combined.push('\n');
             }
         }
     }
@@ -967,7 +973,7 @@ async fn api_certified_fair_bundle() -> Json<serde_json::Value> {
         .unwrap_or_else(|| serde_json::json!({}));
     Json(serde_json::json!({
         "schema": "curahash-fair-bundle-v1",
-        "license": "CC0-1.0 / MIT (Open Science)",
+        "license": "CC-BY-4.0 (Scientific Data & Metadata) / MIT (Source Code)",
         "fair_principles": ["Findable (InChIKey + PDB SHA256)", "Accessible (HTTP JSON/SDF, zero login)", "Interoperable (MDL SDF v2000 + SMILES + PDB)", "Reusable (Pinned RDKit + AutoDock Vina 1.2.7 + Nonce)"],
         "multi_sdf_url": "/api/certified.sdf",
         "citation_bibtex": "@software{curahash_2026,\n  author = {{CuraHash Project}},\n  title = {CuraHash: Deterministic Proof-of-Useful-Work Molecular Screening},\n  year = {2026},\n  license = {MIT}\n}",
@@ -2304,7 +2310,7 @@ const SITE_HTML: &str = r###"<!doctype html>
       <span class="ch-badge ch-badge-amber">V2 Historical Archive · ISOLATED</span>
     </div>
     <p class="small muted" style="margin:12px 0 0;line-height:1.5">
-      <strong>Transparence :</strong> <code>MolHash-V2</code> est conservé comme archive historique distincte ; <code>MolHash-V3</code> est le moteur expérimental actuel du Public Testnet V3 (isolé de V2). <strong>Computational predictions are not proof of biological activity. Experimental validation is required.</strong>
+      <strong>Transparence :</strong> <code>MolHash-V3</code> (68,7 milliards de combinaisons, 20 cibles HOLO RCSB PDB) est le moteur de criblage <em>in silico</em> du réseau CuraHash. <strong>Computational predictions are not proof of biological activity. Experimental validation is required.</strong>
     </p>
   </section>
 
@@ -4508,7 +4514,6 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
         <select class="ch-input" style="max-width:155px" id="scEngineFilter" onchange="renderMols()">
           <option value="">Tous moteurs</option>
           <option value="MolHash-V3">MolHash-V3</option>
-          <option value="MolHash-V2">MolHash-V2 (Archive)</option>
         </select>
         <select class="ch-input" style="max-width:170px" id="scSort" onchange="renderMols()">
           <option value="vina">Tri : Score Vina</option>
