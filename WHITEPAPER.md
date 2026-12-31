@@ -7,7 +7,7 @@
 - **Date:** December 2026
 - **Official Website:** https://curahash.be
 - **Source Code (Rust, Open-Source):** https://github.com/Curahash/curahash
-- **Open Scientific Dataset (CERN Zenodo DOI):** https://zenodo.org/records/25796447 (`10.5281/zenodo.25796447`)
+- **Open Scientific Dataset (CERN Zenodo DOI):** https://zenodo.org/records/25829845 (`10.5281/zenodo.25829845`)
 - **Hugging Face Dataset:** https://huggingface.co/datasets/Aquebot/curahash-molhash-v3-insilico
 - **Community:** https://discord.gg/QcXWVRxj5U
 
@@ -125,7 +125,7 @@ To reward early GPU testers and node operators fairly without carrying test hist
 1. **Clean Mainnet Genesis (`#0`):** Mainnet launches on a clean chain (`MAINNET_CHAIN_ID = 1`) starting from block `#0`.
 2. **Transparent Snapshot:** Announced **72 hours in advance** (at `20,000` Testnet V3 blocks or January 27, 2027).
 3. **1:1 Pro-Rata Carryover (Capped at 1%):** Testnet V3 miner balances are written directly into the Mainnet Genesis state up to a hard cap of **`210,000 CURA` (`1%` of the 21M initial supply)** — testers keep the exact same `cura1...` address and keystore `.json` file with zero manual claim process.
-4. **Open Scientific Continuity:** All `CERTIFIED_IN_SILICO` molecules, 3D `.SDF` poses, and FAIR JSON bundles discovered during Testnet V3 remain permanently archived on Zenodo (`10.5281/zenodo.25796447`), Hugging Face, and the Scientific Explorer.
+4. **Open Scientific Continuity:** All `CERTIFIED_IN_SILICO` molecules, 3D `.SDF` poses, and FAIR JSON bundles discovered during Testnet V3 remain permanently archived on Zenodo (`10.5281/zenodo.25829845`), Hugging Face, and the Scientific Explorer.
 
 ---
 
@@ -143,7 +143,7 @@ Every certified candidate published by CuraHash includes:
 - Canonical SMILES, InChIKey, molecular weight, LogP, TPSA, HBD/HBA, rotatable bonds, SA Score, PAINS/Brenk flags.
 - 3D docked coordinates in standard `.SDF` format alongside the exact RCSB PDB receptor ID and binding box.
 - Multi-seed AutoDock Vina 1.2.7 affinity, Vinardo rescore, and matched decoy z-score.
-- Open bulk exports via REST (`/api/certified`, `/api/certified.sdf`, `/api/certified/bundle.json`), CERN Zenodo DOI (`10.5281/zenodo.25796447`), and Hugging Face (`Aquebot/curahash-molhash-v3-insilico`).
+- Open bulk exports via REST (`/api/certified`, `/api/certified.sdf`, `/api/certified/bundle.json`), CERN Zenodo DOI (`10.5281/zenodo.25829845`), and Hugging Face (`Aquebot/curahash-molhash-v3-insilico`).
 
 ---
 

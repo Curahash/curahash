@@ -1119,7 +1119,7 @@ async fn serve_llms_txt() -> impl IntoResponse {
 - Non-Custodial Web Wallet: https://wallet.curahash.be
 
 ## Open Scientific Datasets & Repositories
-- Zenodo DOI (10.5281/zenodo.25796447): https://zenodo.org/records/25796447
+- Zenodo DOI (10.5281/zenodo.25829845): https://zenodo.org/records/25829845
 - Hugging Face Dataset: https://huggingface.co/datasets/Aquebot/curahash-molhash-v3-insilico
 - GitHub Source Code (Rust): https://github.com/Curahash/curahash
 - Discord Community: https://discord.gg/QcXWVRxj5U
@@ -7492,7 +7492,7 @@ const WHITEPAPER_HTML: &str = r###"<!doctype html>
 <meta name="twitter:title" content="CuraHash Technical Whitepaper v3.0">
 <meta name="twitter:description" content="Open-source Rust PoUW blockchain for deterministic de novo molecular screening (68.7B space) with AutoDock Vina 1.2.7 & RDKit verification.">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"TechArticle","headline":"CuraHash Technical Whitepaper v3.0","description":"Decentralized Scientific Computing for Reproducible Molecular Discovery using MolHash-V3 PoUW and AutoDock Vina 1.2.7 + RDKit certification.","url":"https://curahash.be/whitepaper","datePublished":"2026-12-30","publisher":{"@type":"Organization","name":"CuraHash","url":"https://curahash.be"},"sameAs":["https://github.com/Curahash/curahash","https://zenodo.org/records/25796447","https://huggingface.co/datasets/Aquebot/curahash-molhash-v3-insilico"]}
+{"@context":"https://schema.org","@type":"TechArticle","headline":"CuraHash Technical Whitepaper v3.0","description":"Decentralized Scientific Computing for Reproducible Molecular Discovery using MolHash-V3 PoUW and AutoDock Vina 1.2.7 + RDKit certification.","url":"https://curahash.be/whitepaper","datePublished":"2026-12-30","publisher":{"@type":"Organization","name":"CuraHash","url":"https://curahash.be"},"sameAs":["https://github.com/Curahash/curahash","https://zenodo.org/records/25829845","https://huggingface.co/datasets/Aquebot/curahash-molhash-v3-insilico"]}
 </script>
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="stylesheet" href="/theme.css">
@@ -7550,7 +7550,7 @@ const WHITEPAPER_HTML: &str = r###"<!doctype html>
       <div class="wp-hero-actions">
         <a class="ch-btn ch-btn-primary" href="/whitepaper.pdf" target="_blank" rel="noopener">&#11015; Télécharger le PDF officiel (v3.0)</a>
         <a class="ch-btn" href="https://github.com/Curahash/curahash/blob/main/WHITEPAPER.md" target="_blank" rel="noopener">Lire WHITEPAPER.md sur GitHub ↗</a>
-        <a class="ch-btn" href="https://zenodo.org/records/25796447" target="_blank" rel="noopener">Zenodo DOI 10.5281/zenodo.25796447 ↗</a>
+        <a class="ch-btn" href="https://zenodo.org/records/25829845" target="_blank" rel="noopener">Zenodo DOI 10.5281/zenodo.25829845 ↗</a>
       </div>
     </div>
   </div>
@@ -7651,7 +7651,7 @@ const WHITEPAPER_HTML: &str = r###"<!doctype html>
 
       <h2 id="fr-9">9. Science Ouverte (FAIR) &amp; Feuille de route</h2>
       <ul>
-        <li><strong>Archives ouvertes :</strong> Explorateur 3D (<code>curahash.be/science</code>), Multi-SDF (<code>/api/certified.sdf</code>), FAIR JSON (<code>/api/certified/bundle.json</code>), CERN Zenodo DOI <code>10.5281/zenodo.25796447</code>, Hugging Face <code>Aquebot/curahash-molhash-v3-insilico</code>.</li>
+        <li><strong>Archives ouvertes :</strong> Explorateur 3D (<code>curahash.be/science</code>), Multi-SDF (<code>/api/certified.sdf</code>), FAIR JSON (<code>/api/certified/bundle.json</code>), CERN Zenodo DOI <code>10.5281/zenodo.25829845</code>, Hugging Face <code>Aquebot/curahash-molhash-v3-insilico</code>.</li>
         <li><strong>Feuille de route :</strong> Phase 1 (Cœur Rust + Mineur CUDA/OpenCL + Wallet — <em>Terminé</em>) → Phase 2 (Testnet Public V3 + Nœuds autonomes Vina/P2P + 20 cibles homologuées — <em>En direct</em>) → Phase 3 (Revue de sécurité + Snapshot Testnet + Release Mainnet v1.0) → Phase 4 (Lancement Mainnet + Collaborations académiques <em>wet-lab</em>).</li>
       </ul>
     </article>
@@ -7752,7 +7752,7 @@ const WHITEPAPER_HTML: &str = r###"<!doctype html>
 
       <h2 id="en-9">9. FAIR Open Science &amp; Roadmap</h2>
       <ul>
-        <li><strong>Open Archives:</strong> 3D Explorer (<code>curahash.be/science</code>), Multi-SDF (<code>/api/certified.sdf</code>), FAIR JSON (<code>/api/certified/bundle.json</code>), CERN Zenodo DOI <code>10.5281/zenodo.25796447</code>, Hugging Face <code>Aquebot/curahash-molhash-v3-insilico</code>.</li>
+        <li><strong>Open Archives:</strong> 3D Explorer (<code>curahash.be/science</code>), Multi-SDF (<code>/api/certified.sdf</code>), FAIR JSON (<code>/api/certified/bundle.json</code>), CERN Zenodo DOI <code>10.5281/zenodo.25829845</code>, Hugging Face <code>Aquebot/curahash-molhash-v3-insilico</code>.</li>
         <li><strong>Roadmap:</strong> Phase 1 (Core Rust PoUW + CUDA/OpenCL Miner + Wallet — <em>Completed</em>) → Phase 2 (Public Testnet V3 + Autonomous Vina/P2P Nodes + 20 Homologated Targets — <em>Live</em>) → Phase 3 (Security Review + Testnet Snapshot + Mainnet v1.0) → Phase 4 (Mainnet Launch + Independent Wet-Lab Academic Collaborations).</li>
       </ul>
     </article>
@@ -7787,7 +7787,7 @@ const WHITEPAPER_HTML: &str = r###"<!doctype html>
       <h4>Communauté &amp; Contact</h4>
       <ul>
         <li><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">GitHub &amp; Documentation</a></li>
-        <li><a href="https://zenodo.org/records/25796447" target="_blank" rel="noopener">Zenodo DOI Archive</a></li>
+        <li><a href="https://zenodo.org/records/25829845" target="_blank" rel="noopener">Zenodo DOI Archive</a></li>
         <li><a href="https://discord.gg/QcXWVRxj5U" target="_blank" rel="noopener">Discord Officiel</a></li>
         <li><a href="#contact" onclick="openChContact(event)">Contact &amp; Support</a></li>
       </ul>

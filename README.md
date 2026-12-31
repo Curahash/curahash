@@ -26,7 +26,7 @@
 | **Public Read-Only API** | https://curahash.be/api/info &bull; https://curahash.be/api/certified |
 | **Official Discord Community** | https://discord.gg/QcXWVRxj5U |
 | **Source Code & Releases** | https://github.com/Curahash/curahash &bull; https://github.com/Curahash/curahash/releases |
-| **Zenodo Open-Science Dataset (DOI)** | https://zenodo.org/records/25796447 (`10.5281/zenodo.25796447`) |
+| **Zenodo Open-Science Dataset (DOI)** | https://zenodo.org/records/25829845 (`10.5281/zenodo.25829845`) |
 | **Hugging Face Open Dataset** | https://huggingface.co/datasets/Aquebot/curahash-molhash-v3-insilico |
 
 ---
