@@ -6059,7 +6059,8 @@ async function submitChContact(e){
   btn.disabled=false;
 }
 </script>
-<script src="/i18n.js"></script></body></html>"###;
+<script src="/i18n.js"></script><script>if(location.hostname==="wallet.curahash.be"){document.querySelectorAll('a[href="/"]').forEach(a=>a.href="https://curahash.be/");}</script>
+</body></html>"###;
 
 const I18N_JS: &str = r##"(function(){
   const FR_TO_EN = {
