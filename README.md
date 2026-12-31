@@ -164,3 +164,12 @@ Users who do not want to run a full node can manage funds independently:
   ./cura-wallet --node https://curahash.be --keystore my.keystore balance
   ./cura-wallet --node https://curahash.be --keystore my.keystore send --to cura1... --amount 10.0 --password "..."
   ```
+
+
+### External Pool / Exchange Mode (No Built-in Pool)
+
+> **Dedicated Package & Full RPC Integration Guide (2Miners, HeroMiners, MiningCore, Exchanges):**
+> - Full Integration Guide: **[docs/EXTERNAL_POOL_INTEGRATION.md](docs/EXTERNAL_POOL_INTEGRATION.md)**
+> - Pre-packaged Linux Pool Daemon tarball: **[GitHub Releases ()](https://github.com/Curahash/curahash/releases/latest)**
+> - Standalone Multi-Node Wallet Guide & tarball: **[docs/STANDALONE_WALLET.md](docs/STANDALONE_WALLET.md)** () · Web Wallet: **[https://wallet.curahash.be](https://wallet.curahash.be)**
+

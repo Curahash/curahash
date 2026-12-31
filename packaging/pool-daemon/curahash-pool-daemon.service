@@ -1,0 +1,16 @@
+[Unit]
+Description=CuraHash Pure Pool Daemon (--no-pool)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=curahash
+WorkingDirectory=/opt/curahash-pool-daemon
+ExecStart=/opt/curahash-pool-daemon/cura-node --testnet --no-pool --datadir /var/lib/curahash-pool --listen 0.0.0.0 --port 8350 --connect 94.104.195.130:8350 --rpc-listen 127.0.0.1 --rpc-port 8352
+Restart=always
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
