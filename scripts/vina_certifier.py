@@ -16,7 +16,7 @@ Upgrades over v2 (addressing independent audit findings):
      the target's decoy baseline by >= 0.5 kcal/mol.
 NOTE: Computational (in silico) certification only — NEVER EXPERIMENTALLY_VALIDATED.
 """
-import csv, hashlib, io, json, math, os, sys, time, urllib.request
+import csv, hashlib, io, json, math, os, signal, subprocess, sys, tempfile, time, urllib.request
 import numpy as np
 from rdkit import Chem, DataStructs, RDConfig, RDLogger, __version__ as rdkit_version
 from rdkit.Chem import AllChem, Descriptors, QED, FilterCatalog, inchi, rdMolAlign
@@ -34,7 +34,71 @@ PDB_DIR = os.environ.get("CURA_PDB_DIR", "/home/aque/curahash_v3/data_pdb_v3")
 OUT_DIR = os.environ.get("CURA_CERT_DIR", "/var/lib/curahash/testnet_v3/certified")
 PER_TARGET = int(os.environ.get("CURA_CERT_PER_TARGET", "10"))
 VINA_SEEDS = (42, 137, 2025)
+VINA_CPU = max(1, int(os.environ.get("CURA_VINA_CPU", "0")) or min(16, max(2, (os.cpu_count() or 4) // 2)))
+DOCK_TIMEOUT_SEC = int(os.environ.get("CURA_DOCK_TIMEOUT_SEC", "90"))
+FAST_PREFILTER = os.environ.get("CURA_FAST_PREFILTER", "1") != "0"
+CERT_KEY_PATH = os.environ.get("CURA_CERT_KEY", os.path.join(OUT_DIR, "certifier_ed25519.pem"))
 os.makedirs(OUT_DIR, exist_ok=True)
+
+
+class _DockTimeout(Exception):
+    pass
+
+
+def _alarm_handler(_signum, _frame):
+    raise _DockTimeout(f"Per-molecule docking exceeded {DOCK_TIMEOUT_SEC}s timeout")
+
+
+def ensure_ed25519_key(key_path=CERT_KEY_PATH):
+    """Ensure a local RFC 8032 Ed25519 keypair exists (using system openssl, zero extra deps)."""
+    try:
+        if not os.path.exists(key_path):
+            subprocess.run(
+                ["openssl", "genpkey", "-algorithm", "ED25519", "-out", key_path],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            os.chmod(key_path, 0o600)
+        pub_der = subprocess.check_output(
+            ["openssl", "pkey", "-in", key_path, "-pubout", "-outform", "DER"],
+            stderr=subprocess.DEVNULL,
+        )
+        # SubjectPublicKeyInfo for Ed25519 is 44 bytes; last 32 bytes are the raw Ed25519 public key
+        return pub_der[-32:].hex()
+    except Exception:
+        return None
+
+
+def sign_certificate_payload(cert_sha256_hex, key_path=CERT_KEY_PATH):
+    """Sign canonical certificate_sha256 ASCII hex string with Ed25519 (verified by cura-node P2P)."""
+    if not os.path.exists(key_path):
+        return None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False) as tf_in:
+            tf_in.write(cert_sha256_hex.encode("ascii"))
+            in_path = tf_in.name
+        try:
+            sig = subprocess.check_output(
+                ["openssl", "pkeyutl", "-sign", "-inkey", key_path, "-rawin", "-in", in_path],
+                stderr=subprocess.DEVNULL,
+            )
+            return sig.hex()
+        finally:
+            try:
+                os.unlink(in_path)
+            except OSError:
+                pass
+    except Exception:
+        return None
+
+
+def canonical_certificate_sha256(
+    lhash, tid, pdb_sha256, ik, vina_mean, vina_std, vinardo_kcal, clashes, lab_pass, sdf_sha256
+):
+    payload = (
+        f"{lhash}|{tid}|{pdb_sha256}|{ik}|{vina_mean:.2f}|{vina_std:.2f}|"
+        f"{vinardo_kcal:.2f}|{int(clashes)}|{1 if lab_pass else 0}|{sdf_sha256}"
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 p_pains = FilterCatalog.FilterCatalogParams()
 p_pains.AddCatalog(FilterCatalog.FilterCatalogParams.FilterCatalogs.PAINS)
@@ -385,7 +449,7 @@ def run_positive_control(tid, pdb_path, chain, resname, rec_qt, ctr):
     _, qt_str = smi_to_pdbqt(ccd_smi, seed=42)
     if not qt_str:
         return None
-    v = Vina(sf_name="vina", cpu=16, seed=42, verbosity=0)
+    v = Vina(sf_name="vina", cpu=VINA_CPU, seed=42, verbosity=0)
     v.set_receptor(rec_qt)
     v.compute_vina_maps(center=ctr, box_size=[20, 20, 20])
     v.set_ligand_from_string(qt_str)
@@ -437,10 +501,10 @@ def select_matched_decoys(ref_smi, k=15):
 
 
 def run_decoy_baseline(tid, rec_qt, ctr, ref_smi=None):
-    v = Vina(sf_name="vina", cpu=16, seed=42, verbosity=0)
+    v = Vina(sf_name="vina", cpu=VINA_CPU, seed=42, verbosity=0)
     v.set_receptor(rec_qt)
     v.compute_vina_maps(center=ctr, box_size=[22, 22, 22])
-    vr = Vina(sf_name="vinardo", cpu=16, seed=42, verbosity=0)
+    vr = Vina(sf_name="vinardo", cpu=VINA_CPU, seed=42, verbosity=0)
     vr.set_receptor(rec_qt)
     vr.compute_vina_maps(center=ctr, box_size=[22, 22, 22])
     chosen = select_matched_decoys(ref_smi, k=15)
@@ -518,13 +582,13 @@ def certify_all():
 
         v_list = []
         for sd in VINA_SEEDS:
-            v = Vina(sf_name="vina", cpu=16, seed=sd, verbosity=0)
+            v = Vina(sf_name="vina", cpu=VINA_CPU, seed=sd, verbosity=0)
             v.set_receptor(rec_qt)
             v.compute_vina_maps(center=ctr, box_size=[22, 22, 22])
             v_list.append(v)
         vina_engines[tid] = v_list
 
-        vr = Vina(sf_name="vinardo", cpu=16, seed=42, verbosity=0)
+        vr = Vina(sf_name="vinardo", cpu=VINA_CPU, seed=42, verbosity=0)
         vr.set_receptor(rec_qt)
         vr.compute_vina_maps(center=ctr, box_size=[22, 22, 22])
         vinardo_engines[tid] = vr
@@ -566,20 +630,23 @@ def certify_all():
 
     open(cache_path, "w").write(json.dumps(t_cache, indent=2))
 
-    # Pick up to PER_TARGET unique molecules per target, prioritizing MedChem-clean candidates (all thresholds unchanged)
+    # Fast <5ms RDKit MedChem pre-filter + InChIKey deduplication (all scientific thresholds unchanged)
+    certifier_pubkey = ensure_ed25519_key()
     clean_rows, other_rows = [], []
-    seen_smi = set()
+    seen_ik = set()
+    prefilter_skipped = 0
     for r in rows:
         tid = r["target_id"]
         if tid not in TARGETS or "|" not in r["formula"]:
             continue
         scaf, smi = [x.strip() for x in r["formula"].split("|", 1)]
-        if smi in seen_smi:
-            continue
-        seen_smi.add(smi)
         m = Chem.MolFromSmiles(smi)
         if m is None:
             continue
+        ik_key = (tid, inchi.MolToInchiKey(m))
+        if ik_key in seen_ik:
+            continue
+        seen_ik.add(ik_key)
         ok_mc = (
             Descriptors.MolWt(m) <= 500.0 and Descriptors.MolLogP(m) <= 5.0
             and Descriptors.NumHDonors(m) <= 5 and Descriptors.NumHAcceptors(m) <= 10
@@ -587,7 +654,14 @@ def certify_all():
             and not cat_pains.HasMatch(m) and not cat_brenk.HasMatch(m)
             and float(sascorer.calculateScore(m)) <= 4.5
         )
-        (clean_rows if ok_mc else other_rows).append((tid, scaf, smi, r))
+        if ok_mc:
+            clean_rows.append((tid, scaf, smi, r))
+        elif FAST_PREFILTER:
+            prefilter_skipped += 1
+        else:
+            other_rows.append((tid, scaf, smi, r))
+    if prefilter_skipped:
+        print(f"  [PREFILTER] Skipped {prefilter_skipped} non-MedChem candidates before 3D docking (cpu={VINA_CPU}, timeout={DOCK_TIMEOUT_SEC}s)")
     picked = []
     counts = {t: 0 for t in TARGETS}
     for item in clean_rows + other_rows:
@@ -630,10 +704,21 @@ def certify_all():
             }, f, indent=2)
         os.replace(tmp_path, idx_path)
 
+    if hasattr(signal, "SIGALRM"):
+        signal.signal(signal.SIGALRM, _alarm_handler)
     for tid, scaf, smi, row in picked:
         if row.get("ligand_hash") in seen_lhash:
             continue
-        mol, qt_str = smi_to_pdbqt(smi, seed=42)
+        if hasattr(signal, "SIGALRM") and DOCK_TIMEOUT_SEC > 0:
+            signal.alarm(DOCK_TIMEOUT_SEC)
+        try:
+            mol, qt_str = smi_to_pdbqt(smi, seed=42)
+        except _DockTimeout as te:
+            print(f"  [TIMEOUT] {tid} {row.get('ligand_hash', '')[:12]}: {te}")
+            continue
+        finally:
+            if hasattr(signal, "SIGALRM"):
+                signal.alarm(0)
         if mol is None or not qt_str:
             continue
         ik = inchi.MolToInchiKey(mol)
@@ -651,31 +736,40 @@ def certify_all():
         brenk_ok = not cat_brenk.HasMatch(mol)
         sa_ok = sa_v <= 4.5
 
-        # Multi-seed Vina docking (3 seeds, exhaustiveness=12)
-        seed_scores = []
-        best_pose_qt = None
-        best_score = 1e9
-        for v in vina_engines[tid]:
-            v.set_ligand_from_string(qt_str)
-            v.dock(exhaustiveness=12, n_poses=1)
-            sc = float(v.energies(n_poses=1)[0][0])
-            seed_scores.append(round(sc, 2))
-            if sc < best_score:
-                best_score = sc
-                best_pose_qt = v.poses(n_poses=1)
-        vina_mean = round(float(np.mean(seed_scores)), 2)
-        vina_std = round(float(np.std(seed_scores)), 2)
+        # Multi-seed Vina docking (3 seeds, exhaustiveness=12) + Vinardo under strict timeout
+        if hasattr(signal, "SIGALRM") and DOCK_TIMEOUT_SEC > 0:
+            signal.alarm(DOCK_TIMEOUT_SEC)
+        try:
+            seed_scores = []
+            best_pose_qt = None
+            best_score = 1e9
+            for v in vina_engines[tid]:
+                v.set_ligand_from_string(qt_str)
+                v.dock(exhaustiveness=12, n_poses=1)
+                sc = float(v.energies(n_poses=1)[0][0])
+                seed_scores.append(round(sc, 2))
+                if sc < best_score:
+                    best_score = sc
+                    best_pose_qt = v.poses(n_poses=1)
+            vina_mean = round(float(np.mean(seed_scores)), 2)
+            vina_std = round(float(np.std(seed_scores)), 2)
 
-        # True docked 3D RDKit molecule with explicit H for geometric H-bonds & SDF export
-        pmol = PDBQTMolecule(best_pose_qt)
-        docked_rd = RDKitMolCreate.from_pdbqt_mol(pmol)[0]
-        hbonds, clashes = geometric_interactions(docked_rd, rec_info_map[tid])
+            # True docked 3D RDKit molecule with explicit H for geometric H-bonds & SDF export
+            pmol = PDBQTMolecule(best_pose_qt)
+            docked_rd = RDKitMolCreate.from_pdbqt_mol(pmol)[0]
+            hbonds, clashes = geometric_interactions(docked_rd, rec_info_map[tid])
 
-        # Vinardo consensus
-        vr = vinardo_engines[tid]
-        vr.set_ligand_from_string(qt_str)
-        vr.dock(exhaustiveness=12, n_poses=1)
-        vinardo_kcal = round(float(vr.energies(n_poses=1)[0][0]), 2)
+            # Vinardo consensus
+            vr = vinardo_engines[tid]
+            vr.set_ligand_from_string(qt_str)
+            vr.dock(exhaustiveness=12, n_poses=1)
+            vinardo_kcal = round(float(vr.energies(n_poses=1)[0][0]), 2)
+        except _DockTimeout as te:
+            print(f"  [TIMEOUT] {tid} {row.get('ligand_hash', '')[:12]}: {te}")
+            continue
+        finally:
+            if hasattr(signal, "SIGALRM"):
+                signal.alarm(0)
 
         pc = positive_controls.get(tid)
         pc_passed = bool(pc and pc.get("passed"))
@@ -723,6 +817,11 @@ def certify_all():
         w = Chem.SDWriter(sdf_path)
         w.write(docked_rd)
         w.close()
+        sdf_sha256 = sha256_file(sdf_path)
+        cert_sha256 = canonical_certificate_sha256(
+            lhash, tid, meta["pdb_sha256"], ik, vina_mean, vina_std, vinardo_kcal, clashes, lab_pass, sdf_sha256
+        )
+        cert_sig = sign_certificate_payload(cert_sha256) if certifier_pubkey else None
 
         rec = {
             "ligand_hash": lhash,
@@ -761,6 +860,10 @@ def certify_all():
             "sdf_url": f"/api/certified/{lhash}.sdf",
             "vina_version": vina_pkg.__version__,
             "rdkit_version": rdkit_version,
+            "sdf_sha256": sdf_sha256,
+            "certificate_sha256": cert_sha256,
+            "certifier_pubkey": certifier_pubkey,
+            "certificate_sig": cert_sig,
             "certified_at": int(time.time()),
         }
         seen_lhash.add(lhash)
