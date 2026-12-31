@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+title: "CuraHash: Deterministic Proof-of-Useful-Work Blockchain for Open-Science 3D Molecular Screening (MolHash-V3)"
+message: "If you use CuraHash software or certified in-silico datasets, please cite this repository and the Zenodo archive."
+type: software
+authors:
+  - name: "CuraHash Open Science Project"
+repository-code: "https://github.com/Curahash/curahash"
+url: "https://curahash.be"
+license: MIT
+version: "3.1-corrected"
+date-released: "2026-12-31"
+doi: "10.5281/zenodo.25829845"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25829845"
+    description: "Zenodo v3.1-corrected dataset & validation archive"
+  - type: doi
+    value: "10.5281/zenodo.25796446"
+    description: "Zenodo Concept DOI (always resolves to latest version)"
+  - type: url
+    value: "https://huggingface.co/datasets/Aquebot/curahash-molhash-v3-insilico"
+    description: "Hugging Face FAIR Parquet dataset"
+keywords:
+  - blockchain
+  - proof-of-useful-work
+  - molecular-docking
+  - autodock-vina
+  - rdkit
+  - drug-discovery
+  - open-science
+  - desci
