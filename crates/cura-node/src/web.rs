@@ -1077,7 +1077,7 @@ async fn serve_sitemap_xml() -> impl IntoResponse {
   <url><loc>https://curahash.be/pool</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
   <url><loc>https://curahash.be/blocks</loc><changefreq>hourly</changefreq><priority>0.8</priority></url>
   <url><loc>https://curahash.be/explorer</loc><changefreq>hourly</changefreq><priority>0.8</priority></url>
-  <url><loc>https://curahash.be/wallet</loc><changefreq>weekly</changefreq><priority>0.75</priority></url>
+  <url><loc>https://wallet.curahash.be</loc><changefreq>weekly</changefreq><priority>0.75</priority></url>
   <url><loc>https://curahash.be/miner</loc><changefreq>daily</changefreq><priority>0.7</priority></url>
 </urlset>
 "#;
@@ -1110,7 +1110,7 @@ async fn serve_llms_txt() -> impl IntoResponse {
 - Mining Pool Dashboard (PPLNS & SOLO): https://curahash.be/pool
 - Blockchain Explorer: https://curahash.be/explorer
 - Mined Blocks: https://curahash.be/blocks
-- Non-Custodial Web Wallet: https://curahash.be/wallet
+- Non-Custodial Web Wallet: https://wallet.curahash.be
 
 ## Open Scientific Datasets & Repositories
 - Zenodo DOI (10.5281/zenodo.25796447): https://zenodo.org/records/25796447
@@ -1179,7 +1179,7 @@ const MINER_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="active">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="active">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="https://wallet.curahash.be" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -1265,7 +1265,7 @@ const MINER_HTML: &str = r###"<!doctype html>
         <li><a href="/pool">Mining Pool (PPLNS &amp; SOLO)</a></li>
         <li><a href="/blocks">Blocs Minés</a></li>
         <li><a href="/explorer">Explorateur Blockchain</a></li>
-        <li><a href="/wallet">Web Wallet Non-Custodial</a></li>
+        <li><a href="https://wallet.curahash.be">Web Wallet Non-Custodial</a></li>
       </ul>
     </div>
     <div>
@@ -2162,7 +2162,7 @@ const SITE_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="active">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="active">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="https://wallet.curahash.be" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -2352,7 +2352,7 @@ const SITE_HTML: &str = r###"<!doctype html>
         <li><a href="/pool">Mining Pool (PPLNS &amp; SOLO)</a></li>
         <li><a href="/blocks">Blocs Minés</a></li>
         <li><a href="/explorer">Explorateur Blockchain</a></li>
-        <li><a href="/wallet">Web Wallet Non-Custodial</a></li>
+        <li><a href="https://wallet.curahash.be">Web Wallet Non-Custodial</a></li>
       </ul>
     </div>
     <div>
@@ -2716,7 +2716,7 @@ const POOL_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="active">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="active">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="https://wallet.curahash.be" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -2893,7 +2893,7 @@ const POOL_HTML: &str = r###"<!doctype html>
         <li><a href="/pool">Mining Pool (PPLNS &amp; SOLO)</a></li>
         <li><a href="/blocks">Blocs Minés</a></li>
         <li><a href="/explorer">Explorateur Blockchain</a></li>
-        <li><a href="/wallet">Web Wallet Non-Custodial</a></li>
+        <li><a href="https://wallet.curahash.be">Web Wallet Non-Custodial</a></li>
       </ul>
     </div>
     <div>
@@ -3416,7 +3416,7 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="active">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="active">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="https://wallet.curahash.be" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -3508,7 +3508,7 @@ const BLOCKS_HTML: &str = r###"<!doctype html>
         <li><a href="/pool">Mining Pool (PPLNS &amp; SOLO)</a></li>
         <li><a href="/blocks">Blocs Minés</a></li>
         <li><a href="/explorer">Explorateur Blockchain</a></li>
-        <li><a href="/wallet">Web Wallet Non-Custodial</a></li>
+        <li><a href="https://wallet.curahash.be">Web Wallet Non-Custodial</a></li>
       </ul>
     </div>
     <div>
@@ -3887,7 +3887,7 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="active">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="active">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="https://wallet.curahash.be" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -3965,7 +3965,7 @@ const EXPLORER_HTML: &str = r###"<!doctype html>
         <li><a href="/pool">Mining Pool (PPLNS &amp; SOLO)</a></li>
         <li><a href="/blocks">Blocs Minés</a></li>
         <li><a href="/explorer">Explorateur Blockchain</a></li>
-        <li><a href="/wallet">Web Wallet Non-Custodial</a></li>
+        <li><a href="https://wallet.curahash.be">Web Wallet Non-Custodial</a></li>
       </ul>
     </div>
     <div>
@@ -4367,7 +4367,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="active">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="active">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="https://wallet.curahash.be" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -4632,7 +4632,7 @@ const SCIENCE_HTML: &str = r###"<!doctype html>
         <li><a href="/pool">Mining Pool (PPLNS &amp; SOLO)</a></li>
         <li><a href="/blocks">Blocs Minés</a></li>
         <li><a href="/explorer">Explorateur Blockchain</a></li>
-        <li><a href="/wallet">Web Wallet Non-Custodial</a></li>
+        <li><a href="https://wallet.curahash.be">Web Wallet Non-Custodial</a></li>
       </ul>
     </div>
     <div>
@@ -5265,12 +5265,12 @@ const WALLET_HTML: &str = r###"<!doctype html>
 <title>Web Wallet Non-Custodial — CuraHash (CURA)</title>
 <meta name="description" content="100% browser-side non-custodial Ed25519 Web Wallet for CuraHash (CURA): generate keys locally, export AES-256-GCM keystores, send transactions, and inspect payouts.">
 <meta name="robots" content="index, follow">
-<link rel="canonical" href="https://curahash.be/wallet">
+<link rel="canonical" href="https://wallet.curahash.be">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="CuraHash">
 <meta property="og:title" content="Web Wallet Non-Custodial — CuraHash (CURA)">
 <meta property="og:description" content="100% browser-side non-custodial Ed25519 Web Wallet for CuraHash (CURA): generate keys locally, export AES-256-GCM keystores, send transactions, and inspect payouts.">
-<meta property="og:url" content="https://curahash.be/wallet">
+<meta property="og:url" content="https://wallet.curahash.be">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Web Wallet Non-Custodial — CuraHash (CURA)">
 <meta name="twitter:description" content="100% browser-side non-custodial Ed25519 Web Wallet for CuraHash (CURA): generate keys locally, export AES-256-GCM keystores, send transactions, and inspect payouts.">
@@ -5371,7 +5371,7 @@ footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--border
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="/wallet" class="active">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="https://wallet.curahash.be" class="active">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -5940,7 +5940,7 @@ async function importKeystore(ev){
     document.getElementById('wMsg').innerHTML='<span style="color:#34d399;font-weight:700">✓ Keystore importé et ajouté à ta liste (anciens wallets conservés) !</span>';
   }catch(e){
     if(!window.isSecureContext || !window.crypto || !window.crypto.subtle){
-      document.getElementById('wMsg').innerHTML='<span style="color:#fbbf24;font-weight:700">⚠ Le navigateur bloque WebCrypto (crypto.subtle) en HTTP non chiffré (http://IP). Ouvre le wallet en HTTPS (ex. https://curahash.be/wallet) ou en local (http://localhost:8352/wallet) — ton fichier JSON et ton mot de passe sont intacts.</span>';
+      document.getElementById('wMsg').innerHTML='<span style="color:#fbbf24;font-weight:700">⚠ Le navigateur bloque WebCrypto (crypto.subtle) en HTTP non chiffré (http://IP). Ouvre le wallet en HTTPS (ex. https://wallet.curahash.be) ou en local (http://localhost:8352/wallet) — ton fichier JSON et ton mot de passe sont intacts.</span>';
     }else{
       document.getElementById('wMsg').innerHTML='<span style="color:#f87171">Erreur de déchiffrement (mot de passe ou fichier invalide).</span>';
     }
@@ -7156,7 +7156,7 @@ const OBSERVATORY_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="active">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="/wallet" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/" class="">Accueil</a><a href="/pool" class="">Minage</a><a href="/blocks" class="">Blocs</a><a href="/explorer" class="">Explorateur</a><a href="/science" class="">Science</a><a href="/research-observatory" class="active">Observatory</a><a href="/whitepaper" class="">Whitepaper</a><a href="https://wallet.curahash.be" class="">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -7518,7 +7518,7 @@ const WHITEPAPER_HTML: &str = r###"<!doctype html>
       <span>CuraHash</span>
       <span class="ch-brand-tag">Testnet</span>
     </a>
-    <div class="ch-links" id="chNavLinks"><a href="/">Accueil</a><a href="/pool">Minage</a><a href="/blocks">Blocs</a><a href="/explorer">Explorateur</a><a href="/science">Science</a><a href="/research-observatory">Observatory</a><a href="/whitepaper" class="active">Whitepaper</a><a href="/wallet">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
+    <div class="ch-links" id="chNavLinks"><a href="/">Accueil</a><a href="/pool">Minage</a><a href="/blocks">Blocs</a><a href="/explorer">Explorateur</a><a href="/science">Science</a><a href="/research-observatory">Observatory</a><a href="/whitepaper" class="active">Whitepaper</a><a href="https://wallet.curahash.be">Wallet</a><a href="https://github.com/Curahash/curahash" target="_blank" rel="noopener">Docs</a><a href="#contact" onclick="openChContact(event)">Contact</a></div>
     <div class="ch-nav-right">
       <div class="ch-net-pill" id="chNetPill"><span class="ch-dot"></span><span class="mono" id="chNavHeight">Testnet Live</span></div>
       <div class="ch-lang">
@@ -7765,7 +7765,7 @@ const WHITEPAPER_HTML: &str = r###"<!doctype html>
         <li><a href="/pool">Mining Pool (PPLNS &amp; SOLO)</a></li>
         <li><a href="/blocks">Blocs Minés</a></li>
         <li><a href="/explorer">Explorateur Blockchain</a></li>
-        <li><a href="/wallet">Web Wallet Non-Custodial</a></li>
+        <li><a href="https://wallet.curahash.be">Web Wallet Non-Custodial</a></li>
       </ul>
     </div>
     <div>

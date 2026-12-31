@@ -22,7 +22,7 @@
 | **Research Observatory (Live Real-Time Metrics)** | https://curahash.be/research-observatory |
 | **Mining Pool (PPLNS & SOLO)** | https://curahash.be/pool |
 | **Block Explorer & Recent Blocks** | https://curahash.be/explorer &bull; https://curahash.be/blocks |
-| **Non-Custodial Web Wallet** | https://curahash.be/wallet |
+| **Non-Custodial Web Wallet** | https://wallet.curahash.be |
 | **Public Read-Only API** | https://curahash.be/api/info &bull; https://curahash.be/api/certified |
 | **Official Discord Community** | https://discord.gg/QcXWVRxj5U |
 | **Source Code & Releases** | https://github.com/Curahash/curahash &bull; https://github.com/Curahash/curahash/releases |
@@ -90,7 +90,7 @@ cd curahash-miner-1.1.0
 
 ### 2. Connect a Worker (PPLNS or SOLO)
 ```bash
-# PPLNS Pool Mode (replace with your cura1... wallet address from https://curahash.be/wallet)
+# PPLNS Pool Mode (replace with your cura1... wallet address from https://wallet.curahash.be)
 ./cura-miner --node https://curahash.be --address cura1YOUR_ADDRESS --worker rig1 --gpu
 
 # SOLO Mode
@@ -158,7 +158,7 @@ Standard JSON-RPC endpoints exposed on `/rpc`:
 
 Users who do not want to run a full node can manage funds independently:
 
-- **Web Wallet (non-custodial, client-side AES-256-GCM + Ed25519):** [https://curahash.be/wallet](https://curahash.be/wallet)
+- **Web Wallet (non-custodial, client-side AES-256-GCM + Ed25519):** [https://wallet.curahash.be](https://wallet.curahash.be)
 - **Standalone CLI Wallet (`cura-wallet`):** connects to any public node via `--node`:
   ```bash
   ./cura-wallet --node https://curahash.be --keystore my.keystore balance
