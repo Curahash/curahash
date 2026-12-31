@@ -16,7 +16,7 @@ Upgrades over v2 (addressing independent audit findings):
      the target's decoy baseline by >= 0.5 kcal/mol.
 NOTE: Computational (in silico) certification only — NEVER EXPERIMENTALLY_VALIDATED.
 """
-import csv, hashlib, io, json, math, os, sys, time, urllib.request
+import csv, hashlib, io, json, math, os, signal, sys, time, urllib.request
 import numpy as np
 from rdkit import Chem, RDConfig, RDLogger, __version__ as rdkit_version
 from rdkit.Chem import AllChem, Descriptors, QED, FilterCatalog, inchi, rdMolAlign
@@ -34,6 +34,15 @@ PDB_DIR = os.environ.get("CURA_PDB_DIR", "/home/aque/curahash/data_pdb")
 OUT_DIR = os.environ.get("CURA_CERT_DIR", "/var/lib/curahash/testnet_v3/certified")
 PER_TARGET = int(os.environ.get("CURA_CERT_PER_TARGET", "10"))
 VINA_SEEDS = (42, 137, 2025)
+VINA_CPU = max(1, int(os.environ.get("CURA_VINA_CPU", "0")) or (os.cpu_count() or 2))
+DOCK_TIMEOUT_SEC = int(os.environ.get("CURA_DOCK_TIMEOUT_SEC", "90"))
+FAST_PREFILTER = os.environ.get("CURA_FAST_PREFILTER", "1") != "0"
+
+class _DockTimeout(Exception):
+    pass
+
+def _alarm_handler(_signum, _frame):
+    raise _DockTimeout(f"Per-molecule docking exceeded {DOCK_TIMEOUT_SEC}s timeout")
 os.makedirs(OUT_DIR, exist_ok=True)
 
 p_pains = FilterCatalog.FilterCatalogParams()
@@ -482,20 +491,33 @@ def certify_all():
 
     open(cache_path, "w").write(json.dumps(t_cache, indent=2))
 
-    # Pick up to PER_TARGET unique molecules per target, prioritizing MedChem-clean candidates (all thresholds unchanged)
+    # Load existing certified cache so already-docked molecules are never recomputed
+    idx_path = os.path.join(OUT_DIR, "index.json")
+    existing_by_hash = {}
+    if os.path.exists(idx_path):
+        try:
+            for rec in json.loads(open(idx_path).read()).get("molecules", []):
+                lh = rec.get("ligand_hash")
+                if lh and os.path.exists(os.path.join(OUT_DIR, f"{lh}.sdf")):
+                    existing_by_hash[lh] = rec
+        except Exception:
+            pass
+
+    # Fast <5ms RDKit MedChem pre-filter + InChIKey deduplication (all scientific thresholds unchanged)
     clean_rows, other_rows = [], []
-    seen_smi = set()
+    seen_ik = set()
     for r in rows:
         tid = r["target_id"]
         if tid not in TARGETS or "|" not in r["formula"]:
             continue
         scaf, smi = [x.strip() for x in r["formula"].split("|", 1)]
-        if smi in seen_smi:
-            continue
-        seen_smi.add(smi)
         m = Chem.MolFromSmiles(smi)
         if m is None:
             continue
+        ik_key = (tid, inchi.MolToInchiKey(m))
+        if ik_key in seen_ik:
+            continue
+        seen_ik.add(ik_key)
         ok_mc = (
             Descriptors.MolWt(m) <= 500.0 and Descriptors.MolLogP(m) <= 5.0
             and Descriptors.NumHDonors(m) <= 5 and Descriptors.NumHAcceptors(m) <= 10
@@ -503,7 +525,10 @@ def certify_all():
             and not cat_pains.HasMatch(m) and not cat_brenk.HasMatch(m)
             and float(sascorer.calculateScore(m)) <= 4.5
         )
-        (clean_rows if ok_mc else other_rows).append((tid, scaf, smi, r))
+        if ok_mc:
+            clean_rows.append((tid, scaf, smi, r))
+        elif not FAST_PREFILTER:
+            other_rows.append((tid, scaf, smi, r))
     picked = []
     counts = {t: 0 for t in TARGETS}
     for item in clean_rows + other_rows:
@@ -514,8 +539,23 @@ def certify_all():
         picked.append(item)
 
     certified = []
+    if hasattr(signal, "SIGALRM"):
+        signal.signal(signal.SIGALRM, _alarm_handler)
     for tid, scaf, smi, row in picked:
-        mol, qt_str = smi_to_pdbqt(smi, seed=42)
+        lhash_pre = row["ligand_hash"]
+        if lhash_pre in existing_by_hash:
+            certified.append(existing_by_hash[lhash_pre])
+            continue
+        if hasattr(signal, "SIGALRM") and DOCK_TIMEOUT_SEC > 0:
+            signal.alarm(DOCK_TIMEOUT_SEC)
+        try:
+            mol, qt_str = smi_to_pdbqt(smi, seed=42)
+        except _DockTimeout as te:
+            print(f"  [TIMEOUT] {tid} {lhash_pre[:12]}: {te}")
+            continue
+        finally:
+            if hasattr(signal, "SIGALRM"):
+                signal.alarm(0)
         if mol is None or not qt_str:
             continue
         ik = inchi.MolToInchiKey(mol)
@@ -533,31 +573,40 @@ def certify_all():
         brenk_ok = not cat_brenk.HasMatch(mol)
         sa_ok = sa_v <= 4.5
 
-        # Multi-seed Vina docking (3 seeds, exhaustiveness=12)
-        seed_scores = []
-        best_pose_qt = None
-        best_score = 1e9
-        for v in vina_engines[tid]:
-            v.set_ligand_from_string(qt_str)
-            v.dock(exhaustiveness=12, n_poses=1)
-            sc = float(v.energies(n_poses=1)[0][0])
-            seed_scores.append(round(sc, 2))
-            if sc < best_score:
-                best_score = sc
-                best_pose_qt = v.poses(n_poses=1)
-        vina_mean = round(float(np.mean(seed_scores)), 2)
-        vina_std = round(float(np.std(seed_scores)), 2)
+        # Multi-seed Vina docking (3 seeds, exhaustiveness=12) + Vinardo under strict timeout
+        if hasattr(signal, "SIGALRM") and DOCK_TIMEOUT_SEC > 0:
+            signal.alarm(DOCK_TIMEOUT_SEC)
+        try:
+            seed_scores = []
+            best_pose_qt = None
+            best_score = 1e9
+            for v in vina_engines[tid]:
+                v.set_ligand_from_string(qt_str)
+                v.dock(exhaustiveness=12, n_poses=1)
+                sc = float(v.energies(n_poses=1)[0][0])
+                seed_scores.append(round(sc, 2))
+                if sc < best_score:
+                    best_score = sc
+                    best_pose_qt = v.poses(n_poses=1)
+            vina_mean = round(float(np.mean(seed_scores)), 2)
+            vina_std = round(float(np.std(seed_scores)), 2)
 
-        # True docked 3D RDKit molecule with explicit H for geometric H-bonds & SDF export
-        pmol = PDBQTMolecule(best_pose_qt)
-        docked_rd = RDKitMolCreate.from_pdbqt_mol(pmol)[0]
-        hbonds, clashes = geometric_interactions(docked_rd, rec_info_map[tid])
+            # True docked 3D RDKit molecule with explicit H for geometric H-bonds & SDF export
+            pmol = PDBQTMolecule(best_pose_qt)
+            docked_rd = RDKitMolCreate.from_pdbqt_mol(pmol)[0]
+            hbonds, clashes = geometric_interactions(docked_rd, rec_info_map[tid])
 
-        # Vinardo consensus
-        vr = vinardo_engines[tid]
-        vr.set_ligand_from_string(qt_str)
-        vr.dock(exhaustiveness=12, n_poses=1)
-        vinardo_kcal = round(float(vr.energies(n_poses=1)[0][0]), 2)
+            # Vinardo consensus
+            vr = vinardo_engines[tid]
+            vr.set_ligand_from_string(qt_str)
+            vr.dock(exhaustiveness=12, n_poses=1)
+            vinardo_kcal = round(float(vr.energies(n_poses=1)[0][0]), 2)
+        except _DockTimeout as te:
+            print(f"  [TIMEOUT] {tid} {lhash_pre[:12]}: {te}")
+            continue
+        finally:
+            if hasattr(signal, "SIGALRM"):
+                signal.alarm(0)
 
         pc = positive_controls.get(tid)
         pc_passed = bool(pc and pc.get("passed"))
