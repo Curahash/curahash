@@ -396,7 +396,7 @@ async fn dispatch_rpc(
             if !is_valid_share {
                 st.pool.write().await.record_reject(address, worker);
                 if block.header.height >= V3_ACTIVATION_HEIGHT {
-                    return Err(anyhow::anyhow!("Invalid MolHash-V3 share (block >= #1360) — please upgrade cura-miner to v1.1.0: https://github.com/Curahash/curahash/releases/tag/v1.1.0"));
+                    return Err(anyhow::anyhow!("Invalid MolHash-V3 share (block >= #1360) — please upgrade cura-miner to the latest release: https://github.com/Curahash/curahash/releases/latest"));
                 }
                 return Err(anyhow::anyhow!("share below difficulty or affinity threshold"));
             }

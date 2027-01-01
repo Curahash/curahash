@@ -80,11 +80,11 @@ All 10 antimicrobial/antiviral target structures passed independent HOLO co-crys
 
 ## 4. Quick Start — Mining & Connecting to Public Testnet V3
 
-### 1. Download `cura-miner v1.1.0` (Linux x86_64 GPU/CPU)
+### 1. Download `curahash v1.2.1` (Linux x86_64 GPU/CPU — audited & SLSA-attested)
 ```bash
-wget https://github.com/Curahash/curahash/releases/download/v1.1.0/curahash-miner-1.1.0.tar.gz
-tar -xzf curahash-miner-1.1.0.tar.gz
-cd curahash-miner-1.1.0
+wget https://github.com/Curahash/curahash/releases/download/v1.2.1/curahash-linux-x86_64.tar.gz
+tar -xzf curahash-linux-x86_64.tar.gz
+cd curahash-linux-x86_64
 ```
 
 ### 2. Connect a Worker (PPLNS or SOLO)
@@ -171,7 +171,7 @@ Users who do not want to run a full node can manage funds independently:
 > - Full Integration Guide: **[docs/EXTERNAL_POOL_INTEGRATION.md](docs/EXTERNAL_POOL_INTEGRATION.md)**
 > - Pre-packaged Linux Pool Daemon tarball: **[GitHub Releases (`curahash-pool-daemon-linux-x86_64.tar.gz`)](https://github.com/Curahash/curahash/releases/latest)**
 > - Standalone Multi-Node Wallet Guide & tarball: **[docs/STANDALONE_WALLET.md](docs/STANDALONE_WALLET.md)** (`curahash-wallet-linux-x86_64.tar.gz`) · Web Wallet: **[https://wallet.curahash.be](https://wallet.curahash.be)**
-- **Windows x64 1-Click Miner + Wallet (`cura-node.exe` + `cura-miner.exe` + `cura-wallet.exe`):** [curahash-windows-x86_64.zip](https://github.com/Curahash/curahash/releases/download/v1.2.0/curahash-windows-x86_64.zip)
+- **Windows x64 1-Click Node + Miner + Wallet (`cura-node.exe` + `cura-miner.exe` + `cura-wallet.exe`):** [curahash-windows-x86_64.zip](https://github.com/Curahash/curahash/releases/download/v1.2.1/curahash-windows-x86_64.zip)
 
 
 
