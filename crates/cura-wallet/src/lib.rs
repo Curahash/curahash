@@ -29,10 +29,10 @@ pub struct EncryptedKeystore {
 
 /// Derive a deterministic 32-byte Ed25519 seed from a 24-word BIP39 mnemonic + optional passphrase.
 pub fn mnemonic_to_signing_key(mnemonic: &Mnemonic, bip39_passphrase: &str) -> SigningKey {
-    let seed = mnemonic.to_seed(bip39_passphrase);
+    let seed = Zeroizing::new(mnemonic.to_seed(bip39_passphrase));
     let mut h = blake3::Hasher::new();
     h.update(b"CURAHASH_ED25519_KEY_V1");
-    h.update(&seed);
+    h.update(&*seed);
     let key_bytes = Zeroizing::new(*h.finalize().as_bytes());
     SigningKey::from_bytes(&key_bytes)
 }
@@ -80,11 +80,23 @@ pub fn save_keystore(path: &Path, ks: &EncryptedKeystore) -> Result<()> {
         }
     }
     let json = serde_json::to_string_pretty(ks)?;
-    fs::write(path, json)?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
+        use std::io::Write;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let mut f = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)?;
+        f.write_all(json.as_bytes())?;
+        f.sync_all()?;
         fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+    }
+    #[cfg(not(unix))]
+    {
+        fs::write(path, json)?;
     }
     Ok(())
 }
@@ -134,6 +146,9 @@ pub fn generate_new_wallet(password: &str) -> Result<(String, EncryptedKeystore)
 }
 
 pub fn restore_wallet(words: &str, password: &str) -> Result<EncryptedKeystore> {
+    if password.len() < 8 {
+        anyhow::bail!("password must be at least 8 characters");
+    }
     let mnemonic = Mnemonic::parse_in_normalized(Language::English, words)?;
     let sk = mnemonic_to_signing_key(&mnemonic, "");
     create_encrypted_keystore(&sk, password)

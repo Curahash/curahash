@@ -6820,6 +6820,18 @@ async fn api_contact(Json(p): Json<ContactPayload>) -> impl IntoResponse {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
+    static CONTACT_WINDOW_MIN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static CONTACT_WINDOW_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let cur_min = ts / 60;
+    let prev_min = CONTACT_WINDOW_MIN.swap(cur_min, std::sync::atomic::Ordering::Relaxed);
+    if prev_min != cur_min {
+        CONTACT_WINDOW_COUNT.store(1, std::sync::atomic::Ordering::Relaxed);
+    } else if CONTACT_WINDOW_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) >= 5 {
+        return (
+            axum::http::StatusCode::TOO_MANY_REQUESTS,
+            Json(serde_json::json!({ "ok": false, "error": "Trop de messages envoyés, réessayez dans une minute." })),
+        );
+    }
     let seq = CONTACT_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let id = format!("msg_{}_{}", ts, seq);
     let record = serde_json::json!({
