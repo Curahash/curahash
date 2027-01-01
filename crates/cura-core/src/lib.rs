@@ -52,8 +52,13 @@ pub fn pubkey_to_address(pubkey: &[u8; 32]) -> String {
     bech32::encode::<Bech32m>(hrp, payload).expect("valid bech32m")
 }
 
-/// Validate a `cura1...` Bech32m address and return its 20-byte payload.
+/// Validate a canonical lowercase `cura1...` Bech32m address and return its 20-byte payload.
 pub fn validate_address(addr: &str) -> Result<[u8; 20], CoreError> {
+    if addr != addr.to_ascii_lowercase() {
+        return Err(CoreError::InvalidAddress(
+            "address must be canonical lowercase bech32m".into(),
+        ));
+    }
     let (hrp, data) = bech32::decode(addr).map_err(|e| CoreError::InvalidAddress(e.to_string()))?;
     if hrp.as_str() != ADDRESS_HRP {
         return Err(CoreError::InvalidAddress(format!(
@@ -66,6 +71,12 @@ pub fn validate_address(addr: &str) -> Result<[u8; 20], CoreError> {
             "expected 20-byte payload, got {}",
             data.len()
         )));
+    }
+    // Re-encode with Bech32m to strictly reject legacy Bech32 checksums.
+    let canonical = bech32::encode::<Bech32m>(hrp, &data)
+        .map_err(|e| CoreError::InvalidAddress(e.to_string()))?;
+    if canonical != addr {
+        return Err(CoreError::InvalidAddress("address must use Bech32m checksum".into()));
     }
     let mut out = [0u8; 20];
     out.copy_from_slice(&data);
@@ -574,9 +585,19 @@ impl ChainState {
         if block.coinbase_payouts.is_empty() {
             return Err(CoreError::InvalidBlock("missing coinbase payout".into()));
         }
+        const MAX_COINBASE_PAYOUTS: usize = 512;
+        if block.coinbase_payouts.len() > MAX_COINBASE_PAYOUTS {
+            return Err(CoreError::InvalidBlock(format!(
+                "too many coinbase payouts: {} > {MAX_COINBASE_PAYOUTS}",
+                block.coinbase_payouts.len()
+            )));
+        }
         let mut paid: u64 = 0;
         for out in &block.coinbase_payouts {
             validate_address(&out.address)?;
+            if out.amount_mol == 0 {
+                return Err(CoreError::InvalidBlock("zero-value coinbase payout".into()));
+            }
             paid = paid.checked_add(out.amount_mol).ok_or(CoreError::Overflow)?;
         }
         if paid > max_coinbase {
@@ -724,5 +745,13 @@ mod tests {
             err.to_string().contains("target_id mismatch"),
             "expected target_id mismatch error, got: {err}"
         );
+    }
+
+    #[test]
+    fn validate_address_rejects_uppercase_and_non_bech32m() {
+        let sk = SigningKey::from_bytes(&[11u8; 32]);
+        let addr = pubkey_to_address(&sk.verifying_key().to_bytes());
+        assert!(validate_address(&addr).is_ok());
+        assert!(validate_address(&addr.to_ascii_uppercase()).is_err());
     }
 }

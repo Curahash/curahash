@@ -64,6 +64,6 @@ pub fn next_difficulty(recent_headers: &[BlockHeader], min_difficulty: u64) -> u
     // Clamp single-block step to [0.5x, 2.0x] to prevent oscillation attacks.
     let lo = (last.difficulty / 2).max(min_difficulty);
     let hi = last.difficulty.saturating_mul(2).max(min_difficulty);
-    (raw_next as u64).clamp(lo, hi)
+    (raw_next.min(u64::MAX as u128) as u64).clamp(lo, hi)
 }
 

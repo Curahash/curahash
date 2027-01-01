@@ -275,7 +275,10 @@ async fn handle_peer(
     hub: Arc<P2pHub>,
     chain: Arc<RwLock<Chain>>,
 ) -> anyhow::Result<()> {
-    let peer_ip = peer_id.split(':').next().unwrap_or(&peer_id).to_string();
+    let peer_ip = peer_id
+        .parse::<std::net::SocketAddr>()
+        .map(|sa| sa.ip().to_string())
+        .unwrap_or_else(|_| peer_id.split(':').next().unwrap_or(&peer_id).to_string());
     if hub.is_banned(&peer_ip).await {
         tracing::warn!("Dropping banned peer {peer_id}");
         return Ok(());
@@ -305,7 +308,7 @@ async fn handle_peer(
     loop {
         tokio::select! {
             line_res = read_bounded_line(&mut reader, MAX_P2P_LINE_BYTES) => {
-                let Some(line) = line_res? else { break; };
+                let Ok(Some(line)) = line_res else { break; };
                 let Ok(msg) = serde_json::from_str::<P2pMsg>(&line) else { continue; };
                 match msg {
                     P2pMsg::Hello { listen_addr, height, genesis_hash, .. } => {

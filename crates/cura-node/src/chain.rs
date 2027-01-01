@@ -160,7 +160,7 @@ impl Chain {
         let required_spend_mol = match &tx.payload {
             cura_core::TxPayload::Transfer { amount_mol, .. } => amount_mol.saturating_add(tx.fee_mol),
             cura_core::TxPayload::SubmitCampaign { deposit_mol, .. } => deposit_mol.saturating_add(tx.fee_mol),
-            cura_core::TxPayload::VoteCampaign { .. } => tx.fee_mol,
+            cura_core::TxPayload::VoteCampaign { weight_mol, .. } => weight_mol.saturating_add(tx.fee_mol),
         };
         let spendable_mol = self.spendable_balance_of(&tx.from);
         if required_spend_mol > spendable_mol {

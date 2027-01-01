@@ -142,11 +142,22 @@ impl BuiltinPool {
     /// Register or refresh a worker on getwork/submitblock so both SOLO and PPLNS workers appear live.
     pub fn record_worker_heartbeat(&mut self, address: &str, worker: &str, mode: &str, reported_lps: f64) {
         let now = now_secs();
-        let key = format!("{address}.{worker}");
+        let wname = sanitize_worker_name(worker);
+        let key = format!("{address}.{wname}");
+        if !self.workers.contains_key(&key) && self.workers.len() >= MAX_WORKERS {
+            if let Some(oldest_k) = self
+                .workers
+                .iter()
+                .min_by_key(|(_, w)| w.last_seen)
+                .map(|(k, _)| k.clone())
+            {
+                self.workers.remove(&oldest_k);
+            }
+        }
         let base_diff = self.share_difficulty;
         let w = self.workers.entry(key).or_insert_with(|| WorkerStats {
             address: address.to_string(),
-            worker: worker.to_string(),
+            worker: wname,
             shares_accepted: 0,
             shares_rejected: 0,
             best_affinity_mkcal: 0,
@@ -163,7 +174,7 @@ impl BuiltinPool {
         w.last_seen = now;
         if w.last_share_ts == 0 { w.last_share_ts = now; }
         w.mode = mode.to_string();
-        if reported_lps.is_finite() && reported_lps > 0.0 {
+        if reported_lps.is_finite() && reported_lps > 0.0 && reported_lps < 1e12 {
             w.reported_hashrate_lps = reported_lps;
         }
     }

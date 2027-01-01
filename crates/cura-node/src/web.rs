@@ -352,21 +352,35 @@ async fn dispatch_rpc(
                 st.pool.write().await.record_reject(address, worker);
                 return Err(anyhow::anyhow!("address does not match block header miner_address"));
             }
+            let expected_merkle = cura_core::compute_merkle_root(&block.coinbase_payouts, &block.transactions);
+            if block.header.merkle_root != expected_merkle {
+                st.pool.write().await.record_reject(address, worker);
+                return Err(anyhow::anyhow!("merkle_root mismatch"));
+            }
             if !st.pool.read().await.is_valid_pool_template(&block.header.merkle_root, &block.coinbase_payouts) {
                 st.pool.write().await.record_reject(address, worker);
                 return Err(anyhow::anyhow!("invalid or tampered pool coinbase template"));
             }
 
+            let net_diff = st.chain.read().await.next_difficulty();
+            if block.header.difficulty != net_diff {
+                return Err(anyhow::anyhow!("stale or invalid block difficulty"));
+            }
             let share_diff = st
                 .pool
                 .read()
                 .await
-                .worker_accept_difficulty(address, worker, block.header.difficulty);
-            let (is_valid_share, is_valid_block, cand, net_diff) = {
+                .worker_accept_difficulty(address, worker, net_diff);
+            let effective_share_diff = share_diff.min(net_diff);
+            let (is_valid_share, is_valid_block, cand) = {
                 let c = st.chain.read().await;
                 if block.header.height != c.height() + 1 || block.header.prev_hash != c.tip().block_hash() {
                     // Normal stale share right after a new block is found: do not penalize as invalid reject
                     return Err(anyhow::anyhow!("stale work"));
+                }
+                let expected_target = c.state.active_target_owned(block.header.height);
+                if block.header.target_id != expected_target.target_id {
+                    return Err(anyhow::anyhow!("target_id mismatch for current height"));
                 }
                 let tgt = c
                     .state
@@ -374,9 +388,9 @@ async fn dispatch_rpc(
                     .ok_or_else(|| anyhow::anyhow!("unknown target"))?;
                 let cand = evaluate_candidate_at_height(&block.header.pow_prefix(), &tgt, block.header.nonce, block.header.height);
                 let ok_aff = cand.affinity_mkcal <= tgt.min_affinity_mkcal;
-                let ok_share = ok_aff && hash_meets_target(&cand.proof_hash, &difficulty_to_target(share_diff.min(block.header.difficulty)));
-                let ok_block = ok_aff && hash_meets_target(&cand.proof_hash, &difficulty_to_target(block.header.difficulty));
-                (ok_share, ok_block, cand, c.next_difficulty())
+                let ok_share = ok_aff && hash_meets_target(&cand.proof_hash, &difficulty_to_target(effective_share_diff));
+                let ok_block = ok_aff && hash_meets_target(&cand.proof_hash, &difficulty_to_target(net_diff));
+                (ok_share, ok_block, cand)
             };
 
             if !is_valid_share {
@@ -393,7 +407,7 @@ async fn dispatch_rpc(
                 block.header.prev_hash,
                 block.header.nonce,
                 &block.header.target_id,
-                share_diff,
+                effective_share_diff,
                 cand.affinity_mkcal,
                 reported_lps,
                 net_diff,
@@ -1815,20 +1829,25 @@ async fn api_lab_validate_pdb(body: axum::body::Bytes) -> Json<serde_json::Value
     let (mut minz, mut maxz) = (f64::INFINITY, f64::NEG_INFINITY);
 
     for line in text.lines() {
-        if line.starts_with("HEADER") && line.len() >= 66 && pdb_id.is_empty() {
-            pdb_id = line[62..66].trim().to_string();
-        } else if line.starts_with("TITLE") && line.len() > 10 && title.len() < 120 {
-            let chunk = line[10..].trim();
-            if !title.is_empty() {
-                title.push(' ');
+        if line.starts_with("HEADER") && pdb_id.is_empty() {
+            if let Some(s) = line.get(62..66) {
+                pdb_id = s.trim().to_string();
             }
-            title.push_str(chunk);
-        } else if (line.starts_with("ATOM  ") || line.starts_with("HETATM")) && line.len() >= 54 {
+        } else if line.starts_with("TITLE") && title.len() < 120 {
+            if let Some(s) = line.get(10..) {
+                let chunk = s.trim();
+                if !title.is_empty() {
+                    title.push(' ');
+                }
+                title.push_str(chunk);
+            }
+        } else if line.starts_with("ATOM  ") || line.starts_with("HETATM") {
             let is_atom = line.starts_with("ATOM  ");
+            if let (Some(sx_s), Some(sy_s), Some(sz_s)) = (line.get(30..38), line.get(38..46), line.get(46..54)) {
             if let (Ok(x), Ok(y), Ok(z)) = (
-                line[30..38].trim().parse::<f64>(),
-                line[38..46].trim().parse::<f64>(),
-                line[46..54].trim().parse::<f64>(),
+                sx_s.trim().parse::<f64>(),
+                sy_s.trim().parse::<f64>(),
+                sz_s.trim().parse::<f64>(),
             ) {
                 if is_atom {
                     atom_count += 1;
@@ -1849,6 +1868,7 @@ async fn api_lab_validate_pdb(body: axum::body::Bytes) -> Json<serde_json::Value
                 } else {
                     hetatm_count += 1;
                 }
+            }
             }
         }
     }
