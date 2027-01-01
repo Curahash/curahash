@@ -416,7 +416,7 @@ impl ChainState {
                     disease.clone(),
                     safe_ref,
                     pocket_seed,
-                    (*min_affinity_mkcal).clamp(-15_000, -1000),
+                    (*min_affinity_mkcal).clamp(-15_000, -4_500),
                 );
                 self.campaigns.insert(
                     target_id.clone(),
@@ -504,7 +504,18 @@ impl ChainState {
             return Err(CoreError::InvalidBlock("merkle_root mismatch".into()));
         }
 
-        // 1. Verify MolHash-V1 PoUW in < 1 ms on CPU!
+        // 1. Enforce consensus target rotation (from height 1 on Mainnet, height >= 6,500 on Testnet)
+        //    and verify MolHash PoUW in < 1 ms on CPU!
+        let enforce_target = self.chain_id != TESTNET_CHAIN_ID || h.height >= TESTNET_TARGET_ENFORCEMENT_HEIGHT;
+        if enforce_target {
+            let expected_target = self.active_target_owned(h.height);
+            if h.target_id != expected_target.target_id {
+                return Err(CoreError::InvalidBlock(format!(
+                    "target_id mismatch at height {}: expected {}, got {}",
+                    h.height, expected_target.target_id, h.target_id
+                )));
+            }
+        }
         let target_at_h = self
             .target_for_height(&h.target_id, h.height)
             .ok_or_else(|| CoreError::UnknownTarget(h.target_id.clone()))?;
@@ -651,5 +662,67 @@ mod tests {
         st.apply_tx(&tx).expect("campaign tx should succeed");
         assert_eq!(st.total_burned_mol, 100 * MOL_PER_CURA); // 50% burned!
         assert_eq!(st.campaigns["TARGET-LAB-99"].bonus_pool_mol, 100 * MOL_PER_CURA); // 50% miner bonus!
+    }
+
+    #[test]
+    fn apply_block_enforces_active_target_id_on_mainnet() {
+        let mut st = ChainState::new_genesis();
+        st.chain_id = MAINNET_CHAIN_ID;
+        let genesis = genesis_block(false);
+        let expected_target = st.active_target_owned(1);
+        let wrong_target = st
+            .campaigns
+            .values()
+            .find(|c| c.target.target_id != expected_target.target_id)
+            .expect("multiple campaigns exist")
+            .target
+            .clone();
+
+        let sk = SigningKey::from_bytes(&[3u8; 32]);
+        let miner_addr = pubkey_to_address(&sk.verifying_key().to_bytes());
+        let payouts = vec![PayoutOutput {
+            address: miner_addr.clone(),
+            amount_mol: block_reward_mol(1),
+        }];
+        let merkle = compute_merkle_root(&payouts, &[]);
+        let mut header = BlockHeader {
+            version: 1,
+            height: 1,
+            prev_hash: genesis.header.block_hash(),
+            merkle_root: merkle,
+            timestamp: genesis.header.timestamp + 60,
+            difficulty: 1,
+            target_id: wrong_target.target_id.clone(),
+            miner_address: miner_addr,
+            nonce: 0,
+            affinity_mkcal: 0,
+            ligand_hash: [0u8; 32],
+        };
+        let diff_target = difficulty_to_target(1);
+        let mut found = None;
+        for nonce in 0..100_000u64 {
+            let cand = evaluate_candidate_at_height(&header.pow_prefix(), &wrong_target, nonce, 1);
+            if cand.affinity_mkcal <= wrong_target.min_affinity_mkcal
+                && hash_meets_target(&cand.proof_hash, &diff_target)
+            {
+                header.nonce = nonce;
+                header.affinity_mkcal = cand.affinity_mkcal;
+                header.ligand_hash = cand.ligand_hash;
+                found = Some(cand);
+                break;
+            }
+        }
+        let cand = found.expect("should find difficulty-1 candidate");
+        let block = Block {
+            header,
+            coinbase_payouts: payouts,
+            transactions: vec![],
+            candidate: Some(cand),
+        };
+        let err = st.apply_block(&block, &genesis.header, 1).unwrap_err();
+        assert!(
+            err.to_string().contains("target_id mismatch"),
+            "expected target_id mismatch error, got: {err}"
+        );
     }
 }

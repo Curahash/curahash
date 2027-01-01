@@ -360,7 +360,7 @@ async fn handle_peer(
                             continue;
                         }
                         let mut need_next_from: Option<u64> = None;
-                        let mut need_full_reorg = false;
+                        let mut need_reorg_from: Option<u64> = None;
                         {
                             let mut c = chain.write().await;
                             let first_h = blocks[0].header.height;
@@ -372,7 +372,7 @@ async fn handle_peer(
                                             Ok(_) => appended += 1,
                                             Err(e) => {
                                                 tracing::warn!("Paginated block #{} from {peer_id} failed: {e}", b.header.height);
-                                                need_full_reorg = true;
+                                                need_reorg_from = Some(c.height().saturating_sub(crate::chain::MAX_REORG_DEPTH));
                                                 break;
                                             }
                                         }
@@ -384,7 +384,7 @@ async fn handle_peer(
                                         need_next_from = Some(c.height() + 1);
                                     }
                                 }
-                            } else if first_h == 0 {
+                            } else if first_h <= c.height() {
                                 match c.try_reorg(blocks) {
                                     Ok(true) => {
                                         tracing::info!("Synced heavier chain from {peer_id}, new height {}", c.height());
@@ -407,22 +407,35 @@ async fn handle_peer(
                             hub.ban_peer(&peer_ip).await;
                             break;
                         }
-                        if need_full_reorg {
-                            let _ = send_msg(&mut write_half, &P2pMsg::GetChain { from_height: 0 }).await;
+                        if let Some(reorg_from) = need_reorg_from {
+                            let _ = send_msg(&mut write_half, &P2pMsg::GetChain { from_height: reorg_from }).await;
                         } else if let Some(next_h) = need_next_from {
                             let _ = send_msg(&mut write_half, &P2pMsg::GetChain { from_height: next_h }).await;
                         }
                     }
                     P2pMsg::NewBlock { block } => {
-                        let mut c = chain.write().await;
-                        if block.header.height == c.height() + 1 {
-                            if c.accept_block(block.clone()).is_ok() {
-                                tracing::info!("Accepted P2P block #{} from {peer_id}", block.header.height);
-                                hub.broadcast(P2pMsg::NewBlock { block });
+                        let mut need_reorg_from: Option<u64> = None;
+                        let mut need_next_from: Option<u64> = None;
+                        {
+                            let mut c = chain.write().await;
+                            if block.header.height == c.height() + 1 {
+                                match c.accept_block(block.clone()) {
+                                    Ok(_) => {
+                                        tracing::info!("Accepted P2P block #{} from {peer_id}", block.header.height);
+                                        hub.broadcast(P2pMsg::NewBlock { block });
+                                    }
+                                    Err(e) => {
+                                        tracing::warn!("P2P NewBlock #{} from {peer_id} did not connect ({e}); requesting reorg window", block.header.height);
+                                        need_reorg_from = Some(c.height().saturating_sub(crate::chain::MAX_REORG_DEPTH));
+                                    }
+                                }
+                            } else if block.header.height > c.height() + 1 {
+                                need_next_from = Some(c.height() + 1);
                             }
-                        } else if block.header.height > c.height() + 1 {
-                            let next_h = c.height() + 1;
-                            drop(c);
+                        }
+                        if let Some(reorg_from) = need_reorg_from {
+                            let _ = send_msg(&mut write_half, &P2pMsg::GetChain { from_height: reorg_from }).await;
+                        } else if let Some(next_h) = need_next_from {
                             let _ = send_msg(&mut write_half, &P2pMsg::GetChain { from_height: next_h }).await;
                         }
                     }

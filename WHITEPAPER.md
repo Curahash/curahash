@@ -17,7 +17,7 @@
 
 ## Abstract
 
-Conventional Proof-of-Work (PoW) blockchains expend large amounts of GPU and ASIC electrical energy evaluating cryptographic hash functions whose intermediate computations have no external utility. CuraHash introduces an open-source, Rust-based Proof-of-Useful-Work (PoUW) blockchain in which distributed GPU and CPU miners execute **bit-exact deterministic de novo molecular screening (`MolHash-V3`, 68.7 billion chemical combinations)** against crystallographic 3D protein binding pockets from the RCSB Protein Data Bank (PDB). Every block binds a deterministic molecular candidate directly into consensus via BLAKE3, while every full node independently runs off-chain 3D recertification (**AutoDock Vina 1.2.7** across 3 seeds, **Vinardo** rescoring, matched physicochemical decoys, and **RDKit** medicinal chemistry filters) and gossips only verified discoveries over P2P. CuraHash is launched with **0% premine**, **0% protocol dev tax**, and a **node-as-pool** peer-to-peer architecture where every operator can mine SOLO or run an independent PPLNS pool with no central server.
+Conventional Proof-of-Work (PoW) blockchains expend large amounts of GPU and ASIC electrical energy evaluating cryptographic hash functions whose intermediate computations have no external utility. CuraHash introduces an open-source, Rust-based Proof-of-Useful-Work (PoUW) blockchain in which distributed GPU and CPU miners execute **bit-exact deterministic de novo molecular screening (`MolHash-V3`, 68.7 billion chemical combinations)** against crystallographic 3D protein binding pockets from the RCSB Protein Data Bank (PDB). Every block binds a deterministic molecular candidate directly into consensus via BLAKE3, while every full node independently runs off-chain 3D recertification (**AutoDock Vina 1.2.7** across 3 seeds, **Vinardo** rescoring, matched physicochemical decoys, and **RDKit** medicinal chemistry filters) and gossips only verified discoveries over P2P. CuraHash is launched with **0% team/founder/VC premine** (only a capped **1% / 210,000 CURA** Mainnet genesis allocation distributed strictly pro-rata to verified Testnet miners), **0% protocol dev tax**, and a **node-as-pool** peer-to-peer architecture where every operator can mine SOLO or run an independent PPLNS pool with no central server.
 
 ---
 
@@ -104,7 +104,8 @@ All consensus parameters are defined in `crates/cura-core/src/chainparams.rs` an
 
 CuraHash follows a strictly transparent **fair-launch** monetary model:
 
-- **Premine / Founder Allocation:** **`0 CURA` (`0%`)** — `PREMINE_MOL = 0`; genesis block `#0` mints zero creator coins.
+- **Team / Founder / VC Premine:** **`0 CURA` (`0%`)** — `PREMINE_MOL = 0`; zero creator, team, or investor coins are minted at genesis.
+- **Testnet Miner Genesis Allocation:** Capped at **`1%` (`210,000 CURA`, `TESTNET_REWARD_GENESIS_CAP_CURA`)** of the 21M initial halving supply, written directly into the Mainnet genesis state strictly pro-rata to verified Testnet V3 miners from the public snapshot announced 72h in advance (see Section 7).
 - **Smallest Unit:** `1 CURA = 100,000,000 mol` (`8` decimal places).
 - **Initial Block Subsidy:** `10.00000000 CURA` per block (`INITIAL_BLOCK_REWARD_MOL`).
 - **Halving Schedule:** Every **`1,051,200` blocks** (~`2 years` at 60 s/block), cutting the subsidy by 50%:

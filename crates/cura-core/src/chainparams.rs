@@ -1,5 +1,5 @@
 //! CuraHash consensus chain parameters, emission schedule & network ports.
-//! Fair-launch: 0% premine.
+//! Fair-launch: 0% team/founder/VC premine; up to 1% (210,000 CURA) capped Mainnet genesis allocation distributed strictly pro-rata to verified Testnet miners.
 
 /// 1 CURA = 100,000,000 mol (8 decimal places).
 pub const MOL_PER_CURA: u64 = 100_000_000;
@@ -27,8 +27,14 @@ pub const LWMA_WINDOW: usize = 45;
 pub const ADDRESS_HRP: &str = "cura";
 
 
-/// Fair-launch: zero premine.
+/// Fair-launch: zero team/founder/VC premine.
 pub const PREMINE_MOL: u64 = 0;
+/// Capped Mainnet genesis allocation for verified Testnet miners (1% of 21,000,000 CURA = 210,000 CURA),
+/// distributed strictly pro-rata from the announced Testnet snapshot (0% to founders/team/VCs).
+pub const TESTNET_REWARD_GENESIS_CAP_CURA: u64 = 210_000;
+/// Block height at which strict `header.target_id == active_target_owned(height).target_id` enforcement
+/// activates on Testnet (Mainnet enforces it from block 1).
+pub const TESTNET_TARGET_ENFORCEMENT_HEIGHT: u64 = 6_500;
 /// Default P2P listen port.
 pub const DEFAULT_P2P_PORT: u16 = 8350;
 /// Default HTTP/RPC/Explorer/Pool port.

@@ -1106,7 +1106,7 @@ async fn serve_llms_txt() -> impl IntoResponse {
 - Scientific Verification: Independent off-chain AutoDock Vina 1.2.7 (3 seeds) + Vinardo + matched decoys + RDKit medicinal filters (PAINS=0, Brenk=0, Lipinski, Veber, SA Score)
 - Structural Validation: 10/10 HOLO positive controls passed (antimicrobial/antiviral panel) + 10/10 oncology & neurodegeneration targets homologated
 - Scientific Status: All candidates are strictly computational (CERTIFIED_IN_SILICO) and require independent wet-lab synthesis and experimental validation before any biological or clinical claim
-- Economics: 0% premine, fair launch, 21M max supply, ~60s block time, built-in SOLO & PPLNS pool on every full node (0% default creator fee on independent nodes)
+- Economics: 0% team/founder/VC premine (1% / 210,000 CURA capped Mainnet genesis allocation distributed pro-rata to verified Testnet miners), fair launch, 21M max supply, ~60s block time, built-in SOLO & PPLNS pool on every full node (0% default creator fee on independent nodes)
 
 ## Primary Pages
 - Homepage: https://curahash.be/
@@ -7480,7 +7480,7 @@ const WHITEPAPER_HTML: &str = r###"<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Whitepaper v3.0 — CuraHash Decentralized Scientific Computing</title>
-<meta name="description" content="Official CuraHash Technical Whitepaper v3.0: Proof-of-Useful-Work (MolHash-V3, 68.7B chemical space), AutoDock Vina 1.2.7 + RDKit verification, LWMA-45 consensus, 0% premine tokenomics, and Mainnet roadmap.">
+<meta name="description" content="Official CuraHash Technical Whitepaper v3.0: Proof-of-Useful-Work (MolHash-V3, 68.7B chemical space), AutoDock Vina 1.2.7 + RDKit verification, LWMA-45 consensus, 0% team premine (1% Testnet miner genesis allocation), and Mainnet roadmap.">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://curahash.be/whitepaper">
 <meta property="og:type" content="article">
@@ -7543,7 +7543,7 @@ const WHITEPAPER_HTML: &str = r###"<!doctype html>
       <div class="wp-badges">
         <span class="ch-badge ch-badge-cyan">WHITEPAPER v3.0 · DEC 2026</span>
         <span class="ch-badge ch-badge-green">MOLHASH-V3 · 68.7B</span>
-        <span class="ch-badge ch-badge-amber">0 % PREMINE · 0 % DEV TAX</span>
+        <span class="ch-badge ch-badge-amber">0 % TEAM PREMINE · 1 % TESTNET GENESIS · 0 % DEV TAX</span>
       </div>
       <h1 id="wpTitle">Livre Blanc Technique CuraHash (v3.0)</h1>
       <p class="muted" id="wpSub" style="max-width:780px;margin:6px 0 0">Calcul Scientifique Décentralisé pour la Découverte Moléculaire Reproductible — Consensus Proof-of-Useful-Work (PoUW), Nœuds Autonomes AutoDock Vina 1.2.7 + RDKit et Science Ouverte FAIR.</p>
@@ -7577,7 +7577,7 @@ const WHITEPAPER_HTML: &str = r###"<!doctype html>
 
       <h2 id="fr-abstract">Résumé exécutif</h2>
       <p>Les blockchains Proof-of-Work (PoW) traditionnelles consomment une énergie considérable pour calculer des empreintes cryptographiques sans utilité externe. <strong>CuraHash</strong> est une blockchain open-source écrite en <strong>Rust</strong> reposant sur un consensus <strong>Proof-of-Useful-Work (PoUW)</strong> dans lequel les mineurs GPU et CPU explorent de manière déterministe bit-à-bit un espace chimique de <strong>68,7 milliards de molécules (<code>MolHash-V3</code>)</strong> face à des poches protéiques 3D cristallographiques officielles issues de la <em>RCSB Protein Data Bank (PDB)</em>.</p>
-      <p>Chaque bloc ancre cryptographiquement son candidat moléculaire dans le consensus via <strong>BLAKE3</strong>, tandis que chaque nœud complet autonome recertifie indépendamment les candidats hors chaîne par <strong>AutoDock Vina 1.2.7</strong> (3 seeds), rescoring <strong>Vinardo</strong>, leurres physico-chimiques appariés et filtres médicinaux <strong>RDKit</strong>, puis ne propage en P2P que les découvertes vérifiées. CuraHash repose sur un lancement équitable strict : <strong>0 % premine</strong>, <strong>0 % taxe protocole créateur</strong> et architecture décentralisée <strong>nœud = pool</strong>.</p>
+      <p>Chaque bloc ancre cryptographiquement son candidat moléculaire dans le consensus via <strong>BLAKE3</strong>, tandis que chaque nœud complet autonome recertifie indépendamment les candidats hors chaîne par <strong>AutoDock Vina 1.2.7</strong> (3 seeds), rescoring <strong>Vinardo</strong>, leurres physico-chimiques appariés et filtres médicinaux <strong>RDKit</strong>, puis ne propage en P2P que les découvertes vérifiées. CuraHash repose sur un lancement équitable strict : <strong>0 % premine équipe/fondateur/VC</strong> (seule une <strong>allocation genesis plafonnée à 1 % / 210 000 CURA</strong> est redistribuée strictement au prorata aux mineurs Testnet vérifiés), <strong>0 % taxe protocole créateur</strong> et architecture décentralisée <strong>nœud = pool</strong>.</p>
 
       <h2 id="fr-1">1. Motivation &amp; Problème scientifique</h2>
       <p>La découverte précoce de nouveaux candidats thérapeutiques — notamment contre l'antibiorésistance (pathogènes prioritaires de l'OMS), l'oncologie et les maladies neurodégénératives — est freinée par le coût du criblage virtuel d'espaces chimiques massifs. Les approches antérieures reliant blockchain et science ont souffert de trois écueils : distribution centralisée des tâches, non-déterminisme flottant des GPU empêchant la validation de consensus, ou surpromesses marketing non vérifiées.</p>
@@ -7625,7 +7625,7 @@ const WHITEPAPER_HTML: &str = r###"<!doctype html>
       </table></div>
 
       <h2 id="fr-6">6. Tokenomics &amp; Politique Monétaire</h2>
-      <p>CuraHash applique un lancement 100 % équitable : <strong>0 % premine</strong> (<code>PREMINE_MOL = 0</code>), 8 décimales (<code>1 CURA = 100 000 000 mol</code>), récompense initiale de <strong><code>10 CURA / bloc</code></strong> divisée par deux tous les <strong><code>1 051 200</code> blocs (~2 ans)</strong> vers un plafond initial de <strong><code>21 000 000 CURA</code></strong>, suivi d'une <strong>émission résiduelle (tail emission) de <code>0,5 CURA / bloc</code></strong> garantissant la sécurité perpétuelle du réseau et la continuité du criblage moléculaire.</p>
+      <p>CuraHash applique un lancement 100 % équitable : <strong>0 % premine équipe/fondateur</strong> (<code>PREMINE_MOL = 0</code>) et une <strong>allocation genesis plafonnée à 1 % (<code>210 000 CURA</code>)</strong> distribuée strictement au prorata aux mineurs Testnet V3 depuis le snapshot public annoncé 72 h à l'avance, 8 décimales (<code>1 CURA = 100 000 000 mol</code>), récompense initiale de <strong><code>10 CURA / bloc</code></strong> divisée par deux tous les <strong><code>1 051 200</code> blocs (~2 ans)</strong> vers un plafond initial de <strong><code>21 000 000 CURA</code></strong>, suivi d'une <strong>émission résiduelle (tail emission) de <code>0,5 CURA / bloc</code></strong> garantissant la sécurité perpétuelle du réseau et la continuité du criblage moléculaire.</p>
       <div class="ch-table-wrap"><table class="ch-table">
         <thead><tr><th>Ère</th><th>Blocs</th><th>Durée approx.</th><th>Récompense / bloc</th><th>Émission de l'ère</th></tr></thead>
         <tbody>
@@ -7679,7 +7679,7 @@ const WHITEPAPER_HTML: &str = r###"<!doctype html>
 
       <h2 id="en-abstract">Abstract</h2>
       <p>Conventional Proof-of-Work (PoW) blockchains expend vast amounts of electrical energy evaluating cryptographic hashes with no external utility. <strong>CuraHash</strong> is an open-source, Rust-based <strong>Proof-of-Useful-Work (PoUW)</strong> blockchain where distributed GPU and CPU miners execute <strong>bit-exact deterministic de novo molecular screening (<code>MolHash-V3</code>, 68.7 billion chemical combinations)</strong> against real crystallographic 3D protein pockets from the RCSB Protein Data Bank (PDB).</p>
-      <p>Every block commits a deterministic molecular candidate directly into consensus via <strong>BLAKE3</strong>, while every autonomous full node independently runs off-chain 3D recertification (<strong>AutoDock Vina 1.2.7</strong> across 3 seeds, <strong>Vinardo</strong> rescoring, matched physicochemical decoys, and <strong>RDKit</strong> medicinal filters) and gossips only validated discoveries over P2P. CuraHash launches with <strong>0% premine</strong>, <strong>0% creator dev tax</strong>, and a decentralized <strong>node-as-pool</strong> architecture.</p>
+      <p>Every block commits a deterministic molecular candidate directly into consensus via <strong>BLAKE3</strong>, while every autonomous full node independently runs off-chain 3D recertification (<strong>AutoDock Vina 1.2.7</strong> across 3 seeds, <strong>Vinardo</strong> rescoring, matched physicochemical decoys, and <strong>RDKit</strong> medicinal filters) and gossips only validated discoveries over P2P. CuraHash launches with <strong>0% team/founder/VC premine</strong> (only a capped <strong>1% / 210,000 CURA</strong> Mainnet genesis allocation distributed strictly pro-rata to verified Testnet miners), <strong>0% creator dev tax</strong>, and a decentralized <strong>node-as-pool</strong> architecture.</p>
 
       <h2 id="en-1">1. Motivation &amp; Problem Statement</h2>
       <p>Early-stage drug discovery for WHO-priority antimicrobial resistance, oncology, and neurodegeneration is bottlenecked by the computational cost of screening ultra-large chemical spaces. Previous blockchain-science initiatives suffered from centralized job coordinators, non-deterministic GPU floating-point physics, or overstated medical claims.</p>
@@ -7726,7 +7726,7 @@ const WHITEPAPER_HTML: &str = r###"<!doctype html>
       </table></div>
 
       <h2 id="en-6">6. Tokenomics &amp; Monetary Policy</h2>
-      <p>CuraHash follows a strict fair-launch schedule: <strong>0% premine</strong> (<code>PREMINE_MOL = 0</code>), 8 decimal places (<code>1 CURA = 100,000,000 mol</code>), initial subsidy of <strong><code>10 CURA / block</code></strong> halving every <strong><code>1,051,200</code> blocks (~2 years)</strong> toward an initial supply target of <strong><code>21,000,000 CURA</code></strong>, followed by a permanent <strong><code>0.5 CURA / block</code> tail emission</strong> to sustain long-term network security and continuous molecular screening.</p>
+      <p>CuraHash follows a strict fair-launch schedule: <strong>0% team/founder/VC premine</strong> (<code>PREMINE_MOL = 0</code>) with a capped <strong>1% (<code>210,000 CURA</code>) Mainnet genesis allocation</strong> distributed strictly pro-rata to verified Testnet V3 miners from the public snapshot announced 72h in advance, 8 decimal places (<code>1 CURA = 100,000,000 mol</code>), initial subsidy of <strong><code>10 CURA / block</code></strong> halving every <strong><code>1,051,200</code> blocks (~2 years)</strong> toward an initial supply target of <strong><code>21,000,000 CURA</code></strong>, followed by a permanent <strong><code>0.5 CURA / block</code> tail emission</strong> to sustain long-term network security and continuous molecular screening.</p>
       <div class="ch-table-wrap"><table class="ch-table">
         <thead><tr><th>Era</th><th>Block Range</th><th>Approx. Years</th><th>Block Reward</th><th>Era Emission</th></tr></thead>
         <tbody>

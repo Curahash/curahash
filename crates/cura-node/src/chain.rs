@@ -280,35 +280,89 @@ impl Chain {
         Ok(cand)
     }
 
-    /// Replace the local chain with a heavier valid chain received from a peer (reorg).
+    /// Replace the local chain with a heavier valid branch received from a peer (reorg).
+    /// Supports both full chains starting at genesis (`first_h == 0`) and partial fork windows
+    /// starting at any known height `first_h <= self.height()` (e.g. `height - MAX_REORG_DEPTH`),
+    /// so nodes can always recover from forks even when the chain is far past `MAX_GETCHAIN_BLOCKS`.
     pub fn try_reorg(&mut self, candidate_blocks: Vec<Block>) -> Result<bool> {
         if candidate_blocks.is_empty() {
             return Ok(false);
         }
-        if candidate_blocks[0].header.block_hash() != self.blocks[0].header.block_hash() {
-            return Err(anyhow!("genesis mismatch: different network"));
-        }
-        // Anti-long-range-51% protection: compute common ancestor and reject reorgs deeper than MAX_REORG_DEPTH
-        let mut common_height: u64 = 0;
-        let max_cmp = self.blocks.len().min(candidate_blocks.len());
-        for i in 0..max_cmp {
-            if self.blocks[i].header.block_hash() == candidate_blocks[i].header.block_hash() {
-                common_height = self.blocks[i].header.height;
-            } else {
-                break;
+        let first_h = candidate_blocks[0].header.height;
+        // Verify candidate_blocks has strictly contiguous heights
+        for (i, b) in candidate_blocks.iter().enumerate() {
+            if b.header.height != first_h + i as u64 {
+                return Err(anyhow!(
+                    "non-contiguous candidate chain at index {i}: expected height {}, got {}",
+                    first_h + i as u64,
+                    b.header.height
+                ));
             }
         }
+        if first_h == 0 && candidate_blocks[0].header.block_hash() != self.blocks[0].header.block_hash() {
+            return Err(anyhow!("genesis mismatch: different network"));
+        }
+        if first_h > self.height() {
+            return Ok(false);
+        }
+
+        // Find the highest common ancestor between `self.blocks` and `candidate_blocks`.
+        let (common_height, branch_start_idx): (u64, usize) =
+            if candidate_blocks[0].header.block_hash() == self.blocks[first_h as usize].header.block_hash() {
+                let mut matched = 0usize;
+                let max_cmp = (self.blocks.len() - first_h as usize).min(candidate_blocks.len());
+                while matched < max_cmp
+                    && self.blocks[first_h as usize + matched].header.block_hash()
+                        == candidate_blocks[matched].header.block_hash()
+                {
+                    matched += 1;
+                }
+                (first_h + matched as u64 - 1, matched)
+            } else if first_h > 0
+                && candidate_blocks[0].header.prev_hash == self.blocks[(first_h - 1) as usize].header.block_hash()
+            {
+                (first_h - 1, 0)
+            } else {
+                return Err(anyhow!(
+                    "reorg rejected: no common ancestor with local chain at height {first_h}"
+                ));
+            };
+
+        // Anti-long-range-51% protection: reject reorgs deeper than MAX_REORG_DEPTH
         let reorg_depth = self.height().saturating_sub(common_height);
         if self.height() > MAX_REORG_DEPTH && reorg_depth > MAX_REORG_DEPTH {
             return Err(anyhow!(
                 "reorg rejected: depth {reorg_depth} exceeds MAX_REORG_DEPTH ({MAX_REORG_DEPTH})"
             ));
         }
+
+        // If the candidate branch has no new blocks after the common ancestor, it cannot be heavier.
+        if branch_start_idx >= candidate_blocks.len() {
+            return Ok(false);
+        }
+
+        // Check cumulative work before doing full validation / storage rewrite.
+        let prefix_len = (common_height as usize) + 1;
+        let prefix_work: u128 = self.blocks[..prefix_len]
+            .iter()
+            .map(|b| b.header.difficulty as u128)
+            .sum();
+        let suffix_work: u128 = candidate_blocks[branch_start_idx..]
+            .iter()
+            .map(|b| b.header.difficulty as u128)
+            .sum();
+        if prefix_work.saturating_add(suffix_work) <= self.cumulative_work() {
+            return Ok(false);
+        }
+
         let mut state = ChainState::new_genesis();
         state.chain_id = if self.testnet { TESTNET_CHAIN_ID } else { MAINNET_CHAIN_ID };
-        let mut accepted = vec![candidate_blocks[0].clone()];
+        let mut accepted = vec![self.blocks[0].clone()];
         let mut discoveries = VecDeque::new();
-        for b in candidate_blocks.iter().skip(1) {
+        for b in self.blocks[1..prefix_len]
+            .iter()
+            .chain(candidate_blocks[branch_start_idx..].iter())
+        {
             let prev = accepted.last().unwrap().header.clone();
             let diff = Self::expected_difficulty_for(&accepted, self.min_difficulty());
             let cand = state.apply_block(b, &prev, diff)?;
@@ -318,14 +372,100 @@ impl Chain {
                 discoveries.pop_front();
             }
         }
-        let new_work: u128 = accepted.iter().map(|b| b.header.difficulty as u128).sum();
-        if new_work <= self.cumulative_work() {
-            return Ok(false);
-        }
         self.storage.rewrite_chain(&accepted)?;
         self.blocks = accepted;
         self.state = state;
         self.discoveries = discoveries;
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cura_core::pubkey_to_address;
+    use cura_pouw::{difficulty_to_target, evaluate_candidate_at_height, hash_meets_target};
+    use ed25519_dalek::SigningKey;
+
+    fn mine_next_block(chain: &Chain, miner_addr: &str, ts_offset: u64) -> Block {
+        let prev = chain.tip().clone();
+        let height = prev.height + 1;
+        let diff = chain.next_difficulty();
+        let target = chain.state.active_target_owned(height);
+        let payouts = vec![PayoutOutput {
+            address: miner_addr.to_string(),
+            amount_mol: block_reward_mol(height),
+        }];
+        let merkle = compute_merkle_root(&payouts, &[]);
+        let mut header = BlockHeader {
+            version: 1,
+            height,
+            prev_hash: prev.block_hash(),
+            merkle_root: merkle,
+            timestamp: prev.timestamp + ts_offset,
+            difficulty: diff,
+            target_id: target.target_id.clone(),
+            miner_address: miner_addr.to_string(),
+            nonce: 0,
+            affinity_mkcal: 0,
+            ligand_hash: [0u8; 32],
+        };
+        let diff_target = difficulty_to_target(diff);
+        for nonce in 0..500_000u64 {
+            let cand = evaluate_candidate_at_height(&header.pow_prefix(), &target, nonce, height);
+            if cand.affinity_mkcal <= target.min_affinity_mkcal
+                && hash_meets_target(&cand.proof_hash, &diff_target)
+            {
+                header.nonce = nonce;
+                header.affinity_mkcal = cand.affinity_mkcal;
+                header.ligand_hash = cand.ligand_hash;
+                return Block {
+                    header,
+                    coinbase_payouts: payouts,
+                    transactions: vec![],
+                    candidate: Some(cand),
+                };
+            }
+        }
+        panic!("failed to mine test block at height {height}");
+    }
+
+    #[test]
+    fn try_reorg_heals_fork_from_partial_window() {
+        let tmp_a = std::env::temp_dir().join(format!("cura_reorg_a_{}", std::process::id()));
+        let tmp_b = std::env::temp_dir().join(format!("cura_reorg_b_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp_a);
+        let _ = std::fs::remove_dir_all(&tmp_b);
+
+        let mut node_a = Chain::open(&tmp_a, true).unwrap();
+        let mut node_b = Chain::open(&tmp_b, true).unwrap();
+        let addr_a = pubkey_to_address(&SigningKey::from_bytes(&[1u8; 32]).verifying_key().to_bytes());
+        let addr_b = pubkey_to_address(&SigningKey::from_bytes(&[2u8; 32]).verifying_key().to_bytes());
+
+        // Common chain of 8 blocks
+        for _ in 0..8 {
+            let blk = mine_next_block(&node_a, &addr_a, 60);
+            node_a.accept_block(blk.clone()).unwrap();
+            node_b.accept_block(blk).unwrap();
+        }
+        // Fork: node_a mines 1 block (#9A), node_b mines 2 heavier blocks (#9B, #10B)
+        let blk_9a = mine_next_block(&node_a, &addr_a, 60);
+        node_a.accept_block(blk_9a).unwrap();
+
+        let blk_9b = mine_next_block(&node_b, &addr_b, 61);
+        node_b.accept_block(blk_9b).unwrap();
+        let blk_10b = mine_next_block(&node_b, &addr_b, 60);
+        node_b.accept_block(blk_10b).unwrap();
+
+        // Simulate a partial GetChain window starting at height 5 (NOT height 0!)
+        let partial_window: Vec<Block> = node_b.blocks[5..].to_vec();
+        assert_eq!(partial_window[0].header.height, 5);
+        let switched = node_a.try_reorg(partial_window).unwrap();
+        assert!(switched, "node_a should reorg onto node_b's heavier partial branch");
+        assert_eq!(node_a.height(), 10);
+        assert_eq!(node_a.tip().block_hash(), node_b.tip().block_hash());
+
+        let _ = std::fs::remove_dir_all(&tmp_a);
+        let _ = std::fs::remove_dir_all(&tmp_b);
     }
 }
