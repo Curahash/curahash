@@ -332,10 +332,45 @@ impl ChainState {
     }
 
     /// Height-aware owned target selection for mining templates (automatic disease season rotation).
+    /// After `SEASON_ROTATION_HEIGHT`, funded or voted on-chain campaigns are included alongside
+    /// the current season's HOLO targets, and whenever any active target carries stake
+    /// (`votes_mol + bonus_pool_mol > 0`), the pool is deterministically ordered by stake
+    /// descending (tie-broken by `target_id`). With zero stake, the built-in season order is
+    /// preserved unchanged.
     pub fn active_target_owned(&self, height: u64) -> ProteinTarget {
         if height >= SEASON_ROTATION_HEIGHT {
-            let pool = season_targets_for_height(height);
+            let mut pool = season_targets_for_height(height);
+            for cs in self.campaigns.values() {
+                if (cs.bonus_pool_mol > 0 || cs.votes_mol > 0)
+                    && !pool.iter().any(|t| t.target_id == cs.target.target_id)
+                {
+                    pool.push(cs.target.clone());
+                }
+            }
             if !pool.is_empty() {
+                let any_staked = pool.iter().any(|t| {
+                    self.campaigns
+                        .get(&t.target_id)
+                        .map(|c| c.votes_mol > 0 || c.bonus_pool_mol > 0)
+                        .unwrap_or(false)
+                });
+                if any_staked {
+                    pool.sort_by(|a, b| {
+                        let score_a = self
+                            .campaigns
+                            .get(&a.target_id)
+                            .map(|c| c.votes_mol.saturating_add(c.bonus_pool_mol))
+                            .unwrap_or(0);
+                        let score_b = self
+                            .campaigns
+                            .get(&b.target_id)
+                            .map(|c| c.votes_mol.saturating_add(c.bonus_pool_mol))
+                            .unwrap_or(0);
+                        score_b
+                            .cmp(&score_a)
+                            .then_with(|| a.target_id.cmp(&b.target_id))
+                    });
+                }
                 return pool[(height as usize) % pool.len()].clone();
             }
         }
@@ -388,7 +423,18 @@ impl ChainState {
                 if *deposit_mol < MIN_CAMPAIGN_DEPOSIT_MOL {
                     return Err(CoreError::CampaignDepositTooLow(MIN_CAMPAIGN_DEPOSIT_MOL));
                 }
-                if target_id.is_empty() || target_id.len() > 32 || self.campaigns.contains_key(target_id) {
+                if target_id.len() < 3
+                    || target_id.len() > 32
+                    || !target_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+                {
+                    return Err(CoreError::InvalidBlock("invalid target_id charset/length".into()));
+                }
+                if name.is_empty() || name.len() > 80 || disease.len() > 80 || name.contains('<') || disease.contains('<') {
+                    return Err(CoreError::InvalidBlock("invalid campaign metadata".into()));
+                }
+                if self.campaigns.contains_key(target_id)
+                    || all_holo_targets().iter().any(|t| t.target_id == *target_id)
+                {
                     return Err(CoreError::CampaignExists(target_id.clone()));
                 }
                 let seed_bytes = hex::decode(pocket_seed_hex)
@@ -414,12 +460,6 @@ impl ChainState {
                 let bonus = deposit_mol - burned;
                 self.total_burned_mol = self.total_burned_mol.saturating_add(burned);
 
-                if target_id.len() < 3 || target_id.len() > 32 || !target_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-                    return Err(CoreError::InvalidBlock("invalid target_id charset/length".into()));
-                }
-                if name.is_empty() || name.len() > 80 || disease.len() > 80 || name.contains('<') || disease.contains('<') {
-                    return Err(CoreError::InvalidBlock("invalid campaign metadata".into()));
-                }
                 let safe_ref = format!("USER-SEED:{}", &hex::encode(pocket_seed)[..12]);
                 let target = build_target(
                     target_id.clone(),
@@ -753,5 +793,83 @@ mod tests {
         let addr = pubkey_to_address(&sk.verifying_key().to_bytes());
         assert!(validate_address(&addr).is_ok());
         assert!(validate_address(&addr.to_ascii_uppercase()).is_err());
+    }
+
+    #[test]
+    fn funded_user_campaign_and_votes_enter_season_rotation() {
+        use ed25519_dalek::Signer;
+        let mut st = ChainState::new_genesis();
+        let h_base = SEASON_ROTATION_HEIGHT + 10;
+
+        // With zero stake, season rotation matches the built-in pool verbatim.
+        let season_pool = season_targets_for_height(h_base);
+        for offset in 0..season_pool.len() as u64 {
+            let h = h_base + offset;
+            assert_eq!(
+                st.active_target_owned(h).target_id,
+                season_pool[(h as usize) % season_pool.len()].target_id
+            );
+        }
+
+        // Submit a funded user campaign at height >= SEASON_ROTATION_HEIGHT.
+        let sk = SigningKey::from_bytes(&[21u8; 32]);
+        let pk = sk.verifying_key().to_bytes();
+        let addr = pubkey_to_address(&pk);
+        st.accounts.entry(addr.clone()).or_default().balance_mol = 1_000 * MOL_PER_CURA;
+
+        let chain_id = st.chain_id;
+        let sign_tx = |nonce: u64, payload: TxPayload| {
+            let mut tx = Transaction {
+                chain_id,
+                from: addr.clone(),
+                pubkey_hex: hex::encode(pk),
+                nonce,
+                fee_mol: MIN_TX_FEE_MOL,
+                payload,
+                signature_hex: String::new(),
+            };
+            let sig = sk.sign(&tx.signing_bytes());
+            tx.signature_hex = hex::encode(sig.to_bytes());
+            tx
+        };
+
+        let submit_tx = sign_tx(
+            0,
+            TxPayload::SubmitCampaign {
+                target_id: "USER-CANCER-01".into(),
+                name: "User Oncology Target".into(),
+                disease: "Oncology".into(),
+                pdb_reference: "CUSTOM".into(),
+                pocket_seed_hex: hex::encode([0x42u8; 32]),
+                min_affinity_mkcal: -7_000,
+                deposit_mol: MIN_CAMPAIGN_DEPOSIT_MOL,
+            },
+        );
+        st.apply_tx(&submit_tx).expect("SubmitCampaign should succeed");
+
+        // The funded user campaign MUST now appear in active_target_owned rotation (at slot 0, highest stake).
+        let new_pool_len = season_pool.len() + 1;
+        let mut seen_user = false;
+        for offset in 0..new_pool_len as u64 {
+            if st.active_target_owned(h_base + offset).target_id == "USER-CANCER-01" {
+                seen_user = true;
+                break;
+            }
+        }
+        assert!(seen_user, "funded user campaign must rotate into active_target_owned after SEASON_ROTATION_HEIGHT");
+
+        // Voting on a genesis target with higher stake pulls it to rank 0 ahead of USER-CANCER-01.
+        let vote_tx = sign_tx(
+            1,
+            TxPayload::VoteCampaign {
+                target_id: "TARGET-001".into(),
+                weight_mol: 200 * MOL_PER_CURA,
+            },
+        );
+        st.apply_tx(&vote_tx).expect("VoteCampaign should succeed");
+        let ranked_pool_len = season_pool.len() + 2;
+        let slot0_height = ((h_base / ranked_pool_len as u64) + 1) * ranked_pool_len as u64;
+        assert_eq!(st.active_target_owned(slot0_height).target_id, "TARGET-001");
+        assert_eq!(st.active_target_owned(slot0_height + 1).target_id, "USER-CANCER-01");
     }
 }
